@@ -1000,6 +1000,24 @@ function setup() {
   loadLevel(currentLevel);
 }
  
+// [2026-12-12] Slow graphics (a laptop or Chromebook's built-in graphics): the 3D view is
+// drawn with fewer pixels until the game keeps up. Every 1.5 seconds of play, if the
+// typical frame took longer than about 1/42 s, the 3D view gets 25% fewer pixels across
+// (down to half); the words on top stay sharp. It only goes down (a visit at a time).
+var polRes = { t: [] };
+function polAdapt() {
+  if (scene !== "game" || PL.paused || dead || document.hidden) { polRes.t = []; return; }
+  if (deltaTime > 0 && deltaTime < 250) polRes.t.push(deltaTime);
+  if (polRes.t.length < 90) return;
+  var a = polRes.t.sort(function (x, y) { return x - y; }), typical = a[Math.floor(a.length / 2)];
+  polRes.t = [];
+  var cur = g.pixelDensity();
+  if (typical > 24 && cur > 0.5) {
+    g.pixelDensity(Math.max(0.5, cur * 0.75));
+    g.elt.style.display = 'block';
+  }
+}
+
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
   g.resizeCanvas(windowWidth, windowHeight);
@@ -1013,6 +1031,7 @@ function draw() {
   polCheckIn();
   soundWatch();
   dt = constrain(deltaTime / (1000 / 60), 0, 6);   // cap so a hidden tab doesn't jump
+  polAdapt();
   // print save code to console (copy paste it to the saveCode variable at the top)
   if (keys[ENTER]) {
     console.log("var saveCode = [0, " + (currentLevel * 3) + ", " + (TIME * Math.PI).toFixed(2) + ", 5];");

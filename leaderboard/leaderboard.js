@@ -66,7 +66,7 @@
     }
 
     // [2026-12-09] the search: games, their boards' pages and single boards ("2-4",
-    // "deaths", "area x", "last 7 days"...), and players (the scores server: by name, or
+    // "deaths", "area x", "this week"...), and players (the scores server: by name, or
     // "dev" / "helper"), in a list under it. A pick opens that game's tab, at that page,
     // and lights up the board's column and the player's place on it.
     function show(i, go) {

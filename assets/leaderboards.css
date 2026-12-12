@@ -158,6 +158,18 @@
     28% { width: 100%; opacity: 0; } 100% { width: 100%; opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .nm .lz::before, .nm .lz::after { animation: none; } }
+/* [2026-12-12] FILIPE: a bold, golden name; every few seconds a soft shine sweeps across it */
+.nm .gold {
+    display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis;
+    font-weight: 800; color: #ffc62d;
+    background: linear-gradient(105deg, #f2b01e 0%, #ffd54a 40%, #fff6d0 50%, #ffd54a 60%, #f2b01e 100%);
+    background-size: 300% 100%; background-position: 100% 0;
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 3px rgba(255, 190, 40, .45));
+    animation: lb-gold-shine 3.4s ease-in-out infinite;
+}
+@keyframes lb-gold-shine { 0% { background-position: 100% 0; } 38% { background-position: 0% 0; } 100% { background-position: 0% 0; } }
+@media (prefers-reduced-motion: reduce) { .nm .gold { animation: none; background-position: 50% 0; } }
 /* [2026-12-09] Digitsofpi (red) and Kineto (blue): glowing letters that sway a little, each
    in its own time; the mouse moves them (leaderboards.js: the outer span of each letter) */
 .nm.alive { overflow: visible; font-family: var(--font-head); font-weight: 800; letter-spacing: 0.03em; }

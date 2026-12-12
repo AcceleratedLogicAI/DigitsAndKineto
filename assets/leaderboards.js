@@ -29,12 +29,13 @@
         return { name: 'Area ' + a, cols: c, sub: k === 3 ? 'X-4’s time includes the final chase.' : '' };
     }
 
-    // [2026-12-08] every game's second board: playtime and deaths (all time and the last 7
-    // days), and a page of the game's own (Wumpus Hunt's rooms, Maze Man 2's mazes)
+    // [2026-12-08] every game's second board: playtime and deaths (all time and [2026-12-12]
+    // this week: Sunday to Saturday, from nothing every Sunday; it was the last 7 days), and a
+    // page of the game's own (Wumpus Hunt's rooms, Maze Man 2's mazes)
     function stats(g, extra) {
         var pages = [
-            { name: 'Playtime', kind: 'dur', cols: cols([g + '-play', g + '-play7'], ['All time', 'Last 7 days']) },
-            { name: 'Deaths', kind: 'num', cols: cols([g + '-deaths', g + '-deaths7'], ['All time', 'Last 7 days']) }
+            { name: 'Playtime', kind: 'dur', cols: cols([g + '-play', g + '-play7'], ['All time', 'This week']) },
+            { name: 'Deaths', kind: 'num', cols: cols([g + '-deaths', g + '-deaths7'], ['All time', 'This week']) }
         ];
         if (extra) pages.push(extra);
         return { title: 'Playtime & Stats', kind: 'num', pages: pages };
@@ -112,6 +113,9 @@
     // [2026-12-08] lazerman1: a red laser underline, and a glowing beam that sweeps across
     // the name every few seconds (the same as in DASH Parkour)
     var LASER = { lazerman1: true };
+    // [2026-12-12] FILIPE (a helper): bold and golden, and a soft shine sweeps across it every
+    // few seconds (the same as in DASH Parkour)
+    var GOLD = { filipe: true };
     // [2026-12-09] Digitsofpi's and Kineto's names: glowing, in their colours (red, blue),
     // the letters swaying a little as if alive; near the mouse Digits's letters push away
     // from it and Kineto's lean in towards it, and both settle back once it's gone
@@ -125,6 +129,7 @@
             return '<span class="nm alive ' + kind + '" aria-label="' + esc(row.name) + '">' + ch + '</span>';
         }
         if (LASER[String(row.name).toLowerCase()]) return '<span class="nm"><span class="lz">' + esc(row.name) + '</span></span>';
+        if (GOLD[String(row.name).toLowerCase()]) return '<span class="nm"><span class="gold">' + esc(row.name) + '</span></span>';
         return '<span class="nm">' + esc(row.name) + '</span>';
     }
     // the mouse: each letter of those names near it moves (springs back when it's far)

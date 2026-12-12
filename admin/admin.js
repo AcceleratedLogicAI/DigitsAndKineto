@@ -17,7 +17,10 @@
                 (90 days) with where they are and who else used them; the map of where
                 everyone is, and the addresses several accounts share
      Resets     password reset requests: approve or deny
-     Reports    [2026-12-09] a helper's /report in DASH: the player and their chat lines; ban or dismiss
+     Reports    [2026-12-09] a helper's /report in DASH: the player and their chat lines; ban,
+                [2026-12-12] temp ban (seconds) or dismiss
+     Bugs       [2026-12-12] /bugreport in DASH: what the player wrote, where they were and their
+                browser; Fixed, Not a bug (temp ban or ban the sender), or back to open
      Scores     the scores server: counts, a board (remove a
                 score), and wiping every board
      Pi         the Pi's commands (dash-party status, update, restart, log...), and
@@ -26,6 +29,7 @@
    ?run=ID     opens that run (the link in the phone notice)
    ?reset=ID   opens the Resets tab with that request
    ?report=ID  opens the Reports tab with that report
+   ?bug=ID     opens the Bugs tab with that bug report
    Everything is checked on the Pi: this page only shows what the account may do.
    (Testing on this computer: localStorage "dk.party.api" = "http://127.0.0.1:8787")
    ========================================================================== */
@@ -41,7 +45,7 @@
     var PARTY = 'https://party.digitsandkineto.com';
     try { PARTY = localStorage.getItem('dk.party.api') || PARTY; } catch (e) {}
     var qs = new URLSearchParams(location.search);
-    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '' };
+    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '' };
 
     var me = null;       // { name, role }
     var tab = '';
@@ -189,6 +193,7 @@
         ['players', 'Players', 'dev'],
         ['resets', 'Resets', 'dev'],
         ['reports', 'Reports', 'dev'],
+        ['bugs', 'Bugs', 'dev'], // [2026-12-12]
         ['pi', 'Pi', 'dev'] // ([2026-12-09] Scores went: a score's Remove is in a player's dropdown, Wipe on the Pi tab)
     ];
     var bar, pane;
@@ -218,7 +223,7 @@
         host.appendChild(bar);
         pane = el('div', 'adm-pane');
         host.appendChild(pane);
-        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : 'runs');
+        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : 'runs');
     }
     function show(name) {
         stopTimers();
@@ -231,7 +236,7 @@
         pane.innerHTML = '';
         var pg = document.querySelector('.adm-page');
         if (pg) pg.classList.toggle('is-wide', name === 'runs'); // (the runs: as big as the window allows)
-        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, pi: piTab })[name]();
+        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, pi: piTab })[name]();
     }
 
     // ---------------- Runs: watch, approve, deny ----------------
@@ -539,9 +544,25 @@
             }, function (e) { bad(daysB)(e); bad(hoursB)(e); });
             adm('/stats').then(function (j) {
                 acctB.innerHTML = '';
-                tiles(acctB, [['Accounts', j.accounts], ['With an email', j.withEmail], ['Beat DASH', j.beatDash], ['Helpers', j.helpers], ['Hidden from boards', j.hidden], ['Banned names', j.banned], ['Runs waiting', j.waiting], ['Reports open', j.reportsOpen], ['Games going', j.going.wumpus + j.going.maze + j.going.timed], ['Game errors (since restart)', j.oops]]);
+                tiles(acctB, [['Accounts', j.accounts], ['With an email', j.withEmail], ['Beat DASH', j.beatDash], ['Helpers', j.helpers], ['Hidden from boards', j.hidden], ['Banned names', j.banned], ['Temp banned now', j.tempBanned || 0], ['Runs waiting', j.waiting], ['Reports open', j.reportsOpen], ['Bugs open', j.bugsOpen || 0], ['Games going', j.going.wumpus + j.going.maze + j.going.timed], ['Game errors (since restart)', j.oops]]);
                 table(acctB, ['Day', 'Accounts used', 'New accounts'], j.days.slice().reverse().map(function (d) { return [d.day, d.used === undefined ? '' : d.used, d.accounts]; }));
                 acctB.appendChild(el('p', 'adm-small', 'Accounts used: the different accounts that played a game signed in that day.'));
+                // [2026-12-12] the game errors themselves (Digits and Kineto): what went wrong in a
+                // frame, where the game was, and on whose account (the last 50 since the restart)
+                if (me.role === 'dev' && j.oops) {
+                    var oopsBox = el('details', 'adm-oops');
+                    oopsBox.appendChild(el('summary', '', 'Game errors (' + j.oops + ')'));
+                    acctB.appendChild(oopsBox);
+                    oopsBox.addEventListener('toggle', function () {
+                        if (!oopsBox.open || oopsBox.dataset.got) return;
+                        oopsBox.dataset.got = '1';
+                        adm('/oops').then(function (o) {
+                            table(oopsBox, ['When', 'Game', 'Error', 'Where', 'Who'], (o.oops || []).map(function (x) { return [when(x.at), x.game, x.msg + (x.n > 1 ? ' (frame ' + x.n + ')' : ''), x.where, x.who || 'guest']; }));
+                            var st = (o.oops || []).map(function (x) { return x.msg + '\n' + x.where + '\n' + x.stack; }).join('\n\n');
+                            if (st) oopsBox.appendChild(el('pre', 'adm-out', esc(st)));
+                        }, function (e) { oopsBox.appendChild(el('p', 'adm-note bad', esc(errText(e)))); });
+                    });
+                }
                 var bd = j.boards.slice().sort(function (a, b) { return b.n - a.n; });
                 if (bd.length) table(acctB, ['Board', 'Players on it'], bd.map(function (b) { return [b.game + ' · ' + b.what, b.n]; }));
                 gamesB.innerHTML = '';
@@ -607,13 +628,13 @@
         find();
         var banned = function () {
             adm('/banned').then(function (j) {
-                bannedBox.innerHTML = '<h2>Banned usernames</h2>';
+                bannedBox.innerHTML = '<h2>Banned usernames</h2><p class="adm-small">A temp ban shows when it ends; Unban ends it now.</p>';
                 var b = j.banned || [];
                 if (!b.length) { bannedBox.appendChild(el('p', 'adm-empty', 'None.')); return; }
                 b.forEach(function (x) {
-                    var row = el('div', 'adm-line', '<b>' + esc(x.name) + '</b> <span>' + esc(day(x.at)) + (x.by ? ' by ' + esc(x.by) : '') + '</span>');
+                    var row = el('div', 'adm-line', '<b>' + esc(x.name) + '</b> <span>' + (x.until ? 'temp ban until ' + esc(when(x.until)) + ', from ' : '') + esc(day(x.at)) + (x.by ? ' by ' + esc(x.by) : '') + '</span>');
                     row.appendChild(sureButton('Unban', '', function () {
-                        adm('/unban', { name: x.name }).then(function () { note(box, x.name + ' can be used as a username again.'); banned(); }, function (e) { note(box, errText(e), true); });
+                        adm('/unban', { name: x.name }).then(function () { note(box, x.until ? x.name + '\u2019s temp ban is over.' : x.name + ' can be used as a username again.'); banned(); find(); }, function (e) { note(box, errText(e), true); });
                     }));
                     bannedBox.appendChild(row);
                 });
@@ -639,11 +660,19 @@
         helpers();
         box.reloadHelpers = helpers;
     }
+    // [2026-12-12] a temp ban: how many seconds (asked), then go(secs)
+    function tempBanAsk(name, go) {
+        var t = prompt('Temp ban ' + name + ' for how many seconds? (600 = 10 minutes, 3600 = an hour, 86400 = a day) Their account can\u2019t sign in, play multiplayer, post times or save until then; its times and progress are kept.', '3600');
+        if (t === null) return;
+        var secs = Math.floor(Number(String(t).trim()));
+        if (!(secs >= 1)) { alert('Type the seconds as a number, like 3600.'); return; }
+        go(secs);
+    }
     function playerRow(p, box, reload) {
         var row = el('div', 'adm-player');
         row.dataset.lc = String(p.name).toLowerCase();
         var tag = p.role === 'dev' ? ' <span class="adm-tag dev">developer</span>' : p.role === 'helper' ? ' <span class="adm-tag helper">helper</span>' : '';
-        row.appendChild(el('div', 'adm-pname', '<button type="button" class="adm-plink" title="Email, playtime, scores, addresses (click again to close)">' + esc(p.name) + ' <span class="adm-caret" aria-hidden="true">&#9662;</span></button>' + tag + (p.hide ? ' <span class="adm-tag">hidden</span>' : '') + '<br><span>joined ' + esc(day(p.at)) + ' · ' + p.devices + ' device' + (p.devices === 1 ? '' : 's') + (p.won ? ' · beat DASH' : '') + '</span>'));
+        row.appendChild(el('div', 'adm-pname', '<button type="button" class="adm-plink" title="Email, playtime, scores, addresses (click again to close)">' + esc(p.name) + ' <span class="adm-caret" aria-hidden="true">&#9662;</span></button>' + tag + (p.hide ? ' <span class="adm-tag">hidden</span>' : '') + (p.locked > Date.now() ? ' <span class="adm-tag">temp banned until ' + esc(when(p.locked)) + '</span>' : '') + '<br><span>joined ' + esc(day(p.at)) + ' · ' + p.devices + ' device' + (p.devices === 1 ? '' : 's') + (p.won ? ' · beat DASH' : '') + '</span>'));
         row.querySelector('.adm-plink').onclick = function () { box.openPlayer(p.name, true); };
         var act = el('div', 'adm-pact');
         var done = function (text) { return function () { note(box, text); reload(); }; };
@@ -662,6 +691,11 @@
             }));
             act.appendChild(sureButton('Erase DASH runs', '', function () {
                 adm('/erase', { name: p.name }).then(function (j) { note(box, 'Erased ' + j.n + ' DASH time' + (j.n === 1 ? '' : 's') + ' of ' + p.name + '.'); reload(); }, bad);
+            }));
+            act.appendChild(button('Temp ban', 'no', function () {
+                tempBanAsk(p.name, function (secs) {
+                    adm('/tempban', { name: p.name, secs: secs }).then(function (j) { note(box, j.text); reload(); if (box.reloadBanned) box.reloadBanned(); }, bad);
+                });
             }));
             act.appendChild(sureButton('Ban', 'no', function () {
                 adm('/ban', { name: p.name }).then(function () {
@@ -840,7 +874,7 @@
     function reportsTab() {
         var box = el('div', 'adm-box');
         pane.appendChild(box);
-        box.appendChild(el('p', 'adm-small', 'A helper (or Digits or Kineto) typed <b>/report NAME</b> in DASH Parkour: the player and what they wrote in that chat. Ban takes their D&amp;K account and its times, and nobody can use that username again.'));
+        box.appendChild(el('p', 'adm-small', 'A player typed <b>/report NAME</b> in DASH Parkour: the player and what they wrote in that chat (the reporter&rsquo;s game sends it). Temp ban locks their account for the seconds you give (times kept). Ban takes their D&amp;K account and its times, and nobody can use that username again.'));
         var list = el('div', '');
         box.appendChild(list);
         var load = function () {
@@ -863,6 +897,11 @@
                                 adm('/report', { id: v.id, ban: ban }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); });
                             };
                         };
+                        if (v.account) act.appendChild(button('Temp ban', 'no', function () {
+                            tempBanAsk(v.name, function (secs) {
+                                adm('/report', { id: v.id, tempban: secs }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); });
+                            });
+                        }));
                         if (v.account) act.appendChild(sureButton('Ban', 'no', go(true)));
                         act.appendChild(sureButton('Dismiss', '', go(false)));
                         card.appendChild(act);
@@ -875,6 +914,56 @@
         };
         load();
         timers.push(setInterval(function () { if (tab === 'reports' && !document.hidden) load(); }, 30000));
+    }
+
+    // ---------------- [2026-12-12] Bugs: /bugreport in DASH (Digitsofpi and Kineto) ----------------
+    function bugsTab() {
+        var box = el('div', 'adm-box');
+        pane.appendChild(box);
+        box.appendChild(el('p', 'adm-small', 'A signed-in player typed <b>/bugreport</b> in DASH Parkour (3 an hour, 8 a day). The box warned them that anything that isn&rsquo;t a bug, or a suggestion, gets a ban: Temp ban and Ban are on each one.'));
+        var list = el('div', '');
+        box.appendChild(list);
+        var load = function () {
+            adm('/bugs').then(function (j) {
+                list.innerHTML = '';
+                var r = j.bugs || [];
+                if (!r.length) { list.appendChild(el('p', 'adm-empty', 'No bug reports.')); return; }
+                r.forEach(function (v) {
+                    var card = el('div', 'adm-reset' + (v.id === want.bug ? ' on' : ''));
+                    var stName = { open: 'open', fixed: 'fixed', notbug: 'not a bug' }[v.state] || v.state;
+                    card.appendChild(el('h3', '', esc(v.by) + ' <span class="adm-tag">' + esc(stName) + '</span>' + (v.byRole && v.byRole !== 'player' ? ' <span class="adm-tag">' + esc(v.byRole === 'dev' ? 'developer' : v.byRole) + '</span>' : '') + (v.account ? '' : ' <span class="adm-tag">no account now</span>')));
+                    var said = el('div', 'adm-said');
+                    String(v.text).split('\n').forEach(function (x) { said.appendChild(el('p', '', esc(x))); });
+                    card.appendChild(said);
+                    card.appendChild(el('p', 'adm-small', esc(when(v.at)) + (v.where ? ' · ' + esc(v.where) : '') + (v.decidedBy ? ' · ' + esc(stName) + ' by ' + esc(v.decidedBy) + ' ' + esc(when(v.decidedAt)) : '')));
+                    if (v.ua) card.appendChild(el('p', 'adm-small', 'Browser: ' + esc(v.ua)));
+                    var act = el('div', 'adm-act');
+                    var set = function (st) {
+                        return function () { adm('/bug', { id: v.id, state: st }).then(function () { load(); }, function (e) { note(box, errText(e), true); }); };
+                    };
+                    if (v.state === 'open') {
+                        act.appendChild(button('Fixed', 'ok', set('fixed')));
+                        act.appendChild(button('Not a bug', '', set('notbug')));
+                    } else act.appendChild(button('Open again', '', set('open')));
+                    if (v.account) {
+                        act.appendChild(button('Temp ban', 'no', function () {
+                            tempBanAsk(v.by, function (secs) {
+                                adm('/tempban', { name: v.by, secs: secs }).then(function (k) { note(box, k.text); if (v.state === 'open') set('notbug')(); }, function (e) { note(box, errText(e), true); });
+                            });
+                        }));
+                        act.appendChild(sureButton('Ban', 'no', function () {
+                            adm('/ban', { name: v.by }).then(function () { note(box, 'Banned ' + v.by + ': the account and all its times are gone, and nobody can use that username again.'); if (v.state === 'open') set('notbug')(); else load(); }, function (e) { note(box, errText(e), true); });
+                        }));
+                    }
+                    card.appendChild(act);
+                    list.appendChild(card);
+                });
+                var on = list.querySelector('.adm-reset.on');
+                if (on) { on.scrollIntoView({ block: 'center' }); want.bug = ''; }
+            }, function (e) { note(box, errText(e), true); });
+        };
+        load();
+        timers.push(setInterval(function () { if (tab === 'bugs' && !document.hidden) load(); }, 30000));
     }
 
     // ---------------- Pi: dash-party commands ----------------
