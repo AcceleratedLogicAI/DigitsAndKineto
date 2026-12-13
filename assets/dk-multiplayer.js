@@ -551,7 +551,7 @@
   // the remote addresses are handed to the browser again every 9 s (as "new"
   // candidates, which restarts its checks) until the link opens or "ms" runs
   // out. pc.__trying is true meanwhile, pc.__gaveUp once it has run out.
-  function keepTrying(pc, cands, ms) {
+  function keepTrying(pc, cands, ms, now) {
     var t0 = Date.now(), n = 0, timer = null;
     pc.__trying = true;
     pc.__gaveUp = false;
@@ -569,7 +569,7 @@
       if (pc.__log && pc.__log.length < 40 && n % 5 === 1) pc.__log.push(((Date.now() - t0) / 1000).toFixed(0) + "s retry " + n);
       timer = setTimeout(tick, 9000);
     };
-    timer = setTimeout(tick, 9000);
+    if (now) tick(); else timer = setTimeout(tick, 9000);
     pc.addEventListener("iceconnectionstatechange", function () { if (linked()) { pc.__trying = false; clearTimeout(timer); } });
   }
 
@@ -612,21 +612,30 @@
           res(c);
         };
       });
-      return pc.setRemoteDescription({ type: "offer", sdp: buildSdp(info, "actpass") }).then(function () {
-        keepTrying(pc, info.cands.concat(info.relays), 15 * 60 * 1000); // until the host types the reply in
+      // The host's addresses are held back until this side has found its own. With
+      // them in the offer, the checks start at once, and if one gets through before
+      // the address server (STUN) answers (same computer, or a router that loops back
+      // to its own public address), Chrome stops looking and the reply goes out with
+      // no public address. The reply has to reach the host before a link can open
+      // anyway, so starting the checks a moment later costs nothing.
+      return pc.setRemoteDescription({ type: "offer", sdp: buildSdp({ slot: info.slot, cands: [], relays: [], ufrag: info.ufrag, pwd: info.pwd, fp: info.fp }, "actpass") }).then(function () {
         return pc.createAnswer();
       }).then(function (ans) {
         var fp = parseSdp(ans.sdp).fp;
         return setLocalWithCreds(pc, ans, info.slot, fp);
       }).then(function (explicit) {
         return waitIce(pc, 4000).then(function () {
+          keepTrying(pc, info.cands.concat(info.relays), 15 * 60 * 1000, true); // until the host types the reply in
           // The reply carries this computer's local address only when it can
           // help: the host sent a local address, has no public one, or has the
           // same public address as us (= the same network).
-          var sdp = pc.localDescription.sdp, mine = parseSdp(sdp).cands, myPub = null, theirPub = null, theirLocal = false;
-          mine.forEach(function (c) { if (c.type === "srflx" && !myPub) myPub = c.addr; });
+          // ([2026-12-13] all of this side's public addresses are compared: the first one
+          // found is sometimes IPv6, which never matched the host's IPv4, so players on the
+          // same network got a reply without the local address and couldn't link)
+          var sdp = pc.localDescription.sdp, mine = parseSdp(sdp).cands, myPubs = [], theirPub = null, theirLocal = false;
+          mine.forEach(function (c) { if (c.type === "srflx") myPubs.push(c.addr); });
           info.cands.forEach(function (c) { if (c.type === "srflx") theirPub = c.addr; else theirLocal = true; });
-          var localToo = theirLocal || !theirPub || !myPub || myPub === theirPub;
+          var localToo = theirLocal || !theirPub || !myPubs.length || myPubs.indexOf(theirPub) >= 0;
           var they6 = info.cands.some(function (c) { return c.addr.indexOf(":") >= 0; });
           // ([v1.5] relay addresses only to a game that can read them: it sent some, or
           // the party server says so)
