@@ -2014,9 +2014,970 @@
     return api;
   };
 
+
+  // ======================================================================
+  // DKMP.partyServer(net, cfg): party lists through the D&K party server
+  //
+  //   var srv = DKMP.partyServer(net, {
+  //     app: "mygame",            // this game's tag: it only sees its own parties and invites
+  //     serverMode: function () { return { on: "auto", url: "https://party.digitsandkineto.com" }; },
+  //     shareUrl: "https://digitsandkineto.com/mygame/",   // share links: shareUrl?party=ID
+  //     myName: function (fallback) {},  // the name to show others
+  //     ...hooks: see the cfg notes below
+  //   });
+  //
+  // The server only passes the connection codes along and keeps the party list;
+  // the game itself still runs peer to peer. Call srv.tick() each frame (or often):
+  // hosting, joining and the hello also run on the connection's timer if cfg passes
+  // them on (see DASH: everySecond).
+  // ======================================================================
+  var partyServer = function (net, cfg) {
+    cfg = cfg || {};
+    var SV = cfg.state || {};
+    var dflt = { party: null, busy: [], queue: [], lastBeat: 0, beating: false, list: [], listAt: 0, listing: false, listErr: "", page: 0, join: null, priv: false, max: 4, creating: false };
+    for (var dk in dflt) {
+      if (SV[dk] === undefined) {
+        SV[dk] = dflt[dk];
+      }
+    }
+    var NS = net.state;
+    var app = String(cfg.app || "");
+    // cfg.now(): the clock for the waits (DASH: its frame clock); Date.now() by default
+    var now = cfg.now || function () {
+      return Date.now();
+    };
+    var toast = function (t) {
+      if (cfg.toast) {
+        cfg.toast(t);
+      }
+    };
+    var myName = function (fb) {
+      return cfg.myName ? cfg.myName(fb) : fb;
+    };
+    var acctKey = function () {
+      return cfg.acctKey ? cfg.acctKey() || "" : "";
+    };
+    var count = cfg.count || function () {
+      var n = 0;
+      for (var k in NS.players || {}) {
+        n++;
+      }
+      return n;
+    };
+    var withApp = function (body) {
+      if (app) {
+        body.app = app;
+      }
+      return body;
+    };
+    var appQ = function () {
+      return app ? "&app=" + encodeURIComponent(app) : "";
+    };
+    var api = { state: SV };
+
+    // on: true = always, false = never, "auto" = when the game is played on the
+    // server's own website (e.g. digitsandkineto.com for party.digitsandkineto.com)
+    var modeOf = function () {
+      return typeof cfg.serverMode === "function" ? cfg.serverMode() : cfg.serverMode;
+    };
+    var on = function () {
+      var c = modeOf();
+      if (!c || !c.url || !c.on) {
+        return false;
+      }
+      if (c.on !== "auto") {
+        return true;
+      }
+      if (SV.auto === undefined) {
+        SV.auto = false;
+        try {
+          var site = function (h) {
+            return String(h || "").toLowerCase().split(".").slice(-2).join(".");
+          };
+          var here = window.location.hostname;
+          SV.auto = !!here && /^https?:$/.test(window.location.protocol) && site(here) === site(new URL(c.url).hostname);
+        } catch (e) {}
+      }
+      return SV.auto;
+    };
+    // this device's id (bans are for a device and its address, not a name). Every D&K
+    // game on the site shares it (cfg.deviceKey to keep one of its own).
+    SV.dev = (function () {
+      var key = cfg.deviceKey || "dashparkour-device";
+      var d = "";
+      try {
+        d = window.localStorage.getItem(key) || "";
+      } catch (e) {}
+      if (!/^[\w-]{16,40}$/.test(d)) {
+        d = "";
+        for (var i = 0; i < 24; i++) {
+          d += "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)];
+        }
+        try {
+          window.localStorage.setItem(key, d);
+        } catch (e) {}
+      }
+      return d;
+    })();
+    // [DASH v1.4] Names sent to the party server: older servers drop ' from names (so
+    // "Kineto's party" was listed as "Kinetos party"), so it goes as a curly one.
+    var txt = function (s) {
+      return String(s || "").replace(/'/g, "’");
+    };
+    var url = function (path) {
+      return String(modeOf().url).replace(/\/+$/, "") + path;
+    };
+    var fetchJ = function (method, path, body) {
+      var opts = {
+        method: method,
+        headers: {}
+      };
+      if (body) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      // a request that never answers used to freeze the heartbeat (the party then
+      // vanished from the list while the host still saw it): give up after 12 s
+      var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = null;
+      if (ctl) {
+        opts.signal = ctl.signal;
+        timer = setTimeout(function () {
+          ctl.abort();
+        }, 12000);
+      }
+      var done = function () {
+        clearTimeout(timer);
+      };
+      return fetch(url(path), opts).then(function (r) {
+        done();
+        return r.json().catch(function () {
+          return {};
+        }).then(function (j) {
+          // the server is being moved or updated: its own message (SV.maint), shown on
+          // the party list and while joining (any normal answer clears it)
+          SV.maint = j && typeof j.maint === "string" ? { msg: j.maint.slice(0, 200), at: Date.now() } : null;
+          if (!r.ok) {
+            throw new Error(j && j.error ? j.error : "The server said " + r.status + ".");
+          }
+          return j;
+        });
+      }, function () {
+        done();
+        throw new Error("Can't reach the party server right now. Check your internet connection: it keeps trying.");
+      });
+    };
+    // [DASH v1.6] bot protection: before making or joining a party the server hands out a
+    // small puzzle (find a number whose hash with it starts with some zero bits). It
+    // takes the game a split second, but a script making thousands of parties has to
+    // do the work every time. Solved a slice at a time so the game keeps running.
+    // (An older party server has no puzzles: then it just goes ahead without one.)
+    var powHash = function (str) {
+      var h = 0x811c9dc5;
+      for (var i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      h ^= h >>> 16;
+      h = Math.imul(h, 0x85ebca6b);
+      h ^= h >>> 13;
+      h = Math.imul(h, 0xc2b2ae35);
+      h ^= h >>> 16;
+      return h >>> 0;
+    };
+    var pow = function (kind) {
+      return fetchJ("GET", "/api/pow?k=" + kind).then(function (j) {
+        if (!j || !j.c || !(j.bits > 0 && j.bits <= 24)) {
+          return null;
+        }
+        return new Promise(function (resolve) {
+          var n = Math.floor(Math.random() * 1e6),
+            shift = 32 - j.bits,
+            pre = j.c + ":";
+          var slice = function () {
+            for (var k = 0; k < 40000; k++, n++) {
+              if (powHash(pre + n) >>> shift === 0) {
+                return resolve({ c: j.c, n: String(n) });
+              }
+            }
+            setTimeout(slice, 0);
+          };
+          slice();
+        });
+      }, function () {
+        return null;
+      });
+    };
+    // a POST that carries a solved puzzle
+    var fetchPow = function (kind, path, body) {
+      return pow(kind).then(function (p) {
+        if (p) {
+          body.pow = p;
+        }
+        return fetchJ("POST", path, body);
+      });
+    };
+
+    // ---------------- party list (joiners) ----------------
+    // SV.list: [{id, name, n, max, priv, host, ...}]; SV.listErr; SV.banned (this device)
+    var refreshList = function (q, force) {
+      if (SV.listing || !force && now() - SV.listAt < 3000) {
+        return;
+      }
+      SV.listing = true;
+      fetchJ("GET", "/api/parties?q=" + encodeURIComponent(q || "") + "&dev=" + SV.dev + appQ()).then(function (j) {
+        SV.list = j.parties || [];
+        dropClosed();
+        var lp = SV.leftParty;
+        if (lp && Date.now() - lp.at < 15000) {
+          for (var li = 0; li < SV.list.length; li++) {
+            if (SV.list[li].id === lp.id && SV.list[li].n >= lp.n) {
+              SV.list[li].n = Math.max(1, lp.n - 1); // (still counted you)
+            }
+          }
+        }
+        SV.banned = !!j.banned;
+        SV.listErr = "";
+      }, function (e) {
+        SV.listErr = e.message;
+      }).then(function () {
+        SV.listing = false;
+        SV.listAt = now();
+      });
+    };
+    // one party by its id (a share link): a promise of the party, or null
+    var findParty = function (id) {
+      return fetchJ("GET", "/api/parties?id=" + encodeURIComponent(id) + "&dev=" + SV.dev + appQ()).then(function (j) {
+        var list = j && j.parties || [];
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === id) {
+            return list[i];
+          }
+        }
+        return null;
+      });
+    };
+    // Ask to join (the connection's S.join must be there: the game makes it, e.g.
+    // {status: "idle", code: ""}). key: a staff account's key (any party, at any time);
+    // inviteTok: an invite's pass (a private party without its passcode).
+    // cfg.joinKey(): a key to send when none is given (DASH: a helper's, to be marked as one)
+    var askJoin = function (party, pass, key, inviteTok) {
+      // (the last join's request is over: left alone, the new join was checked against
+      // its start time and "gave up" at once, before the server even had the request)
+      SV.join = null;
+      var j = NS.join;
+      j.server = true;
+      j.party = party.name;
+      j.partyRef = party; // (to ask again if the link doesn't open)
+      j.pass = pass || "";
+      if (!key && cfg.joinKey) {
+        key = cfg.joinKey();
+      }
+      j.key = key || "";
+      j.invite = inviteTok || "";
+      j.status = "asking";
+      fetchPow("join", "/api/parties/" + encodeURIComponent(party.id) + "/join", withApp({
+        name: txt(myName("Player")),
+        pass: pass || "",
+        key: key || "",
+        invite: inviteTok || "",
+        acct: acctKey(), // (a D&K account, if the server needs one)
+        dev: SV.dev,
+        rl: 1 // this game reads relay addresses
+      })).then(function (r) {
+        if (NS.join !== j) {
+          return;
+        }
+        SV.joinedParty = party.id; // (for /kick and /ban)
+        SV.join = {
+          rid: r.rid,
+          at: now(),
+          posted: false
+        };
+        j.status = "waiting";
+      }, function (e) {
+        if (NS.join !== j) {
+          return;
+        }
+        j.status = "refused";
+        j.error = e.message;
+      });
+    };
+    // A join that didn't link up tells the server why, without any addresses: which
+    // kinds of address each side had and how far the link got.
+    var joinReport = function (j, why) {
+      try {
+        var d = window.DashNet && window.DashNet.describe ? window.DashNet.describe : function () {
+          return {};
+        };
+        var mine = j.code ? d(j.code) || {} : {},
+          theirs = j.offer ? d(j.offer) || {} : {};
+        var pc = j.pc;
+        fetchJ("POST", "/api/joinlog", {
+          dev: SV.dev,
+          party: j.partyRef ? j.partyRef.id : "",
+          why: why,
+          st: j.status,
+          ice: pc ? pc.iceConnectionState + "/" + pc.connectionState : "none",
+          mePub: !!mine.pub,
+          hostPub: !!theirs.pub,
+          same: !!(mine.pub && mine.pub === theirs.pub),
+          mic: !!NS.localUnlocked,
+          meRelay: !!mine.relay,
+          hostRelay: !!theirs.relay,
+          tries: j.retries || 0
+        }).then(null, function () {});
+      } catch (e) {}
+    };
+    // joiner: wait for the host's connection code, answer it through the server
+    // cfg.useOffer(code): make the reply to the host's code (default: net.acceptInvite)
+    var joinTick = function () {
+      var j = NS.join,
+        s = SV.join;
+      if (!j || !j.server || !s || NS.active) {
+        return;
+      }
+      // (it keeps checking in while it makes its reply and connects too, every 2 s: the
+      // host then knows it's still there, and it hears when the host gave up)
+      var linking = j.status === "making" || j.status === "idle" || j.status === "reply";
+      if ((j.status === "waiting" || linking) && !s.polling && now() - (s.last || 0) > (linking ? 2000 : 1000)) {
+        s.polling = true;
+        s.last = now();
+        fetchJ("GET", "/api/join/" + encodeURIComponent(s.rid)).then(function (r) {
+          s.polling = false;
+          if (NS.join !== j) {
+            return;
+          }
+          s.hostPlaying = !!r.playing;
+          s.hostAway = !!r.hostAway;
+          if (r.hrl) {
+            j.hostRelay = true;
+          }
+          if (r.state === "offer" && r.offer && j.status === "waiting") {
+            j.offer = r.offer;
+            j.same = !!r.same;
+            j.status = "idle";
+            if (cfg.useOffer) {
+              cfg.useOffer(r.offer); // makes the reply (j.status "making", then "reply")
+            } else {
+              net.acceptInvite(r.offer);
+            }
+          } else if (r.state === "dropped" && (j.status === "reply" || j.status === "making" || j.status === "idle")) {
+            s.dropped = true; // the host's game gave up on this try: ask again now
+          } else if (r.state === "gone" && !(j.status === "reply" && s.posted)) {
+            j.status = "refused";
+            j.error = "The party closed, or the host didn't answer in time.";
+          }
+        }, function (e) {
+          s.polling = false;
+        });
+      }
+      // no offer after 25 s (the host's game lost the request): ask again, once
+      if (j.status === "waiting" && !s.hostAway && now() - s.at > 25000 && !j.reasked && !NS.active && j.partyRef) {
+        SV.join = null;
+        reAsk(j);
+        if (NS.join) {
+          NS.join.reasked = true;
+          NS.join.retried = j.retried;
+          NS.join.retries = j.retries;
+        }
+        return;
+      }
+      if (j.status === "reply" && j.code && !s.posted) {
+        s.posted = true;
+        fetchJ("POST", "/api/join/" + encodeURIComponent(s.rid) + "/answer", {
+          code: j.code
+        }).then(null, function (e) {
+          j.status = "refused";
+          j.error = e.message;
+        });
+      }
+      // stuck at "Almost there" (the link never opened): ask to join again, once.
+      // A fresh request gets a fresh code from the host, with both of its addresses.
+      if (j.status === "reply" && !s.replyAt) {
+        s.replyAt = now();
+      }
+      // (also at once when the host gave up on this try; twice at most, and not
+      // while the host's game is in the background: that isn't a failed link)
+      if (s.hostAway && j.status === "reply") {
+        s.replyAt = now();
+        s.at = now() - 30000;
+      }
+      var tries = j.retries || 0;
+      if ((s.dropped || j.status === "reply" && s.replyAt && now() - s.replyAt > 25000) && tries < 2 && !NS.active && j.partyRef) {
+        joinReport(j, s.dropped ? "host dropped" : "no link");
+        try {
+          j.pc.close();
+        } catch (e) {}
+        SV.join = null;
+        reAsk(j);
+        if (NS.join) {
+          NS.join.retries = tries + 1;
+          NS.join.retried = true;
+        }
+        return;
+      }
+      if (now() - s.at > 75000 && !NS.active && j.status !== "refused") {
+        joinReport(j, "gave up");
+        j.status = "refused";
+        j.error = "The host didn't connect in time. They may be away from their game, or this network blocks direct links (school, work and phone networks often do). Try again, or try another network.";
+      }
+    };
+    // cfg.reAsk(party, pass, key, invite): ask again (the game makes a fresh S.join first;
+    // DASH: srvAskJoin)
+    var reAsk = function (j) {
+      if (cfg.reAsk) {
+        cfg.reAsk(j.partyRef, j.pass, j.key, j.invite);
+      } else {
+        NS.join = { status: "idle", code: "" };
+        askJoin(j.partyRef, j.pass, j.key, j.invite);
+      }
+    };
+
+    // ---------------- parties (hosts) ----------------
+    // o: {name, priv, pass, max, key (a developer's, for a developer's name)}
+    // cfg.startHosting(): the game starts hosting (DASH: mpStartHosting)
+    var createParty = function (o) {
+      SV.creating = true;
+      fetchPow("create", "/api/parties", withApp({
+        name: txt(o.name),
+        priv: o.priv,
+        pass: o.priv ? String(o.pass).slice(0, 24) : "",
+        max: o.max,
+        host: txt(myName("Host")),
+        key: o.key,
+        acct: acctKey(),
+        dev: SV.dev
+      })).then(function (r) {
+        SV.creating = false;
+        if (cfg.startHosting) {
+          cfg.startHosting();
+        } else {
+          net.host();
+        }
+        SV.party = {
+          id: r.id,
+          token: r.token,
+          name: o.name,
+          priv: o.priv,
+          pass: o.priv ? String(o.pass).slice(0, 24) : "",
+          max: o.max
+        };
+        SV.queue = [];
+        dropBusy();
+        SV.lastBeat = 0;
+      }, function (e) {
+        SV.creating = false;
+        toast(e.message);
+      });
+    };
+    // cfg.devKey(): a developer's key to send with the host's name (or undefined)
+    var reregister = function (pt) {
+      if (SV.party !== pt || pt.reregistering) {
+        return;
+      }
+      pt.reregistering = true;
+      fetchPow("create", "/api/parties", withApp({
+        name: txt(pt.name),
+        priv: pt.priv,
+        pass: pt.pass || "",
+        max: pt.max,
+        host: txt(myName("Host")),
+        key: cfg.devKey ? cfg.devKey() : undefined,
+        acct: acctKey(),
+        dev: SV.dev
+      })).then(function (r) {
+        if (SV.party !== pt) {
+          return;
+        }
+        pt.id = r.id;
+        pt.token = r.token;
+        pt.reregistering = false;
+        SV.queue = [];
+        dropBusy();
+        SV.lastBeat = 0;
+      }, function (e) {
+        pt.reregistering = false;
+        if (SV.party === pt) {
+          pt.failedAt = now();
+          if (!pt.told) {
+            pt.told = true;
+            toast("The party server forgot this party. Trying to list it again...");
+          }
+        }
+      });
+    };
+    // stop letting in the players being connected (their invites are closed)
+    var dropBusy = function () {
+      for (var i = 0; i < SV.busy.length; i++) {
+        var inv = SV.busy[i].inv;
+        if (inv && inv.status !== "joined") {
+          inv.dropped = true;
+          try {
+            inv.pc.close();
+          } catch (e) {}
+        }
+      }
+      SV.busy = [];
+    };
+    var closeParty = function () {
+      var pt = SV.party;
+      SV.party = null;
+      dropBusy();
+      SV.queue = [];
+      if (pt) {
+        // your own party leaves the list at once (it showed until the list next
+        // refreshed), and stays out of it while the server is still closing it
+        SV.closedIds = SV.closedIds || {};
+        SV.closedIds[pt.id] = Date.now();
+        dropClosed();
+        fetchJ("POST", "/api/parties/" + encodeURIComponent(pt.id) + "/close", {
+          token: pt.token
+        }).then(null, function () {}).then(function () {
+          SV.listAt = 0; // (and the list asks again)
+        });
+      }
+    };
+    var dropClosed = function () {
+      var C = SV.closedIds;
+      if (!C || !SV.list) {
+        return;
+      }
+      var out = [];
+      for (var i = 0; i < SV.list.length; i++) {
+        var at = C[SV.list[i].id];
+        if (!(at && Date.now() - at < 30000)) {
+          out.push(SV.list[i]);
+        }
+      }
+      SV.list = out;
+    };
+    // the players in the party (not the host), for the server: [{slot, name, rid}]
+    var roster = function () {
+      var out = [];
+      for (var k in NS.players || {}) {
+        var pl = NS.players[k];
+        if (pl && pl.id !== NS.myId) {
+          out.push({
+            slot: pl.id,
+            name: txt(pl.name),
+            rid: pl.rid || ""
+          });
+        }
+      }
+      return out;
+    };
+    // cfg.playing(): the host is in a round (joiners then watch until the next)
+    // cfg.kick(slot): a moderator removed this player
+    // cfg.onModClosed(): a moderator closed the party (SV.party is already null)
+    var hostTick = function () {
+      var pt = SV.party;
+      if (!pt) {
+        return;
+      }
+      if (!NS.active || !NS.isHost) {
+        closeParty();
+        return;
+      }
+      // Up to three players are let in at the same time, each with an invite of its own.
+      var t = now();
+      for (var bi = SV.busy.length - 1; bi >= 0; bi--) {
+        var b = SV.busy[bi];
+        if (!b.inv) {
+          b.inv = net.makeInvite({
+            lan: !!b.same,
+            both: true,
+            own: true,
+            relay: !!b.rl
+          });
+          if (!b.inv) {
+            SV.busy.splice(bi, 1); // (no WebRTC here: nothing to do)
+            continue;
+          }
+          b.inv.rid = b.rid;
+          b.slot = b.inv.slot;
+          (SV.slotAdm || (SV.slotAdm = {}))[b.slot] = !!b.admin; // (joined with a staff key)
+        }
+        var inv = b.inv;
+        if (inv.status === "ready" && !b.posted) {
+          b.posted = true;
+          b.postedAt = t;
+          (function (bb) {
+            fetchJ("POST", "/api/parties/" + encodeURIComponent(pt.id) + "/offer", {
+              token: pt.token,
+              rid: bb.rid,
+              code: bb.inv.code
+            }).then(null, function () {
+              bb.giveUp = true; // they stopped waiting
+            });
+          })(b);
+        }
+        var players = NS.players || {};
+        var joined = inv.status === "joined" || players[b.slot] !== undefined;
+        if (joined && players[b.slot]) {
+          players[b.slot].rid = b.rid; // how they joined (for moderators' /kick and /ban)
+        }
+        // done, or given up: an invite that never got an answer is dropped after 40 s,
+        // one that is connecting gets its 30 s, and nothing waits more than 60 s.
+        var stale = inv.status === "failed" || inv.status === "error" || b.giveUp || t - b.at > 60000 || inv.status !== "connecting" && b.posted && !b.answered && t - b.postedAt > 40000;
+        if (joined || stale) {
+          if (!joined) {
+            inv.dropped = true;
+            try {
+              inv.pc.close();
+            } catch (e) {}
+            SV.dropRids = (SV.dropRids || []).concat(b.rid); // the joiner asks again at once
+          }
+          SV.busy.splice(bi, 1);
+        }
+      }
+      // players are let in at any time (in a round they watch until the next one)
+      while (SV.busy.length < 3 && SV.queue.length && (count() + SV.busy.length < pt.max || SV.queue[0].admin)) {
+        var nb = SV.queue.shift();
+        nb.at = t;
+        SV.busy.push(nb);
+      }
+      // heartbeat: keeps the party listed, collects join requests and answers
+      var every = SV.busy.length || SV.queue.length ? 1000 : 2500;
+      if (SV.beating || now() - SV.lastBeat < every) {
+        return;
+      }
+      SV.beating = true;
+      SV.lastBeat = now();
+      // acks: answers that arrived (the server sends an answer again until it hears
+      // this); drop: joins given up here, so those players ask again straight away
+      var acks = SV.ackRids || [],
+        drops = SV.dropRids || [];
+      SV.ackRids = [];
+      SV.dropRids = [];
+      fetchJ("POST", "/api/parties/" + encodeURIComponent(pt.id) + "/beat", {
+        token: pt.token,
+        n: count(),
+        playing: cfg.playing ? !!cfg.playing() : false,
+        roster: roster(),
+        host: txt(myName("Host")), // (the host's name now: a developer's needs the key)
+        acks: acks,
+        drop: drops,
+        rl: 1 // this game reads relay addresses
+      }).then(function (r) {
+        SV.beating = false;
+        if (SV.party !== pt) {
+          return;
+        }
+        // players who stopped waiting are dropped at once, so they don't hold everyone up
+        if (r.live) {
+          SV.queue = SV.queue.filter(function (q) {
+            return r.live.indexOf(q.rid) >= 0;
+          });
+          for (var lb = 0; lb < SV.busy.length; lb++) {
+            var bb = SV.busy[lb];
+            var gotAnswer = (r.answers || []).some(function (an) {
+              return an.rid === bb.rid;
+            });
+            if (!bb.answered && !gotAnswer && now() - bb.at > 4000 && r.live.indexOf(bb.rid) < 0 && bb.inv && bb.inv.status !== "connecting") {
+              bb.giveUp = true; // they stopped waiting
+            }
+          }
+        }
+        // a moderator's /kick or /ban
+        var kicks = r.kicks || [];
+        for (var k = 0; k < kicks.length; k++) {
+          if ((NS.players || {})[kicks[k]] && kicks[k] !== NS.myId && cfg.kick) {
+            cfg.kick(kicks[k]);
+          }
+        }
+        var reqs = r.requests || [];
+        var busyFor = function (rid) {
+          for (var q = 0; q < SV.busy.length; q++) {
+            if (SV.busy[q].rid === rid) {
+              return SV.busy[q];
+            }
+          }
+          return null;
+        };
+        for (var i = 0; i < reqs.length; i++) {
+          var known = !!busyFor(reqs[i].rid);
+          for (var q = 0; q < SV.queue.length; q++) {
+            if (SV.queue[q].rid === reqs[i].rid) {
+              known = true;
+            }
+          }
+          if (!known) {
+            SV.queue.push({
+              rid: reqs[i].rid,
+              name: reqs[i].name,
+              admin: !!reqs[i].admin,
+              same: !!reqs[i].same,
+              rl: !!reqs[i].rl // their game can read relay addresses
+            });
+          }
+        }
+        var ans = r.answers || [];
+        for (var a = 0; a < ans.length; a++) {
+          SV.ackRids = (SV.ackRids || []).concat(ans[a].rid);
+          var ab = busyFor(ans[a].rid);
+          if (ab) {
+            ab.answered = true;
+            if (ab.inv && ab.inv.status === "ready") {
+              net.useReply(ab.inv, ans[a].code);
+            }
+          }
+        }
+      }, function (e) {
+        SV.beating = false;
+        SV.ackRids = acks.concat(SV.ackRids || []); // (sent again with the next one)
+        SV.dropRids = drops.concat(SV.dropRids || []);
+        if (/moderator/i.test(e.message)) {
+          SV.party = null;
+          if (cfg.onModClosed) {
+            cfg.onModClosed();
+          }
+        } else if (/no longer|not found|gone/i.test(e.message)) {
+          // the server restarted (or lost the party): list it again by itself
+          reregister(pt);
+        }
+      });
+    };
+
+    // ---------------- hello: online, and invites ----------------
+    // Every 10 s (so an invite from a player arrives quickly).
+    // cfg.helloInfo(): more for the server's stats (DASH: game, skin, lv, won, md, vis)
+    // cfg.takesInvites(): Receive Invites is on
+    // cfg.onInvite(iv): an invite to show (SV.inviteNote): iv.dev (from a developer),
+    //   iv.player (from a player), iv.from, iv.name (the party), iv.party, iv.token
+    var takes = function () {
+      return cfg.takesInvites ? cfg.takesInvites() !== false : true;
+    };
+    var hello = function () {
+      if (SV.helloBusy || Date.now() - (SV.helloAt || 0) < 10000) {
+        return;
+      }
+      SV.helloBusy = true;
+      SV.helloAt = Date.now();
+      var body = {
+        dev: SV.dev,
+        mp: NS.active ? 1 : 0,
+        name: txt(myName("")), // for the invite list
+        inv: takes() ? 1 : 0
+      };
+      var more = cfg.helloInfo ? cfg.helloInfo() : null;
+      for (var mk in more || {}) {
+        body[mk] = more[mk];
+      }
+      fetchJ("POST", "/api/hello", withApp(body)).then(function (r) {
+        SV.helloBusy = false;
+        SV.online = typeof r.online === "number" ? r.online : SV.online;
+        var mineP = function (pid) {
+          return SV.party && SV.party.id === pid || SV.joinedParty === pid && NS.active;
+        };
+        var iv = r.invite;
+        if (iv && iv.id !== SV.inviteSeen && !mineP(iv.party)) {
+          SV.inviteSeen = iv.id;
+          iv.dev = true;
+          SV.inviteNote = iv;
+          SV.inviteAt = Date.now();
+          if (cfg.onInvite) {
+            cfg.onInvite(iv); // (a developer's invite to everyone)
+          }
+        }
+        // invites from players (a developer's gets through Receive Invites: off)
+        var pis = r.pinvites || [];
+        for (var pi = pis.length - 1; pi >= 0; pi--) {
+          var v = pis[pi];
+          if (mineP(v.party) || !takes() && !v.dev) {
+            continue;
+          }
+          v.player = true;
+          SV.inviteNote = v;
+          SV.inviteAt = Date.now();
+          if (cfg.onInvite) {
+            cfg.onInvite(v);
+          }
+          break;
+        }
+      }, function () {
+        SV.helloBusy = false;
+      });
+    };
+    // the party you're in (hosting or joined), or ""
+    var currentParty = function () {
+      return SV.party ? SV.party.id : NS.active ? SV.joinedParty || "" : "";
+    };
+    // a developer: invite everyone online (in this game) to your party. A promise of the
+    // server's answer ({text})
+    var inviteAll = function (key, from) {
+      var party = currentParty();
+      if (!party) {
+        return Promise.reject(new Error("Make or join a party first, then invite everyone to it."));
+      }
+      return fetchJ("POST", "/api/invite", withApp({
+        key: key,
+        party: party,
+        from: txt(from),
+        dev: SV.dev
+      }));
+    };
+    // who's online in this game and takes invites (not you, nor anyone in your party):
+    // a promise of {players: [{id, name, mp, game}], online}
+    var onlineList = function (q) {
+      return fetchJ("POST", "/api/online", withApp({
+        dev: SV.dev,
+        q: txt(q || ""),
+        party: currentParty()
+      }));
+    };
+    // invite one of them (pl.id) to your party. key: a developer's (gets through Receive
+    // Invites: off). A promise of {text}
+    var invitePlayer = function (pl, key) {
+      var party = currentParty();
+      if (!party) {
+        return Promise.reject(new Error("Make or join a party first, then invite players to it."));
+      }
+      var body = withApp({
+        dev: SV.dev,
+        party: party,
+        to: pl.id,
+        from: txt(myName("Player"))
+      });
+      if (key) {
+        body.key = key;
+      }
+      return fetchJ("POST", "/api/pinvite", body);
+    };
+    // [DASH v1.6] closing the game: the server stops counting you as online straight away
+    // (it took 45 s, so the "online" count stayed too high), and coming back to the tab
+    // checks in at once (the count was stale after the tab had been in the background)
+    try {
+      window.addEventListener("pagehide", function () {
+        if (on() && SV.dev && navigator.sendBeacon) {
+          navigator.sendBeacon(url("/api/bye"), JSON.stringify({
+            dev: SV.dev
+          }));
+        }
+      });
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) {
+          SV.helloAt = 0;
+        }
+      });
+    } catch (e) {}
+
+    // ---------------- the relay (TURN) logins ----------------
+    var iceFetch = function (q) {
+      if (!q) {
+        return Promise.resolve();
+      }
+      if (SV.iceFor === q && SV.icePending) {
+        return SV.icePending;
+      }
+      if (SV.iceFor === q && SV.iceAt && Date.now() - SV.iceAt < 60 * 60 * 1000) {
+        if (window.DashNet && window.DashNet.setIce) {
+          window.DashNet.setIce(SV.iceList || []);
+        }
+        return Promise.resolve();
+      }
+      SV.iceFor = q;
+      var pend = SV.icePending = fetchJ("GET", "/api/ice?" + q).then(function (r) {
+        if (SV.icePending !== pend) {
+          return;
+        }
+        SV.icePending = null;
+        var list = SV.iceList = r && r.iceServers || [];
+        SV.iceAt = list.length ? Date.now() : Date.now() - 55 * 60 * 1000; // (none: ask again in 5 minutes)
+        if (window.DashNet && window.DashNet.setIce) {
+          window.DashNet.setIce(list);
+        }
+      }, function () {
+        if (SV.icePending === pend) {
+          SV.icePending = null;
+          SV.iceAt = Date.now() - 55 * 60 * 1000;
+        }
+      });
+      return pend;
+    };
+    // who: "host" (hosting SV.party) or "join" (the join request): pass to the
+    // connection as cfg.beforeLink
+    var iceReady = function (who) {
+      var q = "";
+      if (!on()) {
+        who = "";
+      }
+      if (who === "host" && SV.party && SV.party.token) {
+        q = "party=" + encodeURIComponent(SV.party.id) + "&token=" + encodeURIComponent(SV.party.token);
+      } else if (who === "join" && SV.join && SV.join.rid) {
+        q = "rid=" + encodeURIComponent(SV.join.rid);
+      }
+      if (!q) {
+        if (window.DashNet && window.DashNet.setIce) {
+          window.DashNet.setIce([]); // (no relay addresses to offer: don't wait for any)
+        }
+        return Promise.resolve();
+      }
+      return Promise.race([iceFetch(q), new Promise(function (res) {
+        setTimeout(res, 3000);
+      })]);
+    };
+
+    // ---------------- share links ----------------
+    // https://.../yourgame/?party=ID opens the game and joins that party
+    var partyLink = function () {
+      var id = currentParty();
+      return id && cfg.shareUrl ? cfg.shareUrl + "?party=" + encodeURIComponent(id) : "";
+    };
+    // the party a link opened this page with ("" if none)
+    var linkParty = "";
+    try {
+      var lm = /[?&]party=([\w-]{4,20})/.exec(window.location.search || "");
+      if (lm) {
+        linkParty = lm[1];
+      }
+    } catch (e) {}
+    // done with it: off the address (a reload doesn't join it again)
+    var linkDone = function () {
+      linkParty = "";
+      try {
+        var u = window.location.href.replace(/([?&])party=[\w-]+&?/, "$1").replace(/[?&]$/, "");
+        window.history.replaceState(null, "", u);
+      } catch (e) {}
+    };
+
+    api.on = on;
+    api.txt = txt;
+    api.url = url;
+    api.fetch = fetchJ;
+    api.fetchPow = fetchPow;
+    api.refreshList = refreshList;
+    api.findParty = findParty;
+    api.askJoin = askJoin;
+    api.joinReport = joinReport;
+    api.joinTick = joinTick;
+    api.createParty = createParty;
+    api.reregister = reregister;
+    api.dropBusy = dropBusy;
+    api.closeParty = closeParty;
+    api.dropClosed = dropClosed;
+    api.roster = roster;
+    api.hostTick = hostTick;
+    api.hello = hello;
+    api.currentParty = currentParty;
+    api.inviteAll = inviteAll;
+    api.onlineList = onlineList;
+    api.invitePlayer = invitePlayer;
+
+    api.iceFetch = iceFetch;
+    api.iceReady = iceReady;
+    api.partyLink = partyLink;
+    api.linkParty = function () {
+      return linkParty;
+    };
+    api.linkDone = linkDone;
+    return api;
+  };
+
   window.DKMP = {
     version: VERSION,
     session: session,
+    partyServer: partyServer,
     packer: makePacker,
     formatCode: formatCode,
     codeStatus: codeStatus,
