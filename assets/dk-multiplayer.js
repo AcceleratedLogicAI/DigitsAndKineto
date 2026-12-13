@@ -9,6 +9,9 @@
  * The words, message names and packing here are what games already out there send
  * and read: change nothing in them without a new protocol version (cv).
  * How to use it: see the notes above DKMP.session below.
+ *
+ * In stages: connections (1), the party server (2), chat and moderation (3); the
+ * player list, position syncing and screens (4) and a Unity bridge come next.
  */
 
 /* DashNet: tiny serverless WebRTC links for DASH Parkour (ES5).
@@ -750,6 +753,22 @@
  *
  * One host; everyone else links to the host, which passes their messages on to the
  * others (its own game decides what to do with each one too).
+ *
+ * The party list, joining through it, invites and share links:
+ *   var SRV = DKMP.partyServer(net, { app: "mygame", shareUrl: "...", ... });
+ *
+ * Chat and moderation (see "CHAT AND MODERATION" below for each one's cfg):
+ *   DKMP.filter                 bad words, links and personal info as ###
+ *   DKMP.rules({ key })         the rules' text, and whether this device agreed
+ *   DKMP.typing                 typing for games drawn on a canvas: the chat line
+ *                               (cursor, history), short fields, held keys, and
+ *                               invisible boxes that bring up a phone's keyboard
+ *   DKMP.accounts({ game })     the website's D&K accounts: signed in, staff,
+ *                               /report, bug reports, bans
+ *   DKMP.chat({ state, net })   the chat lines; send() and receive()
+ *   DKMP.commands({ chat, ... }) /rules, /commands, /report, /bugreport, /kick,
+ *                               /ban, /tempban, /unban, and the game's own
+ *   chat.useCommands(commands)  (so a line typed in the chat can be a command)
  * ====================================================================== */
 (function () {
   "use strict";
@@ -2969,6 +2988,11 @@
     api.hostTick = hostTick;
     api.hello = hello;
     api.currentParty = currentParty;
+    // the party this game is in, as the moderators' commands see it (the one it hosts,
+    // or the one it joined, even while still connecting)
+    api.partyId = function () {
+      return SV.party ? SV.party.id : SV.joinedParty || "";
+    };
     api.inviteAll = inviteAll;
     api.onlineList = onlineList;
     api.invitePlayer = invitePlayer;
@@ -2983,6 +3007,1160 @@
     return api;
   };
 
+
+  // ===================================================================
+  // [v1.1] CHAT AND NAME FILTER
+  // Bad words in chat, player names and party names are shown as #####.
+  // Uses "obscenity" (a robust filter that also catches l33t speak, spacing
+  // tricks and look-alike letters), loaded from jsDelivr when multiplayer is
+  // first used, plus a stricter built-in list (below) that always runs too.
+  // ===================================================================
+  var TXT = {
+    lib: null,
+    loading: false,
+    cache: {},
+    cacheN: 0
+  };
+  var TXT_URL = "https://cdn.jsdelivr.net/npm/obscenity@0.4.6/+esm";
+  var txtLoad = function txtLoad() {
+    if (TXT.lib || TXT.loading) {
+      return;
+    }
+    TXT.loading = true;
+    try {
+      // (import() is written this way so the game's tools don't trip on it)
+      new Function("u", "return import(u)")(TXT_URL).then(function (m) {
+        var matcher = new m.RegExpMatcher(Object.assign({}, m.englishDataset.build(), m.englishRecommendedTransformers));
+        var censor = new m.TextCensor().setStrategy(m.fixedCharCensorStrategy("#"));
+        TXT.lib = {
+          clean: function (s) {
+            var found = matcher.getAllMatches(s);
+            return found.length ? censor.applyTo(s, found) : s;
+          }
+        };
+        TXT.cache = {};
+        TXT.cacheN = 0;
+      }, function () {
+        TXT.loading = false; // try again later
+      });
+    } catch (e) {
+      TXT.loading = false;
+    }
+  };
+  // The built-in list, used on top of the library (and alone until it loads).
+  // It is written in ROT13 (every letter moved 13 places) so the words don't
+  // show up as plain text in the program. To add a word, ROT13 it (any online
+  // ROT13 tool) and add it with a comma. A "*" before or after a word lets it
+  // be part of a longer word on that side ("*shpx*" = anywhere); without it only
+  // the whole word counts (so "class", "Dickens" or "grape" are left alone).
+  // Look-alike letters (0 for o, $ for s, 1 or ! for i...), repeated letters
+  // ("fuuuuck"), dots or dashes inside a word and spaced-out letters are all caught.
+  var TXT_LIST = "*shpx*,shx*,shd*,cuhpx*,cuhx*,spx*,sphx*,sxvat,sxa,sxva,sx,spxvat,rssvat,zbgures*,zbsb,fgsh," +
+    "tgsb,jgs,yzsnb,bzst,szy,*fuvg*,fug,fuvgr,ohyyfuvg*,*ovgpu*,ovngpu*,ovpu,ovgpurf,phag*," +
+    "*gjng*,*jnax*,*wvmm*,*qvyqb*,*cbea*,*avttre*,*avttn*,*snttbg*,*juber*,*fyhg*,nff,nmm,nefr," +
+    "qhzonff*,wnpxnff*,sngnff*,fznegnff*,onqnff*,nffubyr*,nefrubyr*,nffung*,nffjvcr*,nffpybja*," +
+    "xvffnff,qnza,qnzarq,qnzzvg,qnzavg,tbqqnza*,tbqqnz,uryy,uryyn,penc,penccl,cvff*,obyybpxf,ohttre," +
+    "cevpx,cevpxf,qvpx,qvpxf,qvpxurnq*,qvpxsnpr*,qvpxjnq*,pbpx,pbpxf,pbpxfhpx*,onfgneq*,qbhpur*," +
+    "wrexbss,wrex bss,wnpx bss,chffl,chffvrf,obbo,obbof,obbovrf,obbol,gvg,gvgf,gvggl,gvggvrf,avccyr*," +
+    "cravf*,intvan*,nahf,nany,pyvg,pyvgbevf,phz,phzf,phzzvat,phzfubg*,pernzcvr*,betnfz*,rerpgvba," +
+    "obare,obaref,frzra,ubeal,uragnv,zvys,gubg,gubgf,ubr,ubrf,fxnax*,fynt,fyntf,oybjwbo*,unaqwbo*," +
+    "evzwbo*,qrrcguebng*,ohggcyht*,ohggubyr*,znfgheong*,snc,snccvat,kkk,afsj,baylsnaf,cbeauho,ahqr," +
+    "ahqrf,frkl,frk,frkgvat,frkg,encr,encrf,encrq,encvat,encvfg*,zbyrfg*,crqb,crqbf,crqbcuvyr*,cnrqb," +
+    "cnrqbcuvyr*,vaprfg,avt,avtf,avttnu,arteb,puvax,puvaxf,tbbx,tbbxf,fcvp,fcvpf,jrgonpx*,xvxr,xvxrf," +
+    "ornare*,pbba,pbbaf,gbjryurnq*,enturnq*,cnxv,cnxvf,snt,sntf,sntbg*,snttl,qlxr,qlxrf,genaal," +
+    "genaavrf,ubzb,ubzbf,yrfob,yrfobf,furznyr*,ergneq*,gneq,gneqf,fcnm,fcnfgvp,zbat,anmv,anmvf,urvy," +
+    "fvrt urvy,uvgyre,xxx,juvgr cbjre,xlf,xvyy lbhefrys,xvyy hefrys,xvyy he frys,xvyylbhefrys," +
+    "arpx lbhefrys";
+  var TXT_LOOK = { a: "a4@", b: "b8", e: "e3", g: "g9", i: "i1!l|", l: "l1i|!", o: "o0", s: "s5$z", t: "t7+", z: "z2s" };
+  var TXT_HOMO = { "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0445": "x", "\u0443": "y", "\u0456": "i", "\u043a": "k", "\u043c": "m", "\u0442": "t", "\u0432": "b", "\u043d": "h", "\u0455": "s", "\u0458": "j", "\u03bf": "o", "\u03b1": "a", "\u03b9": "i", "\u03ba": "k", "\u03bd": "v", "\u03c1": "p", "\u03c4": "t", "\u00df": "ss" };
+  var TXT_RX = null;
+  var TXT_RXS = [];
+  var txtRot = function txtRot(s) {
+    return s.replace(/[a-z]/g, function (c) {
+      return String.fromCharCode((c.charCodeAt(0) - 97 + 13) % 26 + 97);
+    });
+  };
+  var txtCompile = function txtCompile() {
+    TXT_RX = [];
+    TXT_RXS = [];
+    var list = txtRot(TXT_LIST).split(",");
+    for (var w = 0; w < list.length; w++) {
+      var word = list[w];
+      var pre = word.charAt(0) === "*",
+        post = word.charAt(word.length - 1) === "*";
+      word = word.replace(/\*/g, "");
+      if (!word) {
+        continue;
+      }
+      var core = "";
+      var letters = word.replace(/ /g, "").length;
+      for (var i = 0; i < word.length; i++) {
+        var c = word.charAt(i);
+        if (c === " ") {
+          core += " *";
+          continue;
+        }
+        var cls = (TXT_LOOK[c] || c).replace(/[\\\]\[^$.|?*+()\-]/g, "\\$&");
+        // a doubled letter ("ass") must stay doubled in short words, so "as" is fine
+        if (word.charAt(i + 1) === c) {
+          core += "[" + cls + "]" + (letters <= 4 ? "{2,}" : "+");
+          i++;
+        } else {
+          core += "[" + cls + "]+";
+        }
+      }
+      TXT_RX.push(new RegExp((pre ? "()" : "(^| )") + "(" + (pre ? "[^ ]*?" : "") + core + (post ? "[^ ]*" : "") + ")" + (post ? "" : "(?= |$)"), "g"));
+      // (for words split by spaces, "fu ck": the bare word, checked by hand below)
+      TXT_RXS.push(letters >= 4 ? { rx: new RegExp(core, "g"), pre: pre, post: post } : null);
+    }
+  };
+  // a simplified copy of the text: lower case, look-alike letters undone,
+  // separators inside words dropped; map[] points back into the original
+  var txtPlain = function txtPlain(s) {
+    var plain = "",
+      map = [];
+    var t = s;
+    for (var i = 0; i < t.length; i++) {
+      var ch = t.charAt(i).toLowerCase();
+      if (TXT_HOMO[ch]) {
+        ch = TXT_HOMO[ch].charAt(0);
+      } else if (ch > "\u007f" && ch.normalize) {
+        ch = ch.normalize("NFD").charAt(0); // e with an accent -> e
+      }
+      var last = plain.charAt(plain.length - 1);
+      if (/[a-z0-9@$!|+]/.test(ch)) {
+        plain += ch;
+        map.push(i);
+      } else if (/[.\-_*,'"`~^=:;]/.test(ch) && last && last !== " ") {
+        continue; // "f.u.c.k" or "f-u-c-k"
+      } else if (last !== " ") {
+        plain += " ";
+        map.push(i);
+      }
+    }
+    return { s: plain, map: map };
+  };
+  // "f u c k": runs of 3+ single letters are joined into one word
+  var txtJoined = function txtJoined(P) {
+    var parts = P.s.split(" "),
+      s = "",
+      map = [],
+      at = 0;
+    for (var k = 0; k < parts.length; k++) {
+      var single = parts[k].length === 1;
+      var run = single && (k + 2 < parts.length && parts[k + 1].length === 1 && parts[k + 2].length === 1 || k > 0 && parts[k - 1].length === 1 && (k + 1 < parts.length && parts[k + 1].length === 1 || k > 1 && parts[k - 2].length === 1));
+      var nextRun = k + 1 < parts.length && parts[k + 1].length === 1 && single && run;
+      for (var q = 0; q < parts[k].length; q++) {
+        s += parts[k].charAt(q);
+        map.push(P.map[at + q]);
+      }
+      at += parts[k].length;
+      if (k < parts.length - 1) {
+        if (!nextRun) {
+          s += " ";
+          map.push(P.map[at]);
+        }
+        at++;
+      }
+    }
+    return { s: s, map: map };
+  };
+  var txtBuiltin = function txtBuiltin(s) {
+    if (!TXT_RX) {
+      txtCompile();
+    }
+    var out = s.split("");
+    var P = txtPlain(s);
+    var views = [P, txtJoined(P)];
+    for (var v = 0; v < views.length; v++) {
+      var V = views[v];
+      for (var w = 0; w < TXT_RX.length; w++) {
+        var rx = TXT_RX[w];
+        rx.lastIndex = 0;
+        var m;
+        while ((m = rx.exec(V.s)) !== null) {
+          var start = m.index + m[1].length,
+            end = start + m[2].length - 1;
+          if (m[2].length === 0) {
+            rx.lastIndex++;
+            continue;
+          }
+          for (var j = V.map[start]; j <= V.map[end]; j++) {
+            if (/\S/.test(out[j])) {
+              out[j] = "#";
+            }
+          }
+          if (rx.lastIndex <= m.index) {
+            rx.lastIndex = m.index + 1;
+          }
+        }
+      }
+    }
+    // [v1.1] a word split up by spaces ("fu ck", "bi tch"): look at the text with
+    // the spaces taken out. It only counts when the word starts where a typed
+    // word starts and runs across a space, so "this hit" stays fine.
+    var Q = "",
+      qmap = [],
+      qstart = [];
+    for (var c = 0; c < P.s.length; c++) {
+      if (P.s.charAt(c) === " ") {
+        continue;
+      }
+      qstart.push(c === 0 || P.s.charAt(c - 1) === " ");
+      Q += P.s.charAt(c);
+      qmap.push(P.map[c]);
+    }
+    for (var w2 = 0; w2 < TXT_RXS.length; w2++) {
+      var S = TXT_RXS[w2];
+      if (!S) {
+        continue;
+      }
+      S.rx.lastIndex = 0;
+      var m2;
+      while ((m2 = S.rx.exec(Q)) !== null) {
+        var a = m2.index,
+          b = a + m2[0].length - 1;
+        var spans = false;
+        for (var q = a + 1; q <= b; q++) {
+          if (qstart[q]) {
+            spans = true;
+          }
+        }
+        var endsOk = S.post || b + 1 >= Q.length || qstart[b + 1];
+        if (spans && qstart[a] && endsOk) {
+          for (var j2 = qmap[a]; j2 <= qmap[b]; j2++) {
+            if (/\S/.test(out[j2])) {
+              out[j2] = "#";
+            }
+          }
+        }
+        S.rx.lastIndex = a + 1;
+      }
+    }
+    return out.join("");
+  };
+  // [v1.1] Chat: a word split over several messages ("fu" then "ck") is caught by
+  // checking each player's last few messages together; the earlier pieces are
+  // blanked out too (see mpChatLine).
+  TXT.hist = {};
+  var cleanChat = function cleanChat(who, s, lines) {
+    var now = Date.now();
+    var H = (TXT.hist[who] || []).filter(function (h) {
+      return now - h.at < 30000;
+    }).slice(-3);
+    var line = { raw: String(s), at: now, ref: null };
+    H.push(line);
+    TXT.hist[who] = H;
+    var joined = H.map(function (h) {
+      return h.raw;
+    }).join(" ");
+    var cleaned;
+    try {
+      cleaned = txtBuiltin(joined);
+    } catch (e) {
+      cleaned = joined;
+    }
+    var at = 0;
+    for (var i = 0; i < H.length; i++) {
+      var part = cleaned.slice(at, at + H[i].raw.length);
+      at += H[i].raw.length + 1;
+      if (H[i].ref && part.indexOf("#") >= 0) {
+        // blank the same letters in the line already shown
+        var shown = H[i].ref.x.split("");
+        for (var k = 0; k < part.length && k < shown.length; k++) {
+          if (part.charAt(k) === "#" && /\S/.test(shown[k])) {
+            shown[k] = "#";
+          }
+        }
+        H[i].ref.x = shown.join("");
+      }
+      if (i === H.length - 1) {
+        var alone = cleanText(s).split("");
+        for (var k2 = 0; k2 < part.length && k2 < alone.length; k2++) {
+          if (part.charAt(k2) === "#") {
+            alone[k2] = "#";
+          }
+        }
+        return { text: alone.join(""), line: line };
+      }
+    }
+    return { text: cleanText(s), line: line };
+  };
+  // the filtered text (cached: names are drawn every frame)
+  var cleanText = function cleanText(s) {
+    s = String(s == null ? "" : s);
+    if (!s) {
+      return s;
+    }
+    var hit = TXT.cache[s];
+    if (hit !== undefined) {
+      return hit;
+    }
+    var r = s;
+    try {
+      r = TXT.lib ? TXT.lib.clean(s) : s;
+    } catch (e) {}
+    try {
+      r = txtBuiltin(r); // the built-in list always runs too (stricter)
+    } catch (e) {}
+    if (TXT.cacheN > 500) {
+      TXT.cache = {};
+      TXT.cacheN = 0;
+    }
+    TXT.cache[s] = r;
+    TXT.cacheN++;
+    return r;
+  };
+
+  // [v1.9] Personal info and links in chat show as ### (on the sender's screen and
+  // everyone else's, also when an older or changed game sends them): web addresses
+  // and "something dot com", emails, phone numbers, @handles, street addresses, and
+  // the names of apps people use to move a chat somewhere else.
+  var CHAT_PRIVATE = [
+    /\b(?:https?:\/\/|www\.)\S+/gi,
+    /\b[\w.+-]+\s*(?:@|\(at\)|\[at\]|\s+at\s+)\s*[\w-]+\s*(?:\.|\(dot\)|\[dot\]|\s+dot\s+)\s*[a-z]{2,}\b/gi,
+    /\b[a-z0-9-]{2,}(?:\.|\s*\(dot\)\s*|\s*\[dot\]\s*|\s+dot\s+)(?:com|net|org|gg|io|co|me|tv|app|xyz|ly|us|uk|ca|link|site|online|info|be|gl|to|live|fun)\b(?:\/\S*)?/gi,
+    /(?:\+?\d[\s().-]*){10,}/g,
+    /\(?\b\d{3}\)?[\s.-]+\d{3}[\s.-]+\d{4}\b/g,
+    /\b\d{3}[\s.-]\d{4}\b/g,
+    /(^|\s)@[a-z0-9_.]{3,}/gi,
+    /\b\d{1,6}\s+(?:[a-z]+\s+){1,2}(?:street|avenue|ave|road|rd|drive|lane|ln|court|boulevard|blvd|circle|parkway|pkwy|highway|hwy|terrace)\b\.?/gi,
+    /\b(?:discord|snapchat|snap chat|instagram|tiktok|tik tok|whatsapp|whats app|telegram|kik|facebook|messenger)\b/gi
+  ];
+  var hidePrivate = function hidePrivate(text) {
+    var out = String(text);
+    for (var i = 0; i < CHAT_PRIVATE.length; i++) {
+      out = out.replace(CHAT_PRIVATE[i], function (m, lead) {
+        var keep = typeof lead === "string" && /^\s*$/.test(lead) ? lead : "";
+        return keep + m.slice(keep.length).replace(/\S/g, "#");
+      });
+    }
+    return out;
+  };
+
+  // ===================================================================
+  // CHAT AND MODERATION (from DASH Parkour): the rules, typing help for games
+  // drawn on a canvas, the website's D&K accounts, the chat lines and the
+  // chat commands. Logic only: each game draws its own chat, boxes and lists.
+  // ===================================================================
+
+  // ---- the rules ----
+  // Shown before a player's first multiplayer game (and with /rules). The game
+  // draws them; this keeps the text and whether this device agreed.
+  var RULES_TEXT = "- Be kind: no bullying, hate, or rude or hurtful names.\n" + "- Keep your personal info private: never share your real name, age, school, address, phone number, email or social media.\n" + "- No links, and don't ask people to move to other apps or sites.\n" + "- Don't try to get around the chat filter.\n" + "- Moderators can remove or ban players who break these rules. See someone breaking them? Type /report and their name in chat.\n\n" + "Chat goes straight between players: the game's server never sees or saves it. The server keeps party and player names for its last 50 parties so moderators can sort out problems, and a random number for your device to count players and keep bans.\n\n" + "Under 13? Ask a parent before playing online. Chat can be turned off in Settings. Type /rules in chat to see this again.";
+  // cfg: key (where "agreed" is kept on this device), text (the game's own rules)
+  function rules(cfg) {
+    cfg = cfg || {};
+    var key = cfg.key || "dk-mp-rules-" + (cfg.app || "game");
+    var text = cfg.text || RULES_TEXT;
+    var agreed = false; // (when this browser can't keep it)
+    return {
+      text: text,
+      ok: function () {
+        try {
+          return window.localStorage.getItem(key) === "yes";
+        } catch (e) {
+          return agreed;
+        }
+      },
+      agree: function () {
+        agreed = true;
+        try {
+          window.localStorage.setItem(key, "yes");
+        } catch (e) {}
+      },
+      // the rules as chat lines: a sentence a line (a chat line stops at 200 characters)
+      lines: function () {
+        var out = [];
+        text.split("\n").forEach(function (ln) {
+          (ln.match(/[^.?!]+[.?!]*\s*/g) || []).forEach(function (bit) {
+            if (bit.replace(/\s+/g, "")) {
+              out.push(bit.replace(/\s+$/, ""));
+            }
+          });
+        });
+        return out;
+      }
+    };
+  }
+
+  // ---- typing help ----
+  // A game drawn on a canvas has no text boxes of its own: these do the typing.
+  var wordLeft = function (t, i) {
+    while (i > 0 && /\s/.test(t.charAt(i - 1))) {
+      i--;
+    }
+    while (i > 0 && !/\s/.test(t.charAt(i - 1))) {
+      i--;
+    }
+    return i;
+  };
+  var wordRight = function (t, i) {
+    while (i < t.length && /\s/.test(t.charAt(i))) {
+      i++;
+    }
+    while (i < t.length && !/\s/.test(t.charAt(i))) {
+      i++;
+    }
+    return i;
+  };
+  // One key for a line with a cursor and a history (the chat bar).
+  // st: { text, cur (undefined: at the end), hist (what was sent, oldest first),
+  //       histI (-1: what's being typed, kept in draft), draft, scroll }
+  // k: { key: "a" | "Backspace" | "Delete" | "ArrowLeft" | "ArrowRight" | "Home" | "End"
+  //      | "ArrowUp" | "ArrowDown" | "PageUp" | "PageDown", word: (Ctrl/Alt), line: (Cmd) }
+  // Changes st; true if the text changed.
+  var lineKey = function (st, k, max) {
+    max = max || 200;
+    var t = String(st.text || ""),
+      before = t;
+    var c = st.cur === undefined ? t.length : Math.min(Math.max(st.cur, 0), t.length);
+    var hist = st.hist || [];
+    if (st.histI === undefined) {
+      st.histI = -1;
+    }
+    switch (k.key) {
+      case "ArrowLeft":
+        c = k.line ? 0 : k.word ? wordLeft(t, c) : Math.max(0, c - 1);
+        break;
+      case "ArrowRight":
+        c = k.line ? t.length : k.word ? wordRight(t, c) : Math.min(t.length, c + 1);
+        break;
+      case "Home":
+        c = 0;
+        break;
+      case "End":
+        c = t.length;
+        break;
+      case "Delete":
+        t = t.slice(0, c) + t.slice(k.word ? wordRight(t, c) : c + 1);
+        break;
+      case "Backspace":
+        var from = k.line ? 0 : k.word ? wordLeft(t, c) : Math.max(0, c - 1);
+        t = t.slice(0, from) + t.slice(c);
+        c = from;
+        break;
+      case "ArrowUp":
+      case "ArrowDown":
+        var up = k.key === "ArrowUp";
+        var ni = st.histI + (up ? 1 : -1);
+        if (ni >= hist.length || ni < -1) {
+          break;
+        }
+        if (st.histI === -1) {
+          st.draft = t;
+        }
+        st.histI = ni;
+        t = ni === -1 ? st.draft || "" : hist[hist.length - 1 - ni];
+        c = t.length;
+        break;
+      case "PageUp":
+      case "PageDown":
+        st.scroll = Math.max(0, (st.scroll || 0) + (k.key === "PageUp" ? 6 : -6));
+        break;
+      default:
+        if (k.key.length === 1 && t.length < max) {
+          t = t.slice(0, c) + k.key + t.slice(c);
+          c++;
+        }
+    }
+    st.text = t;
+    st.cur = c >= t.length ? undefined : c;
+    return t !== before;
+  };
+  // what was sent goes in the history (Up brings it back); the list is st.hist
+  var remember = function (st, msg, keep) {
+    if (msg) {
+      st.hist = st.hist || [];
+      if (st.hist[st.hist.length - 1] !== msg) {
+        st.hist.push(msg);
+        if (st.hist.length > (keep || 30)) {
+          st.hist.shift();
+        }
+      }
+    }
+    st.histI = -1;
+    st.cur = undefined;
+    st.scroll = 0;
+  };
+  // One key for a short field typed at its end (a name, a passcode, a code).
+  // o: { max, allow(ch) (false: that letter can't be typed), code (a join code:
+  // Ctrl+Backspace takes a group, o.format puts the dashes back), format(v) }
+  // Returns the new value.
+  var fieldKey = function (val, k, o) {
+    o = o || {};
+    val = String(val || "");
+    var max = o.max || 200,
+      code = !!o.code;
+    if (k.key === "Backspace") {
+      if (code) {
+        val = val.replace(/[^0-9a-z]/gi, ""); // the dashes come back by themselves
+      }
+      if (k.line) {
+        val = "";
+      } else if (k.word) {
+        // spaces before the cursor, then one word (or one run of punctuation)
+        val = val.replace(/\s+$/, "");
+        val = code ? val.slice(0, -4) : val.replace(/([A-Za-z0-9_À-￿]+|[^A-Za-z0-9_À-￿\s]+)$/, "");
+      } else {
+        val = val.slice(0, -1);
+      }
+    } else if (k.key.length === 1 && val.length < max && (!o.allow || o.allow(k.key))) {
+      val += k.key;
+    }
+    if (code && o.format) {
+      val = o.format(val);
+    }
+    return val;
+  };
+  // A held key repeats: after 0.42 s, then 25 times a second, until it is let go,
+  // the typing stops or moves somewhere else, or another key is pressed. (Some
+  // computers don't repeat keys themselves: a Mac holding a letter, for one.)
+  // cfg: target() (where the typing goes now, null if nowhere), run(k) (one more)
+  var repeater = function (cfg) {
+    var held = null;
+    var letGo = function () {
+      if (held) {
+        clearTimeout(held.timer);
+        held = null;
+      }
+    };
+    var hold = function (code, k) {
+      letGo();
+      var h = held = { code: code, k: k, target: cfg.target() };
+      var again = function () {
+        if (held !== h) {
+          return;
+        }
+        if (cfg.target() !== h.target) {
+          letGo();
+          return;
+        }
+        cfg.run(h.k);
+        h.timer = setTimeout(again, 40);
+      };
+      h.timer = setTimeout(again, 420);
+    };
+    window.addEventListener("blur", letGo);
+    document.addEventListener("visibilitychange", letGo);
+    return {
+      hold: hold,
+      letGo: letGo,
+      held: function () {
+        return held;
+      }
+    };
+  };
+  // Phones only open their keyboard when a finger lands on a real text box, so
+  // each text field the game draws (and its chat bar) gets an invisible <input>
+  // laid exactly over it. The finger taps the real box, the phone opens its
+  // keyboard, and what is typed is copied into the game's field.
+  // cfg: attr (the boxes' attribute, also their key's), toPage(x, y, w, h) -> { left,
+  //   top, width, height } (the game's units to page pixels), value(key), focus(key, el),
+  //   input(key, el) (the game reads el.value, and may change it), blur(key, el, early)
+  //   (early: within 0.3 s of the focus, when phones send a stray blur),
+  //   keyboard() (a phone keyboard comes up: hold the page still), keyboardSet(open),
+  //   keyboardGone() (after it went: the game sizes itself again), boxAttrs(key)
+  //   -> { autocapitalize, enterkeyhint, label }
+  var phoneBoxes = function (cfg) {
+    var attr = cfg.attr || "data-dk-box";
+    var B = { boxes: {}, focusAt: 0, kb: false };
+    var setKb = function (on) {
+      B.kb = on;
+      if (cfg.keyboardSet) {
+        cfg.keyboardSet(on);
+      }
+    };
+    var noScroll = false;
+    var isBox = function (el) {
+      return !!(el && el.getAttribute && el.getAttribute(attr));
+    };
+    // one of these boxes (not another box over the game with the same attribute)
+    var own = function (el) {
+      return isBox(el) && B.boxes[el.getAttribute(attr)] === el;
+    };
+    var box = function (key) {
+      if (B.boxes[key]) {
+        return B.boxes[key];
+      }
+      var a = cfg.boxAttrs ? cfg.boxAttrs(key) || {} : {};
+      var el = document.createElement("input");
+      el.type = "text";
+      el.setAttribute(attr, key);
+      el.setAttribute("autocomplete", "off");
+      el.setAttribute("autocapitalize", a.autocapitalize || "off");
+      el.setAttribute("autocorrect", "off");
+      el.setAttribute("spellcheck", "false");
+      el.setAttribute("enterkeyhint", a.enterkeyhint || "done");
+      el.setAttribute("aria-label", a.label || key);
+      // invisible, but a real box the finger can land on (16px text: no zooming in)
+      el.style.cssText = "position:fixed;left:-9999px;top:0;width:10px;height:10px;margin:0;padding:0;border:0;outline:0;" + "opacity:0;background:transparent;color:transparent;caret-color:transparent;font-size:16px;z-index:20;" + "-webkit-user-select:text;user-select:text;-webkit-tap-highlight-color:rgba(0,0,0,0);";
+      el.addEventListener("focus", function () {
+        B.focusAt = Date.now();
+        setKb(!!(cfg.keyboard && cfg.keyboard()));
+        if (B.kb) {
+          // the page keeps its height while the keyboard is up (it used to shrink to the
+          // space above the keyboard, and the game, centred in it, moved up with it)
+          if (!document.body.style.height) {
+            var keepH = document.documentElement.clientHeight || window.innerHeight;
+            document.documentElement.style.height = document.body.style.height = keepH + "px";
+          }
+          el.style.top = "2px"; // (right away, before the phone decides to scroll to it)
+          el.__dkAt = "";
+          if (!noScroll) {
+            noScroll = true;
+            window.addEventListener("scroll", function () {
+              if (B.kb && (window.scrollY || window.scrollX)) {
+                window.scrollTo(0, 0);
+              }
+            });
+          }
+        }
+        if (cfg.focus) {
+          cfg.focus(key, el);
+        }
+        el.value = cfg.value ? cfg.value(key) : "";
+      });
+      el.addEventListener("input", function () {
+        if (cfg.input) {
+          cfg.input(key, el);
+        }
+      });
+      el.addEventListener("blur", function () {
+        if (B.kb) {
+          setKb(false);
+          setTimeout(function () {
+            if (!B.kb) {
+              document.documentElement.style.height = document.body.style.height = "";
+              window.scrollTo(0, 0);
+              if (cfg.keyboardGone) {
+                cfg.keyboardGone();
+              }
+            }
+          }, 350); // (after the keyboard has gone)
+        }
+        if (cfg.blur) {
+          cfg.blur(key, el, Date.now() - B.focusAt < 300);
+        }
+      });
+      document.body.appendChild(el);
+      B.boxes[key] = el;
+      return el;
+    };
+    // lay a box over something drawn at x, y, w, h (the game's units)
+    var place = function (el, x, y, w, h) {
+      var r = cfg.toPage(x, y, w, h);
+      var top = Math.round(r.top);
+      if (B.kb && document.activeElement === el) {
+        // the box being typed in (invisible) waits at the top of the screen, so the
+        // phone doesn't scroll the game up to show it
+        top = Math.round(window.visualViewport ? window.visualViewport.offsetTop + 2 : 2);
+      }
+      var L = Math.round(r.left),
+        W = Math.max(8, Math.round(r.width)),
+        H = Math.max(8, Math.round(r.height));
+      var css = "left:" + L + "px;top:" + top + "px;width:" + W + "px;height:" + H + "px;";
+      if (el.__dkAt !== css) {
+        el.__dkAt = css;
+        el.style.left = L + "px";
+        el.style.top = top + "px";
+        el.style.width = W + "px";
+        el.style.height = H + "px";
+      }
+      el.style.display = "block";
+    };
+    var hide = function (el) {
+      if (document.activeElement === el) {
+        el.blur();
+      }
+      if (el.style.display !== "none") {
+        el.style.display = "none";
+        el.__dkAt = "";
+      }
+    };
+    // Each frame: want = { key: { x, y, w, h, masked } } for the fields on screen now.
+    // Those get boxes over them; the others are hidden. typingAt(key) says whether the
+    // game is still typing there: a box it stopped typing in lets go (that puts the
+    // keyboard away), and one it is typing in follows changes the game made (a paste,
+    // Enter...) unless follow(key) is false.
+    var frame = function (want, typingAt, follow) {
+      for (var k in want) {
+        var el = box(k);
+        var t = want[k].masked ? "password" : "text";
+        if (el.type !== t) {
+          el.type = t;
+        }
+        place(el, want[k].x, want[k].y, want[k].w, want[k].h);
+      }
+      for (var b in B.boxes) {
+        if (!want[b]) {
+          hide(B.boxes[b]);
+        }
+      }
+      var act = document.activeElement;
+      if (own(act) && typingAt) {
+        var ak = act.getAttribute(attr);
+        var there = typingAt(ak);
+        if (!there && Date.now() - B.focusAt > 300) {
+          act.blur();
+        } else if (there && (!follow || follow(ak)) && cfg.value && act.value !== cfg.value(ak)) {
+          act.value = cfg.value(ak);
+        }
+      }
+    };
+    // open the keyboard on a box (it has to be on screen)
+    var focus = function (key) {
+      var el = B.boxes[key];
+      if (!el || document.activeElement === el) {
+        return;
+      }
+      B.focusAt = Date.now();
+      try {
+        el.focus();
+      } catch (e) {}
+    };
+    return {
+      box: box,
+      place: place,
+      hide: hide,
+      frame: frame,
+      focus: focus,
+      isBox: isBox,
+      own: own,
+      boxes: B.boxes,
+      keyboardOpen: function () {
+        return B.kb;
+      },
+      focusAt: function () {
+        return B.focusAt;
+      }
+    };
+  };
+  var typing = {
+    lineKey: lineKey,
+    remember: remember,
+    fieldKey: fieldKey,
+    repeater: repeater,
+    phoneBoxes: phoneBoxes,
+    wordLeft: wordLeft,
+    wordRight: wordRight
+  };
+
+  // ---- the website's D&K accounts (dk-scores.js) ----
+  // Signed in, a player has a key; Digitsofpi and Kineto ("dev") and the helpers they
+  // appoint are staff. The servers check the key, so nothing here is trusted by itself.
+  // cfg: game (its tag for bug reports), server (a partyServer, for party bans)
+  function accounts(cfg) {
+    cfg = cfg || {};
+    var S = function () {
+      return window.DKScores;
+    };
+    var on = function () {
+      return !!(S() && S().call);
+    };
+    var player = function () {
+      return S() && S().player || null;
+    };
+    var stored = function () {
+      try {
+        return window.localStorage.getItem("dk.scores.key") || "";
+      } catch (e) {
+        return "";
+      }
+    };
+    // this browser's account key (signed in), sent when making or joining a party
+    var key = function () {
+      return player() ? stored() : "";
+    };
+    var staff = function () {
+      var p = player();
+      return p && (p.role === "dev" || p.role === "helper") ? p : null;
+    };
+    var staffKey = function () {
+      return staff() ? stored() : "";
+    };
+    var txt = function (s) {
+      return String(s || "").replace(/'/g, "’");
+    };
+    var api = {
+      on: on,
+      player: player,
+      key: key,
+      staff: staff,
+      staffKey: staffKey,
+      helper: function () {
+        var p = staff();
+        return !!p && p.role === "helper";
+      },
+      dev: function () {
+        var p = staff();
+        return !!p && p.role === "dev";
+      },
+      // /report: a player's name and what they wrote, to Digits and Kineto. A promise of
+      // { text }, or a rejection with { error }.
+      report: function (name, lines, party) {
+        return S().call("/report", { name: txt(name), lines: (lines || []).slice(-40), party: party || "" });
+      },
+      // /bugreport: what went wrong (10 letters or more) and where (the game's words)
+      bugTooShort: function (text) {
+        return String(text || "").replace(/^\s+|\s+$/g, "").length < 10;
+      },
+      bug: function (text, where) {
+        return S().call("/bug", { text: text, game: cfg.game || "", where: where || "" });
+      },
+      // staff: an account's ban ("ban", "tempban" with secs, "unban")
+      account: function (action, name, secs) {
+        return S().call("/" + action, { name: txt(name), secs: secs || undefined });
+      },
+      // staff: the party server's /kick, /ban, /unban for a party. A promise of { text }.
+      party: function (action, name, party) {
+        return cfg.server.fetch("POST", "/api/admin", { key: staffKey(), action: action, party: party || "", name: txt(name) });
+      }
+    };
+    return api;
+  }
+
+  // ---- the chat ----
+  // cfg: state (keeps chatLines and myId there; DASH passes MP), net (a session, to
+  //   send), max (lines kept, 120), seesRaw() (this player sees others' lines as typed:
+  //   staff judging reports), me() -> { name, color, extra } (this player's own lines),
+  //   enabled() (false: chat is off in the settings), commands (from DKMP.commands),
+  //   say(t) (shown instead of the line about links and personal info, if given)
+  // Each line: { n (name, filtered), x (the text shown), raw (as typed, for /report),
+  //   c (color), k (its own number), t (age, for the game), ...extra }. A line with no
+  //   name is the game's own (a system line).
+  var PRIVATE_NOTE = "Links and personal info (phone numbers, emails, addresses, other apps) can't be shared in chat.";
+  function chat(cfg) {
+    var st = cfg.state || {};
+    if (!st.chatLines) {
+      st.chatLines = [];
+    }
+    var seq = 0;
+    var line = function (name, text, colorIdx, extra) {
+      var raw = String(text).slice(0, 200);
+      if (name) {
+        raw = hidePrivate(raw);
+      }
+      // bad words show as ###, also when split over several messages
+      var C = name ? cleanChat(name + "|" + colorIdx, raw) : { text: cleanText(raw), line: null };
+      // staff see players' lines as typed (no ### for bad words), to judge reports;
+      // everyone else still sees them filtered. (Links and personal info are taken out
+      // in the sender's game, so nobody gets those.)
+      var seesRaw = !!name && !!(cfg.seesRaw && cfg.seesRaw());
+      var row = {
+        n: cleanText(name),
+        x: seesRaw ? raw : C.text,
+        raw: name ? raw : "",
+        c: colorIdx
+      };
+      if (extra) {
+        for (var e in extra) {
+          row[e] = extra[e];
+        }
+      }
+      row.k = ++seq;
+      row.t = 0;
+      if (C.line) {
+        C.line.ref = row;
+      }
+      st.chatLines.push(row);
+      if (st.chatLines.length > (cfg.max || 120)) {
+        st.chatLines.shift();
+      }
+      return row;
+    };
+    var system = function (text) {
+      return line("", text, -1);
+    };
+    // Send what was typed (Enter). slashOpened: the chat was opened with / (the / isn't in
+    // the text), so a line starting with a command's name is that command. Returns the
+    // message sent ("" for a command or nothing).
+    var send = function (msg, slashOpened) {
+      msg = String(msg || "").replace(/^\s+|\s+$/g, "");
+      var C = cfg.commands;
+      if (msg && slashOpened && msg.charAt(0) !== "/" && C && C.WORDS.test(msg)) {
+        msg = "/" + msg;
+      }
+      if (msg && C && C.run(msg)) {
+        msg = ""; // a /command, not a chat message
+      }
+      if (msg && hidePrivate(msg) !== msg) {
+        msg = hidePrivate(msg);
+        if (cfg.say) {
+          cfg.say(PRIVATE_NOTE);
+        } else {
+          system(PRIVATE_NOTE);
+        }
+      }
+      if (msg) {
+        var me = cfg.me ? cfg.me() : {};
+        line(me.name || "me", msg, me.color === undefined ? 0 : me.color, me.extra);
+        if (cfg.net) {
+          cfg.net.broadcast({ t: "chat", id: st.myId, x: msg });
+        }
+      }
+      return msg;
+    };
+    // A "chat" message arrived: pl is who sent it ({ name, color }). False if chat is off.
+    var receive = function (m, pl, extra) {
+      if (cfg.enabled && !cfg.enabled()) {
+        return false;
+      }
+      line(pl ? pl.name : "?", m.x, pl ? pl.color : 0, extra);
+      return true;
+    };
+    // what a player wrote in this chat (as typed), for /report
+    var said = function (name) {
+      var lc = cleanText(name).toLowerCase(),
+        out = [];
+      for (var i = 0; i < st.chatLines.length; i++) {
+        var R = st.chatLines[i];
+        if (R.n && R.n.toLowerCase() === lc) {
+          out.push(R.raw || R.x);
+        }
+      }
+      return out;
+    };
+    return {
+      line: line,
+      system: system,
+      send: send,
+      receive: receive,
+      said: said,
+      lines: function () {
+        return st.chatLines;
+      },
+      PRIVATE_NOTE: PRIVATE_NOTE,
+      // (the commands need the chat for /report, so they are made after it)
+      useCommands: function (c) {
+        cfg.commands = c;
+      }
+    };
+  }
+
+  // ---- chat commands ----
+  // /rules, /commands (/help), /report NAME, /bugreport; staff: /kick NAME; Digitsofpi
+  // and Kineto: /ban NAME, /tempban NAME SECONDS, /unban NAME. A game adds its own.
+  // cfg: chat, accounts, rules, server (a partyServer), say(t) (a system chat line),
+  //   toast(t), players() (the players: a list or an object of { id, name }), myId(),
+  //   isHost(), dev() (Digitsofpi or Kineto, checked), helper(), serverOn() (playing
+  //   through the party server), partyId(), showRules() (true: the game showed them;
+  //   otherwise they go in the chat), bugBox(text) (the game's box for a bug report),
+  //   kick(player, byMod) (the host takes them out; byMod: a moderator asked), extra: [{ name, re, ok(), run(msg) }],
+  //   extraWords (more command names), devHelp (more lines in a developer's /commands)
+  function commands(cfg) {
+    var say = function (t) {
+      cfg.say(t);
+    };
+    var names = ["rules", "commands", "help", "report", "bugreport", "kick", "ban", "tempban", "unban"].concat(cfg.extraWords || []);
+    // (a line after the / that opened the chat starting with one of these is that command)
+    var WORDS = new RegExp("^(" + names.join("|") + ")(\\s|$)", "i");
+    var A = cfg.accounts;
+    var findPlayer = function (name) {
+      var P = cfg.players() || {},
+        found = null;
+      for (var k in P) {
+        if (P[k] && String(P[k].name).toLowerCase() === name.toLowerCase()) {
+          found = P[k];
+        }
+      }
+      return found;
+    };
+    var list = function () {
+      var dev = cfg.dev(),
+        hl = !dev && cfg.helper();
+      var L = ["/rules: the multiplayer rules", "/commands: this list", "/report NAME: send a player's chat to Digits and Kineto", "/bugreport: tell Digits and Kineto about a bug"];
+      if (dev || hl) {
+        L.push("/kick NAME: take a player out of this party");
+      }
+      if (dev) {
+        L.push("/ban NAME: delete their D&K account and its times (the name can't be used again)", "/tempban NAME SECONDS: lock their account for that long (times kept)", "/unban NAME: end a ban or a temp ban");
+        L = L.concat(cfg.devHelp || []);
+      }
+      return { title: (dev ? "Developer" : hl ? "Helper" : "Your") + " commands:", lines: L };
+    };
+    // not signed in to a staff account: says so
+    var needKey = function (why) {
+      if (cfg.toast) {
+        cfg.toast("Sign in to your D&K account first (Digitsofpi, Kineto or a helper) " + why + ".");
+      }
+    };
+    var account = function (action, name, then, secs) {
+      if (!A.staffKey()) {
+        needKey("to /" + action);
+        return;
+      }
+      A.account(action, name, secs).then(function (j) {
+        say(j.text || "Done.");
+        if (then) {
+          then(); // (done: now out of the party)
+        }
+      }, function (e) {
+        say(e && e.error || "That didn't work.");
+      });
+    };
+    // (quiet: only says something if there was an old ban to end, since the account's
+    // unban already answered)
+    var partyAdmin = function (action, name, quiet) {
+      if (!A.staffKey()) {
+        needKey("to /" + action);
+        return;
+      }
+      A.party(action, name, cfg.partyId()).then(function (r) {
+        if (!(quiet && /^Nobody called/.test(r.text || ""))) {
+          say(r.text || "Done.");
+        }
+      }, function (e) {
+        if (!quiet) {
+          say(e.message);
+        }
+      });
+    };
+    // Runs a chat line that is a command: true if it was one (then it isn't sent)
+    var run = function (msg) {
+      if (/^\/(commands|help)\s*$/i.test(msg)) {
+        var cl = list();
+        say(cl.title);
+        cl.lines.forEach(say);
+        return true;
+      }
+      if (/^\/bugreport\b/i.test(msg)) {
+        if (!A.on() || !A.key()) {
+          say(A.on() ? "Sign in to your D&K account to report a bug." : "Bug reports need the D&K accounts (this game on the website).");
+          return true;
+        }
+        cfg.bugBox(msg.replace(/^\/bugreport\b\s*/i, ""));
+        return true;
+      }
+      if (/^\/rules\s*$/i.test(msg)) {
+        if (!(cfg.showRules && cfg.showRules())) {
+          cfg.rules.lines().forEach(say);
+        }
+        return true;
+      }
+      var X = cfg.extra || [];
+      for (var xi = 0; xi < X.length; xi++) {
+        if (X[xi].re.test(msg) && (!X[xi].ok || X[xi].ok())) {
+          X[xi].run(msg);
+          return true;
+        }
+      }
+      // /report NAME: the player's name and what they wrote in this chat go to Digits
+      // and Kineto, who can ban them (everyone signed in)
+      var rp = /^\/report\b\s*(.*)$/i.exec(msg);
+      if (rp) {
+        if (!A.on() || !A.key()) {
+          say(A.on() ? "Sign in to your D&K account to report someone." : "Reports need the D&K accounts (this game on the website).");
+          return true;
+        }
+        var rname = rp[1].replace(/^\s+|\s+$/g, "").slice(0, 16);
+        if (!rname) {
+          say("Type /report and the player's name.");
+          return true;
+        }
+        var rt = findPlayer(rname);
+        if (rt && rt.id === cfg.myId()) {
+          say("That's you!");
+          return true;
+        }
+        A.report(rt ? rt.name : rname, cfg.chat.said(rt ? rt.name : rname), cfg.partyId()).then(function (j) {
+          say(j.text || "Reported.");
+        }, function (e) {
+          say(e && e.error || "That didn't work.");
+        });
+        return true;
+      }
+      var m = /^\/(kick|ban|unban|tempban)\b\s*(.*)$/i.exec(msg);
+      if (!m) {
+        if (/^\/[a-z]+(\s|$)/i.test(msg)) {
+          say("Unknown command. Type /commands to see them.");
+          return true;
+        }
+        return false;
+      }
+      // helpers: /kick only (and /report)
+      if (!cfg.dev() && !(cfg.helper() && m[1].toLowerCase() === "kick")) {
+        say(cfg.helper() ? "Helpers can /kick and /report, nothing else." : "Unknown command.");
+        return true;
+      }
+      var cmd = m[1].toLowerCase(),
+        name = m[2].replace(/^\s+|\s+$/g, "").slice(0, 16),
+        secs = 0;
+      if (cmd === "tempban") {
+        var tb = /^(.+?)\s+(\d+)\s*$/.exec(m[2].replace(/^\s+|\s+$/g, ""));
+        if (!tb || !A.on()) {
+          say(A.on() ? "Type /tempban, the player's name and how many seconds (/tempban NAME 600)." : "Temp bans need the D&K accounts (this game on the website).");
+          return true;
+        }
+        name = tb[1].slice(0, 16);
+        secs = +tb[2];
+      }
+      if (!name) {
+        say("Type /" + cmd + " and the player's name.");
+        return true;
+      }
+      var target = findPlayer(name);
+      if (target && target.id === cfg.myId()) {
+        say("That's you!");
+        return true;
+      }
+      var onServer = cfg.serverOn() && !!cfg.partyId();
+      var stillHere = function () {
+        var P = cfg.players() || {};
+        for (var k in P) {
+          if (P[k] && P[k].id === target.id) {
+            return true;
+          }
+        }
+        return false;
+      };
+      if ((cmd === "ban" || cmd === "tempban") && A.on()) {
+        // their account, then out of this game (if they're in it): only once the account
+        // is banned (a name with no account isn't kicked: "There's no D&K account called ...")
+        account(cmd, target ? target.name : name, function () {
+          if (target && stillHere() && cfg.isHost()) {
+            cfg.kick(target, true);
+          } else if (target && stillHere() && onServer) {
+            partyAdmin("kick", target.name);
+          }
+        }, secs);
+        return true;
+      }
+      if (cmd === "unban" && A.on()) {
+        account("unban", name);
+        if (cfg.serverOn()) {
+          partyAdmin("unban", name, true); // (old bans blocked the Wi-Fi)
+        }
+        return true;
+      }
+      if (cmd === "unban" || cmd === "ban" || onServer && !cfg.isHost()) {
+        if (!cfg.serverOn()) {
+          say("Bans need server mode (the party list).");
+          if (cmd === "ban" && target && cfg.isHost()) {
+            cfg.kick(target, false);
+          }
+          return true;
+        }
+        if (cmd !== "unban" && !onServer) {
+          say("Join or host a party from the party list first.");
+          return true;
+        }
+        partyAdmin(cmd, target ? target.name : name);
+        return true;
+      }
+      // /kick in a game you host: right away
+      if (!target) {
+        say("No player called " + name + " here.");
+      } else if (cfg.isHost()) {
+        cfg.kick(target, true);
+      } else {
+        say("Only the host can kick in a game made with codes.");
+      }
+      return true;
+    };
+    return { run: run, list: list, WORDS: WORDS, account: account, partyAdmin: partyAdmin };
+  }
+
   window.DKMP = {
     version: VERSION,
     session: session,
@@ -2992,6 +4170,20 @@
     codeStatus: codeStatus,
     whyNoLink: whyNoLink,
     BASE_KEYS: BASE_KEYS,
-    BASE_WORDS: BASE_WORDS
+    BASE_WORDS: BASE_WORDS,
+    // chat and moderation
+    filter: {
+      load: txtLoad, // (the bigger word list, from the internet: once, when multiplayer is first used)
+      clean: cleanText, // bad words as ###
+      cleanChat: cleanChat, // the same for a chat line, also words split over a player's lines
+      hidePrivate: hidePrivate, // links and personal info as ###
+      HOMO: TXT_HOMO // look-alike letters from other alphabets
+    },
+    rules: rules,
+    RULES_TEXT: RULES_TEXT,
+    typing: typing,
+    accounts: accounts,
+    chat: chat,
+    commands: commands
   };
 }());
