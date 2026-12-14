@@ -12,7 +12,8 @@
                 game, and the Cloudflare relay's usage
    Digitsofpi and Kineto only:
      Players    find an account: ban, make helper (5 clicks), hide, rename, erase its
-                DASH runs; the helpers; the banned usernames (unban). [2026-12-09] Click a
+                DASH runs, [2026-12-14] put a DASH time back (a run denied or removed by
+                mistake); the helpers; the banned usernames (unban). [2026-12-09] Click a
                 name: its email, playtime and top games, and its last internet addresses
                 (90 days) with where they are and who else used them; the map of where
                 everyone is, and the addresses several accounts share
@@ -783,6 +784,36 @@
                 });
                 detail.appendChild(sl);
             }
+            // [2026-12-14] a DASH time back on its board (a run denied or removed by mistake):
+            // it goes on if it's their best there
+            detail.appendChild(el('h3', '', 'Put a DASH time back'));
+            var rs = el('div', 'adm-line');
+            var rsLv = document.createElement('select');
+            for (var li = 0; li < 16; li++) {
+                var o = document.createElement('option');
+                o.value = 'dash-' + (li + 1);
+                o.textContent = ['1', '2', '3', 'X'][li >> 2] + '-' + (li % 4 + 1);
+                rsLv.appendChild(o);
+            }
+            var rsT = document.createElement('input');
+            rsT.type = 'text';
+            rsT.inputMode = 'decimal';
+            rsT.placeholder = 'seconds, e.g. 41.35';
+            rsT.size = 14;
+            rs.appendChild(rsLv);
+            rs.appendChild(document.createTextNode(' '));
+            rs.appendChild(rsT);
+            rs.appendChild(document.createTextNode(' '));
+            rs.appendChild(sureButton('Put back', 'ok small', function (b) {
+                var secs = Number(String(rsT.value).replace(',', '.').replace(/s$/i, ''));
+                if (!(secs > 0)) { note(box, 'Type the time in seconds, like 41.35.', true); return; }
+                b.disabled = true;
+                adm('/restore', { name: j.name, board: rsLv.value, ms: Math.round(secs * 1000) }).then(function (r) {
+                    b.disabled = false;
+                    note(box, 'Put ' + S.time(r.ms) + ' back on ' + r.what + ' for ' + j.name + '.');
+                }, function (e) { b.disabled = false; note(box, errText(e), true); });
+            }));
+            detail.appendChild(rs);
             detail.appendChild(el('h3', '', 'Internet addresses <span class="adm-small">(the last ' + 5 + ', 90 days)</span>'));
             if (!j.ips.length) detail.appendChild(el('p', 'adm-empty', 'None yet (addresses are kept from Dec 9, 2026 on, as the account is used).'));
             j.ips.forEach(function (x) {

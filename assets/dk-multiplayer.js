@@ -2323,6 +2323,9 @@
       // its start time and "gave up" at once, before the server even had the request)
       SV.join = null;
       var j = NS.join;
+      if (!j) {
+        return; // (the game didn't start a join: e.g. its player isn't logged in)
+      }
       j.server = true;
       j.party = party.name;
       j.partyRef = party; // (to ask again if the link doesn't open)
