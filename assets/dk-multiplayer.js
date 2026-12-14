@@ -8,10 +8,15 @@
  *
  * The words, message names and packing here are what games already out there send
  * and read: change nothing in them without a new protocol version (cv).
- * How to use it: see the notes above DKMP.session below.
+ * How to use it: a new game takes DKMP.game(cfg) (everything together: parties,
+ * players, smoothed positions, pings, screens and rounds, chat): see its notes below.
+ * The parts on their own (as DASH uses them): DKMP.session, DKMP.partyServer,
+ * DKMP.chat, DKMP.commands, DKMP.rules, DKMP.accounts, DKMP.typing, DKMP.filter,
+ * DKMP.smooth, DKMP.players, DKMP.screens. Unity web builds: assets/unity/.
  *
- * In stages: connections (1), the party server (2), chat and moderation (3); the
- * player list, position syncing and screens (4) and a Unity bridge come next.
+ * Built in stages (2026-12): connections (1), the party server (2), chat and
+ * moderation (3), the player list, position syncing and screens (4), then the
+ * Unity bridge.
  */
 
 /* DashNet: tiny serverless WebRTC links for DASH Parkour (ES5).
@@ -2018,7 +2023,31 @@
       S.join = null;
     };
 
+    // a player's ping to the host, in ms (undefined: not known). Everyone's games link
+    // through the host: the host measures them, and a joiner hears everyone's from it.
+    // The host's own has none.
+    var linkById = function (id) {
+      for (var i = 0; i < S.links.length; i++) {
+        if (S.links[i].id === id) {
+          return S.links[i];
+        }
+      }
+      return null;
+    };
+    var ping = function (id) {
+      if (S.isHost) {
+        var lk = id === S.myId ? null : linkById(id);
+        return lk && lk.rtt !== undefined ? lk.rtt : undefined;
+      }
+      if (id === S.myId) {
+        return S.hostRtt;
+      }
+      return id !== 0 && S.pings && typeof S.pings[id] === "number" ? S.pings[id] : undefined;
+    };
+
     api.cv = CV;
+    api.ping = ping;
+    api.linkById = linkById;
     api.send = sendRaw;
     api.broadcast = broadcast;
     api.sendStateTo = sendStateTo;
@@ -2250,10 +2279,10 @@
     // SV.list: [{id, name, n, max, priv, host, ...}]; SV.listErr; SV.banned (this device)
     var refreshList = function (q, force) {
       if (SV.listing || !force && now() - SV.listAt < 3000) {
-        return;
+        return SV.listP || Promise.resolve();
       }
       SV.listing = true;
-      fetchJ("GET", "/api/parties?q=" + encodeURIComponent(q || "") + "&dev=" + SV.dev + appQ()).then(function (j) {
+      return SV.listP = fetchJ("GET", "/api/parties?q=" + encodeURIComponent(q || "") + "&dev=" + SV.dev + appQ()).then(function (j) {
         SV.list = j.parties || [];
         dropClosed();
         var lp = SV.leftParty;
@@ -3825,7 +3854,8 @@
   //   send), max (lines kept, 120), seesRaw() (this player sees others' lines as typed:
   //   staff judging reports), me() -> { name, color, extra } (this player's own lines),
   //   enabled() (false: chat is off in the settings), commands (from DKMP.commands),
-  //   say(t) (shown instead of the line about links and personal info, if given)
+  //   say(t) (shown instead of the line about links and personal info, if given),
+  //   onLine(row) (each new line, as it is added)
   // Each line: { n (name, filtered), x (the text shown), raw (as typed, for /report),
   //   c (color), k (its own number), t (age, for the game), ...extra }. A line with no
   //   name is the game's own (a system line).
@@ -3866,6 +3896,9 @@
       st.chatLines.push(row);
       if (st.chatLines.length > (cfg.max || 120)) {
         st.chatLines.shift();
+      }
+      if (cfg.onLine) {
+        cfg.onLine(row); // (a game that draws its chat elsewhere, e.g. Unity)
       }
       return row;
     };
@@ -4161,6 +4194,1018 @@
     return { run: run, list: list, WORDS: WORDS, account: account, partyAdmin: partyAdmin };
   }
 
+
+  // ===================================================================
+  // PLAYERS, SYNCING AND SCREENS (from DASH Parkour)
+  // ===================================================================
+
+  // ---- smoothing other players' movement ----
+  // Snapshot interpolation: remote players are drawn a little in the past, blended
+  // between the two states around that moment, so they move smoothly whatever the
+  // network jitter or either player's frame rate. [DASH v1.5] Prediction: when the
+  // next state hasn't come in yet, they are carried on along their speed for up to
+  // 180 ms. When a state then shows the guess was a little off, the difference is
+  // eased out over a few frames instead of jumping.
+  // cfg: delay (ms drawn in the past, 55), now() (ms, performance.now), frame() (a
+  //   number that changes every frame: one sample a frame per player), dt() (this
+  //   frame's length in 60ths of a second, 1), predict(last, ms) (where last will be
+  //   ms later: default, along vx / vy, which are per 60th of a second), teleport
+  //   (a move this far between states is a jump, not a slide: 250), lerp (keys
+  //   blended between states, as well as x and y), lerpOr0 (blended, missing = 0),
+  //   lerpIfBoth (blended when both states have them), isJump(a, b) (also a jump:
+  //   DASH, a death), freshAfter (frames: a player not drawn for longer starts again
+  //   without easing; DKMP.game: 2)
+  // A player (pl) is any object: these keep pl.buf, pl.st, pl.off, pl.jit and the
+  // rest on it.
+  function smooth(cfg) {
+    cfg = cfg || {};
+    var DELAY = cfg.delay === undefined ? 55 : cfg.delay;
+    var TP = cfg.teleport || 250;
+    var LERP = cfg.lerp || ["vx", "vy"];
+    var LERP0 = cfg.lerpOr0 || [];
+    var LERPB = cfg.lerpIfBoth || [];
+    var nowMs = cfg.now || function () {
+      return window.performance && performance.now ? performance.now() : Date.now();
+    };
+    var clamp = function (v, a, b) {
+      return v < a ? a : v > b ? b : v;
+    };
+    var lerp = function (a, b, f) {
+      return (b - a) * f + a;
+    };
+    var predict = cfg.predict || function (last, ms) {
+      var ahead = Math.min(ms, 180) / (1000 / 60);
+      var o = {};
+      for (var k in last) {
+        o[k] = last[k];
+      }
+      o.x = last.x + (last.vx || 0) * ahead;
+      o.y = last.y + (last.vy || 0) * ahead;
+      return o;
+    };
+    // a state ("st") from this player arrived. old: a state re-sent late on purpose
+    // (it says nothing about the timing)
+    var receive = function (pl, m, old) {
+      var tnow = nowMs();
+      // clock offset sender -> us (+ latency): the smallest recent value is the most
+      // reliable, so jittery packets don't make the player jump
+      pl.offs = pl.offs || [];
+      if (!old) {
+        if (pl.offs.length && tnow - m.ts > pl.off + 500) {
+          pl.offs = []; // their game was paused (e.g. a hidden tab): re-sync
+        }
+        pl.offs.push(tnow - m.ts);
+        if (pl.offs.length > 90) {
+          pl.offs.shift();
+        }
+        pl.off = Math.min.apply(null, pl.offs);
+        // how late packets usually arrive compared with the best case: the render
+        // delay follows it, so a bumpy connection still looks smooth
+        var late = tnow - m.ts - pl.off;
+        pl.jit = pl.jit === undefined ? late : pl.jit * 0.95 + late * 0.05;
+      }
+      pl.buf = pl.buf || [];
+      // (a new round or level, or an older state: start again)
+      if (pl.st && (pl.st.ses !== m.ses || pl.st.lv !== m.lv || m.ts <= pl.st.ts)) {
+        pl.buf = [];
+      }
+      pl.buf.push(m);
+      if (pl.buf.length > 40) {
+        pl.buf.shift();
+      }
+      pl.st = m;
+    };
+    var sampleRaw = function (pl) {
+      var buf = pl.buf;
+      if (!buf || !buf.length) {
+        return pl.st;
+      }
+      var nowT = nowMs();
+      var lagTarget = pl.off + clamp(DELAY + (pl.jit || 0) * 1.2 - 20, 30, 200);
+      // the playback clock never jumps: it speeds up or slows down by at most 5% to
+      // follow changes in latency, so motion keeps an even pace
+      if (pl.lag === undefined || Math.abs(lagTarget - pl.lag) > 400) {
+        pl.lag = lagTarget;
+      } else {
+        var step = (nowT - (pl.lagAt || nowT)) * 0.05;
+        pl.lag += clamp(lagTarget - pl.lag, -step, step);
+      }
+      pl.lagAt = nowT;
+      var t = nowT - pl.lag;
+      var last = buf[buf.length - 1];
+      if (t >= last.ts) {
+        return predict(last, t - last.ts); // no newer state yet: predict
+      }
+      if (t <= buf[0].ts) {
+        return buf[0];
+      }
+      var i = buf.length - 1;
+      while (i > 0 && buf[i - 1].ts > t) {
+        i--;
+      }
+      var a = buf[i - 1],
+        b = buf[i];
+      var f = (t - a.ts) / Math.max(0.001, b.ts - a.ts);
+      var near = f < 0.5 ? a : b;
+      if (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > TP) {
+        return near; // a respawn or teleport: jump, don't slide across the level
+      }
+      var out = {},
+        k;
+      for (var key in near) {
+        out[key] = near[key];
+      }
+      out.x = lerp(a.x, b.x, f);
+      out.y = lerp(a.y, b.y, f);
+      for (k = 0; k < LERP.length; k++) {
+        out[LERP[k]] = lerp(a[LERP[k]], b[LERP[k]], f);
+      }
+      for (k = 0; k < LERP0.length; k++) {
+        out[LERP0[k]] = lerp(a[LERP0[k]] || 0, b[LERP0[k]] || 0, f);
+      }
+      for (k = 0; k < LERPB.length; k++) {
+        if (a[LERPB[k]] !== undefined && b[LERPB[k]] !== undefined) {
+          out[LERPB[k]] = lerp(a[LERPB[k]], b[LERPB[k]], f);
+        }
+      }
+      return out;
+    };
+    // where to draw this player this frame (worked out once a frame per player)
+    var sample = function (pl) {
+      var fr = cfg.frame ? cfg.frame() : Math.floor(nowMs() / 16);
+      if (pl.smpFrame === fr && pl.smp) {
+        return pl.smp;
+      }
+      var o = sampleRaw(pl);
+      if (!o) {
+        return o;
+      }
+      if (o === pl.st || pl.buf && (o === pl.buf[0] || o === pl.buf[pl.buf.length - 1])) {
+        var c = {};
+        for (var k in o) {
+          c[k] = o[k];
+        }
+        o = c;
+      }
+      var DT = cfg.dt ? cfg.dt() : 1;
+      // (not drawn for a while: nothing to ease from)
+      if (cfg.freshAfter && pl.smpFrame !== undefined && fr - pl.smpFrame > cfg.freshAfter) {
+        pl.smpPrev = null;
+        pl.errX = pl.errY = 0;
+      }
+      // ease out the small jumps a correction makes (a real teleport just jumps)
+      var ex = pl.errX || 0,
+        ey = pl.errY || 0;
+      if (pl.smpPrev) {
+        var px = pl.smpPrev.x + (pl.smpPrev.vx || 0) * DT,
+          py = pl.smpPrev.y + (pl.smpPrev.gr ? 0 : (pl.smpPrev.vy || 0) * DT);
+        var jx = px - o.x,
+          jy = py - o.y;
+        var big = Math.abs(o.x - pl.smpPrev.x) + Math.abs(o.y - pl.smpPrev.y) > TP || !!(cfg.isJump && cfg.isJump(pl.smpPrev, o));
+        if (big) {
+          ex = ey = 0;
+        } else if (Math.abs(jx) > 3 || Math.abs(jy) > 3) {
+          ex = clamp(ex + jx, -60, 60);
+          ey = clamp(ey + jy, -60, 60);
+        }
+      }
+      var damp = DT === 1 ? 0.8 : Math.pow(0.8, DT);
+      ex *= damp;
+      ey *= damp;
+      pl.errX = ex;
+      pl.errY = ey;
+      pl.smpPrev = { x: o.x, y: o.y, vx: o.vx, vy: o.vy, gr: o.gr, d: o.d };
+      o.x += ex;
+      o.y += ey;
+      pl.smpFrame = fr;
+      pl.smp = o;
+      return o;
+    };
+    return { receive: receive, sampleRaw: sampleRaw, sample: sample, predict: predict, now: nowMs };
+  }
+
+  // ---- the players in a party ----
+  // cfg: state (keeps players there: id -> player; DASH passes MP), colors (how many
+  //   player colors there are, 12), create(pl) (a new player: the game adds its own
+  //   things), fixedColor(pl) (a color this player always has, or undefined)
+  function players(cfg) {
+    cfg = cfg || {};
+    var S = cfg.state || {};
+    if (!S.players) {
+      S.players = {};
+    }
+    var NC = cfg.colors || 12;
+    var add = function (id, name, colorIdx, skin) {
+      var pl = S.players[id];
+      if (!pl) {
+        pl = S.players[id] = { id: id };
+        if (cfg.create) {
+          cfg.create(pl);
+        }
+      }
+      pl.name = name;
+      pl.color = colorIdx;
+      pl.skin = skin;
+      return pl;
+    };
+    var count = function () {
+      var n = 0;
+      for (var k in S.players) {
+        n++;
+      }
+      return n;
+    };
+    // a color nobody has (the host keeps 0)
+    var freeColor = function () {
+      for (var c = 1; c < NC; c++) {
+        var used = false;
+        for (var k in S.players) {
+          if (S.players[k].color === c) {
+            used = true;
+          }
+        }
+        if (!used) {
+          return c;
+        }
+      }
+      return 1 + count() % (NC - 1);
+    };
+    // everyone's color again: fixed ones first (DASH: Digitsofpi red, Kineto blue),
+    // then the rest in the order they joined
+    var assignColors = function () {
+      var ids = [],
+        taken = {},
+        k;
+      for (k in S.players) {
+        ids.push(S.players[k].id);
+      }
+      ids.sort(function (a, b) {
+        return a - b;
+      });
+      var rest = [];
+      for (var i = 0; i < ids.length; i++) {
+        var pl = S.players[ids[i]],
+          dc = cfg.fixedColor ? cfg.fixedColor(pl) : undefined;
+        if (dc !== undefined && !taken[dc]) {
+          pl.color = dc;
+          taken[dc] = true;
+        } else {
+          rest.push(pl);
+        }
+      }
+      var c = 0;
+      for (var j = 0; j < rest.length; j++) {
+        while (taken[c] && c < NC) {
+          c++;
+        }
+        rest[j].color = c % NC;
+        taken[c] = true;
+      }
+    };
+    var list = function () {
+      var out = [];
+      for (var k in S.players) {
+        out.push(S.players[k]);
+      }
+      out.sort(function (a, b) {
+        return a.id - b.id;
+      });
+      return out;
+    };
+    return { add: add, count: count, freeColor: freeColor, assignColors: assignColors, list: list, all: function () {
+      return S.players;
+    } };
+  }
+
+  // ---- screens, rounds and joining mid-game (games other than DASH) ----
+  // The host leads: it says which screen everyone is on ("lobby", "map", "level 3"...)
+  // and when a round starts. Someone joining during a round watches (spectates) it
+  // and plays from the next one. Messages: { t: "scr", s: screen, d: data, r: round,
+  // sp: 1 (you spectate this round) }.
+  // cfg: net (a session), state, onScreen(name, data, info) (info: { round,
+  //   spectating, late }: show that screen), roundScreen(name) (true: this screen is
+  //   played, so a late joiner spectates it; default: when it started a round)
+  function screens(cfg) {
+    var S = cfg.state || cfg.net.state;
+    var cur = { s: "", d: null, r: 0, play: false };
+    S.round = S.round || 0;
+    S.spectating = false;
+    var msg = function (sp) {
+      return { t: "scr", s: cur.s, d: cur.d, r: cur.r, sp: sp ? 1 : undefined };
+    };
+    // host: everyone goes to this screen. round: a new round starts on it (everyone
+    // there plays it, spectators too)
+    var set = function (name, data, round) {
+      if (!S.isHost) {
+        return;
+      }
+      cur.s = String(name);
+      cur.d = data === undefined ? null : data;
+      if (round) {
+        cur.r = ++S.round;
+        cur.play = true;
+        for (var k in S.players || {}) {
+          S.players[k].spec = false;
+        }
+      } else {
+        cur.play = cfg.roundScreen ? !!cfg.roundScreen(cur.s) : false;
+      }
+      cfg.net.broadcast(msg(false));
+      if (cfg.onScreen) {
+        cfg.onScreen(cur.s, cur.d, { round: cur.r, spectating: false, late: false });
+      }
+    };
+    // host: a player joined: they go where everyone is (watching, if a round is on)
+    var welcome = function (id) {
+      if (!S.isHost || !cur.s) {
+        return;
+      }
+      var sp = cur.play;
+      if (sp && S.players && S.players[id]) {
+        S.players[id].spec = true;
+      }
+      for (var i = 0; i < S.links.length; i++) {
+        if (S.links[i].id === id) {
+          cfg.net.send(S.links[i], msg(sp));
+        }
+      }
+    };
+    // a "scr" message: true if it was one
+    var handle = function (m) {
+      if (!m || m.t !== "scr") {
+        return false;
+      }
+      if (S.isHost) {
+        return true;
+      }
+      var late = !!m.sp;
+      if (m.r !== cur.r) {
+        S.spectating = late; // (a new round: everyone plays it)
+      } else if (late) {
+        S.spectating = true;
+      }
+      cur.s = m.s;
+      cur.d = m.d;
+      cur.r = m.r;
+      S.round = m.r;
+      if (cfg.onScreen) {
+        cfg.onScreen(cur.s, cur.d, { round: cur.r, spectating: S.spectating, late: late });
+      }
+      return true;
+    };
+    return { set: set, welcome: welcome, handle: handle, current: function () {
+      return { screen: cur.s, data: cur.d, round: cur.r, spectating: !!S.spectating };
+    } };
+  }
+
+  // ---- a developer's name (Digitsofpi, Kineto, also written with look-alikes) ----
+  var devNameOf = function (n) {
+    var map = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "8": "b", "@": "a", "$": "s", "|": "i", "!": "i", "l": "i" };
+    var t = String(n || "").toLowerCase().replace(/[0134578@$|!l]/g, function (c) {
+      return map[c];
+    }).replace(/[^a-z]/g, "");
+    return t.indexOf("digitsofpi") >= 0 ? "digitsofpi" : t.indexOf("kineto") >= 0 ? "kineto" : "";
+  };
+
+  // ===================================================================
+  // DKMP.game(cfg): everything together, for a new game (and the Unity bridge)
+  // ===================================================================
+  // var mp = DKMP.game({
+  //   app: "mygame",                 // the game's tag on the party server
+  //   name: function () { return "Sam"; },   // this player's name
+  //   state: function () { return { x: 10, y: 20, vx: 1, vy: 0 }; },  // sent 30 times a second
+  //   on: function (ev, data) {},    // what happened (the events are below)
+  //   server: { on: "auto", url: "https://party.digitsandkineto.com" },
+  //   shareUrl: "https://digitsandkineto.com/mygame/",
+  //   smooth: { delay: 55, ... }     // see DKMP.smooth
+  // });
+  // Events: "players" (the list changed: mp.players()), "joined" {id, name},
+  //   "left" {id, name}, "connected" (in a party), "disconnected" {reason},
+  //   "message" {from, data} (mp.send), "screen" {name, data, round, spectating, late},
+  //   "chat" (a chat line: {n, x, c, k}; no n: the game's own line), "toast" (text to
+  //   show), "join" {status, error} (joining a party: asking, waiting, making, reply,
+  //   connected, refused), "invite" (an invite to a party: {from, name, party, token}),
+  //   "shareLink" {party} (the page was opened with a share link: mp.join(party) to
+  //   join it), "rules" (show the rules: mp.rulesText; true from on() if shown),
+  //   "bugreport" {text}, "inviteCode" (codes: the code to send the other player),
+  //   "replyCode" (codes: the reply to send back to the host).
+  // Only signed-in D&K accounts can play through the party server.
+  function game(cfg) {
+    cfg = cfg || {};
+    var app = String(cfg.app || "");
+    var S = { players: {}, chatLines: [] };
+    var emit = function (ev, d) {
+      if (cfg.on) {
+        try {
+          return cfg.on(ev, d);
+        } catch (e) {
+          if (typeof console !== "undefined") {
+            console.error("[DKMP] on(" + ev + ")", e);
+          }
+        }
+      }
+    };
+    var toast = function (t) {
+      emit("toast", t);
+    };
+    var nameOf = function (fb) {
+      var n = String(cfg.name ? cfg.name() || "" : "").slice(0, 16);
+      return n || fb;
+    };
+    var srvRef = null,
+      scr = null,
+      chatRef = null;
+    var sys = function (t) {
+      if (chatRef) {
+        chatRef.system(t);
+      }
+    };
+    var P = players({ state: S, colors: cfg.colors || 12, fixedColor: cfg.fixedColor });
+    var NC = cfg.colors || 12;
+    // ---- the connection ----
+    var net = session({
+      state: S,
+      cv: 3,
+      logTag: "[" + (app || "DKMP") + "]",
+      lanKey: (app || "dkmp") + "-mp-lan",
+      toast: toast,
+      onMessage: function (m, fromId, link) {
+        handle(m, fromId, link);
+      },
+      onLinkLost: function (link) {
+        if (S.isHost) {
+          drop(link.id);
+        } else if (S.active && S.links[0] === link) {
+          leave("Lost the connection to the host.");
+        }
+      },
+      onFloodCut: function (link) {
+        var fp = S.players[link.id];
+        sys((fp ? fp.name : "A player") + " was disconnected (their game sent far too much)");
+      },
+      linkName: function (lk) {
+        return S.players[lk.id] && S.players[lk.id].name;
+      },
+      // (only the host says these)
+      hostDrops: function (m) {
+        return m.t === "sys" || m.t === "roster" || m.t === "scr";
+      },
+      everySecond: function () {
+        if (srvRef && srvRef.on()) {
+          srvRef.hostTick();
+          srvRef.joinTick();
+          srvRef.hello();
+        }
+        joinWatch();
+      },
+      beforeLink: function (kind) {
+        return srvRef ? srvRef.iceReady(kind) : null;
+      },
+      onJoined: function (link) {
+        P.add(link.id, "Player " + link.id, P.freeColor(), 0);
+        sendRoster();
+      },
+      onConnected: function (link) {
+        S.players = {};
+        net.send(link, { t: "hi", n: myName(), cv: 3, i: cfg.hello ? cfg.hello() : undefined });
+        emit("connected");
+      }
+    });
+    // ---- the party server ----
+    var ACC = accounts({ game: app, server: { fetch: function (a, b, c) {
+      return srvRef.fetch(a, b, c);
+    } } });
+    var myName = function () {
+      var n = nameOf("Player");
+      // (a developer's name only on their own account)
+      var dn = devNameOf(n),
+        pl = ACC.player();
+      return dn && !(pl && pl.role === "dev" && devNameOf(pl.name) === dn) ? "Player" : n;
+    };
+    var srv = srvRef = partyServer(net, {
+      app: app,
+      serverMode: cfg.server || { on: "auto", url: "https://party.digitsandkineto.com" },
+      shareUrl: cfg.shareUrl,
+      myName: function (fb) {
+        var n = myName();
+        return n === "Player" ? fb || n : n;
+      },
+      acctKey: ACC.key,
+      joinKey: ACC.staffKey,
+      devKey: ACC.staffKey,
+      count: P.count,
+      playing: function () {
+        return !!(scr && scr.current().play);
+      },
+      kick: function (slot) {
+        if (S.players[slot]) {
+          S.players[slot].modKick = true;
+        }
+        kick(slot);
+      },
+      onModClosed: function () {
+        sys("A moderator closed this party.");
+      },
+      onInvite: function (iv) {
+        emit("invite", iv);
+      },
+      toast: toast
+    });
+    // ---- chat, rules, commands ----
+    var R = rules({ key: (app || "dkmp") + "-mp-rules-1" });
+    var CH = chatRef = chat({
+      state: S,
+      net: net,
+      seesRaw: function () {
+        return !!ACC.staff();
+      },
+      me: function () {
+        var me = S.players[S.myId];
+        return { name: myName(), color: me ? me.color : 0 };
+      },
+      enabled: cfg.chatOn,
+      onLine: function (row) {
+        emit("chat", row);
+      }
+    });
+    var CMD = commands({
+      chat: CH,
+      accounts: ACC,
+      rules: R,
+      server: srv,
+      say: sys,
+      toast: toast,
+      players: function () {
+        return S.players;
+      },
+      myId: function () {
+        return S.myId;
+      },
+      isHost: function () {
+        return !!S.isHost;
+      },
+      dev: ACC.dev,
+      helper: ACC.helper,
+      serverOn: function () {
+        return srv.on();
+      },
+      partyId: srv.partyId,
+      showRules: function () {
+        return emit("rules") === true;
+      },
+      bugBox: function (text) {
+        if (emit("bugreport", { text: text }) === true) {
+          return; // (the game asks for it in a box of its own)
+        }
+        if (ACC.bugTooShort(text)) {
+          sys("Say what went wrong after /bugreport (10 letters or more).");
+          return;
+        }
+        ACC.bug(text, scr ? scr.current().screen : "").then(function () {
+          sys("Thanks! Your bug report went to Digits and Kineto.");
+        }, function (e) {
+          sys(e && e.error || "The bug report didn't send. Try again later.");
+        });
+      },
+      kick: function (pl, byMod) {
+        if (byMod && S.players[pl.id]) {
+          S.players[pl.id].modKick = true;
+        }
+        kick(pl.id);
+      }
+    });
+    CH.useCommands(CMD);
+    // ---- smoothing and screens ----
+    var frameNo = 0,
+      lastFrameAt = 0,
+      frameDt = 1;
+    var smCfg = {},
+      sk;
+    for (sk in cfg.smooth || {}) {
+      smCfg[sk] = cfg.smooth[sk];
+    }
+    if (smCfg.freshAfter === undefined) {
+      smCfg.freshAfter = 2;
+    }
+    if (!smCfg.frame) {
+      smCfg.frame = function () {
+        return frameNo;
+      };
+    }
+    if (!smCfg.dt) {
+      smCfg.dt = function () {
+        return frameDt;
+      };
+    }
+    var SM = smooth(smCfg);
+    // (one sample a frame: the frames are counted here, so the game needn't say)
+    if (typeof requestAnimationFrame === "function") {
+      var rafTick = function (t) {
+        frameNo++;
+        if (lastFrameAt) {
+          frameDt = Math.max(0.25, Math.min(4, (t - lastFrameAt) / (1000 / 60)));
+        }
+        lastFrameAt = t;
+        requestAnimationFrame(rafTick);
+      };
+      requestAnimationFrame(rafTick);
+    }
+    scr = screens({
+      net: net,
+      state: S,
+      roundScreen: cfg.roundScreen,
+      onScreen: function (name, data, info) {
+        emit("screen", { name: name, data: data, round: info.round, spectating: info.spectating, late: info.late });
+      }
+    });
+    // ---- the players ----
+    var roster = function () {
+      var list = [];
+      for (var k in S.players) {
+        var pl = S.players[k];
+        list.push({ id: pl.id, n: pl.name, c: pl.color, i: pl.info });
+      }
+      return list;
+    };
+    var sendRoster = function () {
+      if (!S.isHost) {
+        return;
+      }
+      for (var i = 0; i < S.links.length; i++) {
+        net.send(S.links[i], { t: "roster", you: S.links[i].id, hcv: 3, p: roster() });
+      }
+      emit("players", api.players());
+    };
+    var drop = function (id) {
+      if (srv.state.party) {
+        srv.state.lastBeat = 0; // (the party list hears at once)
+      }
+      net.closeLink(id);
+      var pl = S.players[id];
+      if (pl) {
+        if (!pl.kicked) {
+          sys(pl.name + " left the game");
+        }
+        net.broadcast({ t: "sys", x: pl.name + (pl.kicked ? " was removed by the host" : " left the game") });
+        var wasDev = !!devNameOf(pl.name);
+        delete S.players[id];
+        if (wasDev) {
+          P.assignColors();
+        }
+        sendRoster();
+        emit("left", { id: id, name: pl.name });
+      }
+    };
+    var kick = function (id, byName) {
+      var pl = S.players[id];
+      if (!S.isHost || id === S.myId || !pl) {
+        return;
+      }
+      if (!byName && devNameOf(pl.name) && srv.state.slotAdm && srv.state.slotAdm[id]) {
+        sys(pl.name + " is a developer and can't be removed from the party.");
+        return;
+      }
+      for (var i = 0; i < S.links.length; i++) {
+        if (S.links[i].id === id) {
+          net.send(S.links[i], { t: "kick", mod: !!pl.modKick, nm: byName ? 1 : undefined });
+        }
+      }
+      pl.kicked = true;
+      if (byName) {
+        sys("A player using the name " + pl.name + " was removed (that name belongs to the game's makers)");
+      } else {
+        sys(pl.name + (pl.modKick ? " was removed by a moderator" : " was removed from the game"));
+      }
+      // (a moment for the message to arrive before the link closes)
+      setTimeout(function () {
+        drop(id);
+      }, 400);
+    };
+    var leave = function (reason) {
+      var was = S.active;
+      srv.dropBusy();
+      net.disconnect();
+      S.players = {};
+      srv.state.join = null;
+      S.spectating = false;
+      if (was || reason) {
+        emit("disconnected", { reason: reason || "" });
+        emit("players", []);
+      }
+    };
+    // ---- messages ----
+    var handle = function (m, fromId, link) {
+      var pl;
+      if (scr.handle(m)) {
+        return;
+      }
+      switch (m.t) {
+        case "hi":
+          if (!S.isHost) {
+            return;
+          }
+          if (link) {
+            link.cv = m.cv | 0;
+          }
+          var hiName = cleanText(String(m.n || "Player").slice(0, 16));
+          pl = P.add(fromId, hiName, S.players[fromId] ? S.players[fromId].color : P.freeColor(), 0);
+          pl.info = m.i;
+          // a developer's name only with their account (the party server checked it)
+          if (devNameOf(hiName) && !(srv.state.slotAdm && srv.state.slotAdm[fromId])) {
+            kick(fromId, true);
+            return;
+          }
+          if (devNameOf(hiName) && cfg.fixedColor) {
+            P.assignColors();
+          }
+          sys(pl.name + " joined the game");
+          sendRoster();
+          net.broadcast({ t: "sys", x: pl.name + " joined the game" }, fromId);
+          scr.welcome(fromId);
+          emit("joined", { id: fromId, name: pl.name });
+          return;
+        case "roster":
+          S.myId = m.you;
+          if (S.links[0]) {
+            S.links[0].cv = m.hcv | 0;
+          }
+          var seen = {};
+          for (var i = 0; i < m.p.length; i++) {
+            var r = m.p[i];
+            seen[r.id] = true;
+            var isNew = !S.players[r.id];
+            P.add(r.id, r.n, r.c, 0).info = r.i;
+            if (isNew && r.id !== S.myId) {
+              emit("joined", { id: r.id, name: r.n });
+            }
+          }
+          for (var k in S.players) {
+            if (!seen[k]) {
+              var gone = S.players[k];
+              delete S.players[k];
+              emit("left", { id: gone.id, name: gone.name });
+            }
+          }
+          emit("players", api.players());
+          return;
+        case "st":
+          pl = S.players[m.id];
+          if (pl && m.id !== S.myId) {
+            SM.receive(pl, m, S.inOld);
+          }
+          return;
+        case "g":
+          if (m.to !== undefined && m.to !== S.myId) {
+            return;
+          }
+          emit("message", { from: S.isHost ? fromId : m.id === undefined ? 0 : m.id, data: m.d });
+          return;
+        case "chat":
+          CH.receive(m, S.players[S.isHost ? fromId : m.id]);
+          return;
+        case "sys":
+          if (!S.isHost) {
+            sys(String(m.x).slice(0, 200));
+          }
+          return;
+        case "bye":
+          if (S.isHost) {
+            drop(fromId);
+          } else {
+            leave("The host closed the game.");
+          }
+          return;
+        case "kick":
+          if (!S.isHost && fromId === 0) {
+            leave(m.nm ? "That name belongs to the game's makers. Pick another name to play." : m.mod ? "A moderator removed you from the game." : "The host removed you from the game.");
+          }
+          return;
+      }
+    };
+    // ---- this player's state, 30 times a second ----
+    var lastSt = null;
+    setInterval(function () {
+      if (!S.active) {
+        joinWatch(); // (also before the connection's timer runs)
+      }
+      if (!S.active || !S.links.length || !cfg.state) {
+        return;
+      }
+      var mine = cfg.state();
+      if (!mine) {
+        return;
+      }
+      var full = { t: "st", id: S.myId, ts: Math.round(SM.now() * 10) / 10, ses: S.round || 0, lv: scr.current().screen };
+      for (var k in mine) {
+        if (k !== "t" && k !== "id" && k !== "ts") {
+          full[k] = mine[k];
+        }
+      }
+      lastSt = full;
+      var now = Date.now();
+      for (var i = 0; i < S.links.length; i++) {
+        net.sendStateTo(S.links[i], S.myId, full, now);
+      }
+    }, 33);
+    // ---- joining: say how it's going ----
+    var lastJoin = "",
+      lastInv = "",
+      lastRep = "";
+    var joinWatch = function () {
+      // (invite codes: say when one is ready to send)
+      var ic = S.invite && S.invite.status === "ready" ? S.invite.code : "";
+      if (ic && ic !== lastInv) {
+        emit("inviteCode", ic);
+      }
+      lastInv = ic;
+      var rc = S.join && !S.join.server && S.join.status === "reply" ? S.join.code : "";
+      if (rc && rc !== lastRep) {
+        emit("replyCode", rc);
+      }
+      lastRep = rc;
+      var j = S.join;
+      var st = j && j.server ? j.status + "|" + (j.error || "") : "";
+      if (st !== lastJoin) {
+        lastJoin = st;
+        if (st) {
+          emit("join", { status: j.status, error: j.error || "" });
+        }
+      }
+    };
+    // ---- a share link ----
+    setTimeout(function () {
+      var lp = srv.linkParty();
+      if (lp && srv.on()) {
+        emit("shareLink", { party: lp });
+      }
+    }, 0);
+
+    var api = {
+      net: net,
+      server: srv,
+      state: S,
+      accounts: ACC,
+      chatBox: CH,
+      commands: CMD,
+      // ---- parties ----
+      // host a party on the party server: o = { name, priv, pass, max (players, 4) }
+      host: function (o) {
+        o = o || {};
+        if (!srv.on()) {
+          net.host(); // (no server: invite codes, see codes)
+          P.add(0, myName(), 0, 0);
+          emit("connected");
+          emit("players", api.players());
+          return;
+        }
+        if (!ACC.key()) {
+          toast("Sign in to your D&K account to play online.");
+          return;
+        }
+        srv.createParty({ name: String(o.name || myName() + "'s party").slice(0, 24), priv: !!o.priv, pass: o.pass || "", max: o.max || 4, key: ACC.staffKey() || undefined });
+        var wait = setInterval(function () {
+          if (srv.state.party && S.isHost) {
+            clearInterval(wait);
+            if (!S.players[0]) {
+              P.add(0, myName(), 0, 0);
+            }
+            emit("connected");
+            emit("players", api.players());
+          } else if (!srv.state.creating) {
+            clearInterval(wait);
+          }
+        }, 100);
+      },
+      // the parties to join: a promise of [{ id, name, n, max, priv, host }]
+      parties: function (q) {
+        return Promise.resolve(srv.refreshList(q, true)).then(function () {
+          if (srv.state.listErr) {
+            throw new Error(srv.state.listErr);
+          }
+          return srv.state.list;
+        });
+      },
+      // join a party (one from parties(), or its id): pass = its passcode if private
+      join: function (party, pass, inviteToken) {
+        if (!ACC.key()) {
+          toast("Sign in to your D&K account to play online.");
+          return;
+        }
+        var go = function (p) {
+          if (!p) {
+            toast("That party is gone.");
+            return;
+          }
+          srv.linkDone();
+          S.join = { status: "idle", code: "" };
+          srv.askJoin(p, pass || "", ACC.staffKey() || "", inviteToken || "");
+        };
+        if (typeof party === "string") {
+          srv.findParty(party).then(go, function (e) {
+            toast(e.message);
+          });
+        } else {
+          go(party);
+        }
+      },
+      // (no party server: two players swap codes)
+      codes: {
+        invite: function () {
+          if (!S.active) {
+            net.host();
+            P.add(0, myName(), 0, 0);
+          }
+          net.makeInvite();
+          return S.invite;
+        },
+        useReply: function (code) {
+          return net.useReply(S.invite, code);
+        },
+        accept: function (code) {
+          S.join = { status: "idle", code: "" };
+          net.acceptInvite(code);
+          return S.join;
+        }
+      },
+      leave: function () {
+        leave("");
+      },
+      // who is online in this game to invite: a promise of { players: [{ id, name }], online }
+      online: function (q) {
+        return srv.onlineList(q);
+      },
+      invite: function (pl) {
+        return srv.invitePlayer(pl);
+      },
+      shareLink: function () {
+        return srv.partyLink();
+      },
+      // ---- players ----
+      players: function () {
+        return P.list().map(function (pl) {
+          return { id: pl.id, name: pl.name, color: pl.color, me: pl.id === S.myId, host: pl.id === 0, ping: net.ping(pl.id), spectating: pl.id === S.myId ? !!S.spectating : !!pl.spec, info: pl.info };
+        });
+      },
+      myId: function () {
+        return S.myId;
+      },
+      isHost: function () {
+        return !!S.isHost;
+      },
+      active: function () {
+        return !!S.active;
+      },
+      ping: function (id) {
+        return net.ping(id);
+      },
+      // where to draw another player now (smoothed and predicted), or null
+      position: function (id) {
+        var pl = S.players[id];
+        return pl && id !== S.myId && pl.st ? SM.sample(pl) : null;
+      },
+      positions: function () {
+        var out = {};
+        for (var k in S.players) {
+          var o = api.position(S.players[k].id);
+          if (o) {
+            out[k] = o;
+          }
+        }
+        return out;
+      },
+      kick: function (id) {
+        kick(id);
+      },
+      // ---- messages: data to everyone (to: one player's id) ----
+      send: function (data, to) {
+        var m = { t: "g", id: S.myId, d: data };
+        if (to !== undefined) {
+          m.to = to;
+        }
+        net.broadcast(m);
+      },
+      // ---- screens and rounds (the host leads) ----
+      screen: function (name, data, newRound) {
+        scr.set(name, data, newRound);
+      },
+      currentScreen: function () {
+        return scr.current();
+      },
+      // ---- chat ----
+      chat: function (text) {
+        return CH.send(text, false);
+      },
+      chatLines: function () {
+        return CH.lines();
+      },
+      rulesText: R.text,
+      rulesOk: R.ok,
+      agreeRules: R.agree,
+      colors: NC
+    };
+    return api;
+  }
+
   window.DKMP = {
     version: VERSION,
     session: session,
@@ -4184,6 +5229,13 @@
     typing: typing,
     accounts: accounts,
     chat: chat,
-    commands: commands
+    commands: commands,
+    // players, syncing and screens
+    smooth: smooth,
+    players: players,
+    screens: screens,
+    devName: devNameOf,
+    // everything together (a new game; the Unity bridge)
+    game: game
   };
 }());
