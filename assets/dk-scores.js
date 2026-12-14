@@ -140,11 +140,13 @@
     //             dark, REQUEST PENDING, and Digits and Kineto get a phone notice to
     //             approve or deny it
     //   create    username, password and the password again, email, and "Also send me
-    //             D&K updates" (checked; then also "I'm 13 or older, or a parent said
-    //             it's OK": the news service subscribes the address, and Mailrelay sends
-    //             its confirmation email)
-    //   email     add or change the account's email (with the password)
-    //   me        signed in: change password, change username, sign out
+    //             D&K updates" (checked: the news service subscribes the address, and
+    //             Mailrelay sends its confirmation email). [2026-12-14] An email needs
+    //             "I'm 13 or older, or a parent said it's OK" ticked (or SKIP: no email)
+    //   email     add or change the account's email (with the password, and that box)
+    //   me        signed in: change password, change username, sign out; [2026-12-14] in
+    //             the Account page, Delete account (a pop-up: two boxes to tick, DELETE,
+    //             the username and the password; see openDelete)
     //   pass      a new password (an account from before passwords must choose one)
     //   rename    a new username (the scores stay)
     //   approved  they approved the reset: this device chooses the new password (and is
@@ -213,7 +215,11 @@
             '.dkn .dkn-labelrow label{margin-bottom:5px}' +
             '.dkn .dkn-skip{flex:none;margin-bottom:5px;padding:6px 16px;border-radius:10px;font-size:12.5px;letter-spacing:.1em;background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6)}' +
             '.dkn p.dkn-nomail{margin:10px 0 0;font-size:12px;color:#a9b1c6}' +
-            '.dkn p.dkn-nomail .dkn-link{font-size:12px}';
+            '.dkn p.dkn-nomail .dkn-link{font-size:12px}' +
+            // [2026-12-14] deleting the account
+            '.dkn .dkn-link.dkn-red{color:#ff8a7a}' +
+            '.dkn .dkn-danger{background:#b3242a;color:#fff;box-shadow:0 4px 0 #6e1418}' +
+            '.dkn .dkn-warn{color:#fff;font-weight:600;border-left:3px solid #ff5a4f;padding-left:9px}';
         document.head.appendChild(s);
     }
     function el(tag, attrs, kids) {
@@ -281,7 +287,6 @@
         var priv = el('p', { 'class': 'dkn-small', text: 'We only use this email to reset your password, and for D&K updates if you leave that box checked. We never show it to anyone. Questions? ' + CONTACT });
         // [2026-12-09] (signing up or in: the addresses kept, see the scores server's ipSeen)
         var ipNote = el('p', { 'class': 'dkn-small dkn-ipnote', text: 'To keep out spam accounts, we also keep the last few internet (IP) addresses an account is used from, for 90 days. Only Digits & Kineto can see them.' });
-        upd.addEventListener('change', function () { show(ageL, view === 'create' && upd.checked && !skipMail); });
         // [2026-12-07] SKIP: no email (at sign-up, or the box asking an older account for one)
         var skipMail = false;
         var skipBtn = el('button', { 'class': 'dkn-skip', type: 'button', text: 'SKIP', onclick: function () { if (!busy) skipEmail(); } });
@@ -358,6 +363,8 @@
                 f.acts = true; f.go = false;
                 lines.push(link(player.email ? 'Change email' : 'Add your email', function () { setView('email'); focus(); }));
                 lines.push(link('Change username', function () { setView('rename'); focus(); }));
+                // [2026-12-14] (only in the Account page itself, not in the games' pop-up)
+                if (inline) { var del = link('Delete account', openDelete); del.className += ' dkn-red'; lines.push(del); }
             } else if (v === 'pass') {
                 title.textContent = player.pass ? 'Change your password' : 'Choose a password';
                 lead.textContent = player.pass ? 'For ' + player.name + '. ' + PASS_MIN + ' or more characters.' : 'Every D&K account has a password now. Choose one for ' + player.name + ' (' + PASS_MIN + ' or more characters).';
@@ -370,6 +377,7 @@
                 lead.textContent = force && !player.email ? 'Add an email to your account (' + player.name + '), so you can reset your password if you ever forget it. No email? Press SKIP.' : 'For resetting the password of ' + player.name + ' if you forget it.';
                 f.email = f.pass = true;
                 email.value = player.email || '';
+                if (!keepMsg) age.checked = false;
                 pass.setAttribute('autocomplete', 'current-password');
                 passL.textContent = 'Your password';
                 go.textContent = 'SAVE';
@@ -401,7 +409,7 @@
             show(emailHead, mail); show(email, mail); show(priv, mail);
             show(skipBtn, v === 'create' || (v === 'email' && force && !player.email));
             show(noMail, v === 'create' && skipMail);
-            show(updL, f.upd && !skipMail); show(ageL, f.upd && !skipMail && upd.checked);
+            show(updL, f.upd && !skipMail); show(ageL, mail); // ([2026-12-14] with every email)
             show(forgotRow, f.forgot);
             show(ipNote, v === 'create' || v === 'login');
             resetBtn();
@@ -522,15 +530,17 @@
                 if (np === null) return;
                 var em = skipMail ? '' : email.value.trim();
                 if (!skipMail && !EMAIL_OK.test(em)) { fail({ error: em ? 'That email address doesn\'t look right.' : 'Type your email address (for resetting your password), or press SKIP.' }); email.focus(); return; }
-                if (!skipMail && upd.checked && !age.checked) { fail({ error: 'For D&K updates, tick "I\'m 13 or older, or a parent said it\'s OK", or uncheck the updates box.' }); age.focus(); return; }
+                if (!skipMail && !age.checked) { fail({ error: 'To add an email, tick "I\'m 13 or older, or a parent said it\'s OK". Or press SKIP: no email.' }); age.focus(); return; }
                 body = { name: n, pass: np, mode: 'create', email: em };
+                if (!skipMail) body.age = true;
                 if (skipMail) { try { sessionStorage.setItem(SKIP_KEY, '1'); } catch (e) {} } // (not asked again this visit)
                 var wantsNews = upd.checked && !skipMail;
             } else if (view === 'email') {
                 var em2 = email.value.trim();
                 if (!EMAIL_OK.test(em2)) { fail({ error: 'That email address doesn\'t look right.' }); email.focus(); return; }
+                if (!age.checked) { fail({ error: 'To add an email, tick "I\'m 13 or older, or a parent said it\'s OK".' }); age.focus(); return; }
                 if (!p) { fail({ error: 'Type your password.' }); pass.focus(); return; }
-                body = { email: em2, pass: p };
+                body = { email: em2, pass: p, age: true };
             } else if (view === 'pass' || view === 'approved') {
                 var np2 = newPass();
                 if (np2 === null) return;
@@ -593,6 +603,63 @@
                     else say('(The updates sign-up didn\'t go through. You can subscribe on the Updates page.)');
                 });
             }, function () { say('(The updates sign-up didn\'t go through. You can subscribe on the Updates page.)'); });
+        }
+        // [2026-12-14] Delete account (the Account page): a pop-up. Two boxes to tick (it's all
+        // deleted; it's kept 30 days, and hello@ can put it back until then), DELETE typed, and
+        // the username and password. Then every device is signed out, the same as SIGN OUT: each
+        // game goes back to the progress that device had of its own.
+        function openDelete() {
+            if (!player) return;
+            var who = player.name;
+            var c1 = el('input', { type: 'checkbox' }), c2 = el('input', { type: 'checkbox' });
+            var word = el('input', { maxlength: '10', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters', placeholder: 'DELETE' });
+            var dName = el('input', { maxlength: '16', autocomplete: 'username', spellcheck: 'false', autocapitalize: 'off' });
+            var dPass = el('input', { type: 'password', maxlength: String(PASS_MAX), autocomplete: 'current-password' });
+            var dErr = el('p', { 'class': 'dkn-err', role: 'alert' });
+            var dGo = el('button', { 'class': 'dkn-danger', type: 'submit', text: 'DELETE ACCOUNT' });
+            var dBusy = false;
+            var shut = function () { if (!dBusy) { back.remove(); document.removeEventListener('keydown', esc, true); } };
+            var esc = function (e) { if (e.key === 'Escape') shut(); };
+            var dtid = 'dkn-title-' + (++formSeq);
+            var dForm = el('form', { novalidate: '', onsubmit: function (e) {
+                e.preventDefault();
+                if (dBusy) return;
+                var why = !c1.checked || !c2.checked ? ['Tick both boxes first.', c1.checked ? c2 : c1]
+                    : word.value.trim() !== 'DELETE' ? ['Type DELETE (in capitals) in the box.', word]
+                    : dName.value.trim().toLowerCase() !== who.toLowerCase() ? ['Type your username (' + who + ').', dName]
+                    : !dPass.value ? ['Type your password.', dPass] : null;
+                if (why) { dErr.textContent = why[0]; why[1].focus(); return; }
+                dBusy = true; dGo.disabled = true; dErr.textContent = '';
+                call('/delete', { name: dName.value.trim(), pass: dPass.value, confirm: 'DELETE' }).then(function () {
+                    dBusy = false;
+                    shut();
+                    setPlayer(null, null); // (signed out here; the server signed out every other device)
+                    setView('login');
+                    ok('Your account (' + who + ') is deleted, and you\'re signed out on every device. To get it back within 30 days, write to ' + CONTACT + '.');
+                }, function (e) {
+                    dBusy = false; dGo.disabled = false;
+                    dErr.textContent = e && e.error ? e.error : 'That didn\'t work.';
+                });
+            } }, [
+                el('label', { 'class': 'dkn-check' }, [c1, el('span', { text: 'I understand that my account, scores, times, playtime and saved progress will be deleted, and gone for good after 30 days.' })]),
+                el('label', { 'class': 'dkn-check' }, [c2, el('span', { text: 'I know that to get it back before then, I can write to ' + CONTACT + '.' })]),
+                el('label', { text: 'Type DELETE' }), word,
+                el('label', { text: 'Your username' }), dName,
+                el('label', { text: 'Your password' }), dPass,
+                dErr,
+                el('div', { 'class': 'dkn-row' }, [el('button', { 'class': 'dkn-plain', type: 'button', text: 'CANCEL', onclick: shut }), dGo])
+            ]);
+            var dPanel = el('div', { 'class': 'dkn', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': dtid }, [
+                el('button', { 'class': 'dkn-x', type: 'button', 'aria-label': 'Close', text: '\u00d7', onclick: shut }),
+                el('h2', { id: dtid, text: 'Delete your account' }),
+                el('p', { 'class': 'dkn-warn', text: 'This deletes ' + who + ' and signs it out on every device. Each game goes back to the progress it had on that device before you signed in.' }),
+                dForm
+            ]);
+            var back = el('div', { 'class': 'dkn-back' }, [dPanel]);
+            back.addEventListener('mousedown', function (e) { if (e.target === back) shut(); });
+            document.addEventListener('keydown', esc, true);
+            document.body.appendChild(back);
+            setTimeout(function () { c1.focus(); }, 30);
         }
         // (the account changed somewhere else: another game, another tab's sign-out)
         function onPlayer() { if (!busy && sig() !== seenAs) start(); }

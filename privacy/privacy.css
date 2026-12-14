@@ -1,0 +1,38 @@
+/* ==========================================================================
+   PRIVACY POLICY PAGE: the outlined title, then one panel per section
+   ========================================================================== */
+.privacy {
+    width: min(760px, 100%);
+    margin: 0 auto;
+}
+.privacy-date {
+    text-align: center;
+    color: var(--text-3);
+    font-size: 0.92rem;
+    margin: -6px 0 22px;
+}
+.privacy-lede {
+    font-size: 1.08rem;
+    color: var(--text);
+    margin: 0 0 22px;
+}
+.privacy .panel { margin-bottom: 18px; }
+.privacy .panel h2 { margin-bottom: 12px; }
+.privacy .panel h3 {
+    margin: 18px 0 6px;
+    font-family: var(--font-head);
+    font-size: 1.05rem;
+    color: var(--text);
+}
+.privacy .panel h3:first-of-type { margin-top: 4px; }
+.privacy .panel p:last-child { margin-bottom: 0; }
+.privacy ul {
+    margin: 0 0 12px;
+    padding-left: 1.2em;
+    color: var(--text-2);
+}
+.privacy li { margin: 0 0 6px; }
+.privacy li:last-child { margin-bottom: 0; }
+.privacy b, .privacy strong { color: var(--text); }
+.privacy a { color: var(--btn-purple-light); }
+.privacy a:hover { color: #fff; }

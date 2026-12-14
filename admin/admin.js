@@ -13,7 +13,8 @@
    Digitsofpi and Kineto only:
      Players    find an account: ban, make helper (5 clicks), hide, rename, erase its
                 DASH runs, [2026-12-14] put a DASH time back (a run denied or removed by
-                mistake); the helpers; the banned usernames (unban). [2026-12-09] Click a
+                mistake); the helpers; the banned usernames (unban); [2026-12-14] the
+                accounts their players deleted (kept 30 days: Restore). [2026-12-09] Click a
                 name: its email, playtime and top games, and its last internet addresses
                 (90 days) with where they are and who else used them; the map of where
                 everyone is, and the addresses several accounts share
@@ -643,6 +644,24 @@
         };
         banned();
         box.reloadBanned = banned;
+        // [2026-12-14] accounts their players deleted (the Account page): kept 30 days, then gone
+        var deletedBox = el('div', 'adm-sub');
+        box.appendChild(deletedBox);
+        var deleted = function () {
+            adm('/deleted').then(function (j) {
+                deletedBox.innerHTML = '<h2>Deleted accounts</h2><p class="adm-small">Players deleted these themselves (the Account page). Each is kept 30 days, then gone for good. Restore puts it back with its scores and progress, if the player asks; they sign in again with their password.</p>';
+                var d = j.deleted || [];
+                if (!d.length) { deletedBox.appendChild(el('p', 'adm-empty', 'None.')); return; }
+                d.forEach(function (x) {
+                    var row = el('div', 'adm-line', '<b>' + esc(x.name) + '</b> <span>deleted ' + esc(day(x.at)) + ', gone for good ' + esc(day(x.until)) + '</span>');
+                    row.appendChild(sureButton('Restore', '', function () {
+                        adm('/undelete', { name: x.name }).then(function (r) { note(box, r.text || x.name + '’s account is back.'); deleted(); find(); }, function (e) { note(box, errText(e), true); });
+                    }));
+                    deletedBox.appendChild(row);
+                });
+            }, function () {});
+        };
+        deleted();
         // who the helpers are (Make helper / Remove helper are on each player above)
         var helpers = function () {
             adm('/helpers').then(function (j) {
