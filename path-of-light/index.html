@@ -1060,7 +1060,13 @@ function draw() {
   } else {
     g.background(0); // fallback
   }
-  g.lights(); // has to be called every frame in p5.js webgl, annoying
+  // A WEBGL createGraphics buffer doesn't clear its lights between frames by itself (only
+  // the main canvas does), so g.lights() every frame kept adding lights forever and every
+  // frame got slower (about 2 fps after an hour). g.reset() clears them first. The shader
+  // adds up the first 5 lights, which is the brightness the game has always had, so it
+  // still turns on 5 of them.
+  g.reset();
+  for (var li = 0; li < 5; li++) g.lights();
  
   if (showOutlines) { g.strokeWeight(1); g.stroke(1); }
   else              { g.noStroke(); }
