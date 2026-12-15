@@ -157,6 +157,7 @@
     var box = null, formSeq = 0;
     var RESET = 'dk.scores.reset';
     var CONTACT = 'hello@digitsandkineto.com';
+    var SITE = 'https://digitsandkineto.com'; // (the box opens in the games too)
     var PASS_MIN = 8, PASS_MAX = 64;
     var NEWS_URL = 'https://news.digitsandkineto.com';
     var EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -203,6 +204,7 @@
             '.dkn label.dkn-check{display:flex;gap:8px;align-items:flex-start;font-weight:500;line-height:1.35;margin:12px 0 0;cursor:pointer}' +
             '.dkn .dkn-check input{width:auto;height:auto;flex:none;margin:1px 0 0;padding:0;accent-color:#3f2fa6;box-shadow:none}' +
             '.dkn p.dkn-small{margin:8px 0 0;font-size:11px;line-height:1.4;color:#6f7891}' +
+            '.dkn p.dkn-agree{text-align:center}.dkn p.dkn-agree a{color:inherit;text-decoration:underline}.dkn p.dkn-agree a:hover{color:#fff}' +
             '.dkn .dkn-forgot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px;font-size:12px;color:#6f7891}' +
             '.dkn .dkn-forgot button{flex:none;padding:6px 11px;border-radius:9px;font-size:11px;background:#23263a;color:#e6e8f0}' +
             '.dkn .dkn-forgot button.is-pending,.dkn .dkn-forgot button.is-pending:disabled{background:#07080d;color:#6c7088;box-shadow:inset 0 0 0 1px #23263a;opacity:1}' +
@@ -296,6 +298,14 @@
             el('button', { 'class': 'dkn-link', type: 'button', text: 'Add an email after all', onclick: function () { skipMail = false; setView('create', true); email.focus(); } })
         ]);
         var go = el('button', { 'class': 'dkn-go', type: 'submit' });
+        // [2026-12-14] signing up: the Terms & Rules and the Privacy Policy (a new tab: a game stays put)
+        var agreeNote = el('p', { 'class': 'dkn-small dkn-agree' }, [
+            document.createTextNode('By signing up, you agree to our '),
+            el('a', { href: SITE + '/terms/', target: '_blank', rel: 'noopener', text: 'Terms & Rules' }),
+            document.createTextNode(' and '),
+            el('a', { href: SITE + '/privacy/', target: '_blank', rel: 'noopener', text: 'Privacy Policy' }),
+            document.createTextNode('.')
+        ]);
         // (a forgotten password: the request, under the password)
         var bReset = el('button', { type: 'button', onclick: function () { if (!busy) forgot(); } });
         var forgotRow = el('div', { 'class': 'dkn-forgot' }, [el('span', { text: 'Forgot your password?' }), bReset]);
@@ -313,6 +323,7 @@
             el('div', { 'class': 'dkn-row' }, [bPass, bOut]),
             err,
             el('div', { 'class': 'dkn-row' }, [closeBtn, go]),
+            agreeNote,
             links
         ]);
         // (opts.guest: a game asking at its start, PLAY AS GUEST under it closes it)
@@ -416,6 +427,7 @@
             show(updL, f.upd && !skipMail); show(ageL, mail); // ([2026-12-14] with every email)
             show(forgotRow, f.forgot);
             show(ipNote, v === 'create' || v === 'login');
+            show(agreeNote, v === 'create');
             resetBtn();
             show(bPass.parentNode, f.acts);
             show(go, f.go);
