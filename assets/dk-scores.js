@@ -406,6 +406,10 @@
             show(pass2L, f.pass2); show(pass2, f.pass2);
             if (v !== 'create' && v !== 'email') skipMail = false;
             var mail = f.email && !(v === 'create' && skipMail);
+            // [2026-12-14] signing up: the email after the two passwords (the password was just
+            // typed, and the email above it hid that); adding an email: the email, then the password
+            var mailAt = v === 'create' ? updL : passL;
+            [emailHead, email, priv, noMail].forEach(function (n) { form.insertBefore(n, mailAt); });
             show(emailHead, mail); show(email, mail); show(priv, mail);
             show(skipBtn, v === 'create' || (v === 'email' && force && !player.email));
             show(noMail, v === 'create' && skipMail);
