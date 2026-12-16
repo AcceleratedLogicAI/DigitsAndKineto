@@ -64,6 +64,7 @@
 <script src="../assets/no-zoom.js"></script>
 <script src="../assets/game-audio.js"></script>
 <script src="../assets/dk-scores.js"></script>
+<script src="../assets/dk-perf.js"></script>
 <style>
   html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;
     touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
@@ -1311,6 +1312,7 @@ document.addEventListener('mousemove', function (e) {
 });
 window.addEventListener('keydown', function (e) {
   if (window.DKScores && DKScores.boxOpen()) return;
+  if (window.DKPerf && DKPerf.isOpen()) return; // ([2026-12-16] typing in the Report lag box)
   keys[e.code] = true;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) >= 0) e.preventDefault();
   if (e.code === 'Backquote') CFG.showMiniMap = !CFG.showMiniMap;
@@ -1520,8 +1522,10 @@ var game = {
 };
 var btnResume = new Button('Resume', 190, 330, 220, 48);
 var btnMenuP = new Button('Main Menu', 190, 392, 220, 48, { secondary: true });
-var btnMusicP = new Button('Music: On', 190, 454, 220, 44, { secondary: true, size: 18 });
-var btnSfxP = new Button('Sounds: On', 190, 508, 220, 44, { secondary: true, size: 18 });
+// ([2026-12-16] with Report lag (dk-perf.js): Music and Sounds side by side, Report lag under them)
+var btnMusicP = window.DKPerf ? new Button('Music: On', 190, 454, 107, 44, { secondary: true, size: 16 }) : new Button('Music: On', 190, 454, 220, 44, { secondary: true, size: 18 });
+var btnSfxP = window.DKPerf ? new Button('Sounds: On', 303, 454, 107, 44, { secondary: true, size: 16 }) : new Button('Sounds: On', 190, 508, 220, 44, { secondary: true, size: 18 });
+var btnLagP = new Button('Report lag', 190, 508, 220, 44, { secondary: true, size: 18 });
 function soundLabels() {
   btnMusicP.label = 'Music: ' + (DKAudio.musicOn ? 'On' : 'Off');
   btnSfxP.label = 'Sounds: ' + (DKAudio.sfxOn ? 'On' : 'Off');
@@ -1554,6 +1558,8 @@ function startGame(fromIntro) {
   game.wake = 0; game.wakeWhite = true; setFreeze(3.0); game.paused = false; game.toast = 0; game.freezeInput = 0;
   if (!isTouch && !locked && !lockFailed) pauseGame();
 }
+// [2026-12-16] where the player is, for the performance reports (each slowdown is labelled with it)
+setInterval(function () { if (window.DKPerf) DKPerf.where(scene === 'game' ? 'Level ' + level : String(scene)); }, 500);
 function pauseGame() { game.paused = true; if (window.DKTouch) DKTouch.reset(); keys = {}; }
 function resumeGame() {
   if (isTouch || lockFailed || locked) { game.paused = false; return; }
@@ -1586,7 +1592,7 @@ function logStep(dx, dy) {
   stepLog.a[stepLog.n++] = dx; stepLog.a[stepLog.n++] = dy;
 }
 function updateGame(dt) {
-  if (game.paused) { btnResume.update(dt); btnMenuP.update(dt); btnMusicP.update(dt); btnSfxP.update(dt); sim.acc = 0; return; }
+  if (game.paused) { btnResume.update(dt); btnMenuP.update(dt); btnMusicP.update(dt); btnSfxP.update(dt); if (window.DKPerf) btnLagP.update(dt); sim.acc = 0; return; }
   sim.acc += dt;
   for (var n = 0; sim.acc >= TICK && n < 8; n++) {
     sim.acc -= TICK;
@@ -1712,6 +1718,7 @@ function drawPause() {
   AD.text(ctx, 'Paused', 300, 236, 46, 'CENTER'); ctx.shadowBlur = 0;
   soundLabels();
   btnResume.draw(); btnMenuP.draw(); btnMusicP.draw(); btnSfxP.draw();
+  if (window.DKPerf) btnLagP.draw();
   txt('Level ' + level, 300, 300, 14, 'rgba(255,255,255,0.6)');
   mzNameLine('pause', 580, 1);
 }
@@ -2244,6 +2251,8 @@ function onPress(px, py, u) {
       if (btnMenuP.hit(u)) { btnMenuP.press(); toMenu(); return; }
       if (btnMusicP.hit(u)) { btnMusicP.press(); DKAudio.toggleMusic(); return; }
       if (btnSfxP.hit(u)) { btnSfxP.press(); DKAudio.toggleSfx(); return; }
+      // [2026-12-16] Report lag (dk-perf.js): how the game has been running, for Digits and Kineto
+      if (window.DKPerf && btnLagP.hit(u)) { btnLagP.press(); DKPerf.open({ game: 'maze', where: 'Level ' + level }); return; }
       if (mzHit('pause', u)) { mzOpenBox(); return; }
       if (!isTouch) resumeGame();
       return;

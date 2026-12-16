@@ -22,6 +22,7 @@
 <script src="../assets/no-zoom.js"></script>
 <script src="../assets/game-audio.js"></script>
 <script src="../assets/dk-scores.js"></script>
+<script src="../assets/dk-perf.js"></script>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
   canvas {
@@ -398,6 +399,7 @@ cv.addEventListener("wheel", function (e) {
 
 window.addEventListener("keydown", function (e) {
   if (window.DKScores && DKScores.boxOpen()) return;
+  if (window.DKPerf && DKPerf.isOpen()) return; // ([2026-12-16] typing in the Report lag box)
   const k = e.keyCode;
   if (k === 32 || (k >= 37 && k <= 40)) e.preventDefault();
   keys[k] = true;
@@ -418,6 +420,8 @@ let hasGenerated = true;
 let generatedNum;
 
 let scene = "title";
+// [2026-12-16] where the player is, for the performance reports (each slowdown is labelled with it)
+setInterval(function () { if (window.DKPerf) DKPerf.where(scene === "game" ? "Game (" + mode + ")" : scene); }, 500);
 let inPit = false;
 let inWumpus = false;
 let aimIs = false;
@@ -1197,7 +1201,7 @@ function transition(x, y, sz) {
 // Menu button with smooth (lerped) hover + press.
 // action() runs on click. Locked buttons shake and show `hint` instead.
 // Buttons listed in STAY_BUTTONS (the sound switches) act right away with no screen wipe.
-const STAY_BUTTONS = { MUSIC: true, SOUND: true };
+const STAY_BUTTONS = { MUSIC: true, SOUND: true, LAG: true };
 function selectButton(x, y, label, w, h, id, action, locked, hint, isNewBadge) {
   const st = btnState[id] || (btnState[id] = { t: 0, p: 0, shake: 0, hint: 0, h: 0, over: false });
   const halfH = Math.max(20, h / 2);
@@ -1594,8 +1598,15 @@ function sceneTitle() {
   modeButton(290, 280, "PREDATOR", "predator", "WIN BLINDFOLDED TO UNLOCK");
   selectButton(200, 335, "HOW TO PLAY", 170, 35, "HOWTO", function () { tScene = "instruction"; });
   // sound on/off (also: M turns music on/off during a game)
-  selectButton(142, 384, "MUSIC: " + (DKAudio.musicOn ? "ON" : "OFF"), 108, 28, "MUSIC", function () { DKAudio.toggleMusic(); });
-  selectButton(258, 384, "SOUND: " + (DKAudio.sfxOn ? "ON" : "OFF"), 108, 28, "SOUND", function () { DKAudio.toggleSfx(); });
+  // ([2026-12-16] and Report lag (dk-perf.js): this game has no pause menu, so it's here, with the sound switches)
+  if (window.DKPerf) {
+    selectButton(94, 384, "MUSIC: " + (DKAudio.musicOn ? "ON" : "OFF"), 96, 28, "MUSIC", function () { DKAudio.toggleMusic(); });
+    selectButton(200, 384, "SOUND: " + (DKAudio.sfxOn ? "ON" : "OFF"), 96, 28, "SOUND", function () { DKAudio.toggleSfx(); });
+    selectButton(306, 384, "REPORT LAG", 96, 28, "LAG", function () { DKPerf.open({ game: "wumpus", where: "Title" }); });
+  } else {
+    selectButton(142, 384, "MUSIC: " + (DKAudio.musicOn ? "ON" : "OFF"), 108, 28, "MUSIC", function () { DKAudio.toggleMusic(); });
+    selectButton(258, 384, "SOUND: " + (DKAudio.sfxOn ? "ON" : "OFF"), 108, 28, "SOUND", function () { DKAudio.toggleSfx(); });
+  }
 
   if (titleOp >= 255) { titleOp = 255; tOpChange = -2; hasGenerated = false; }
   if (titleOp <= 0) { titleOp = 0; tOpChange = 2; generatedNum = genRandom; }

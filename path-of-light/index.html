@@ -37,6 +37,7 @@ I took the original game just made it into p5.js. Antialas and faster.
   </style>
     <script src="../assets/touch-controls.js"></script>
     <script src="../assets/dk-scores.js"></script>
+    <script src="../assets/dk-perf.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/p5@1.7.0/lib/p5.min.js"></script>
     <script>
 // p5's "friendly errors" check every single drawing call; turning them off is a big speed-up
@@ -582,6 +583,8 @@ function polAction(id) {
     if (id === "resume") { DKAudio.sfx("click"); polResume(); return true; }
     if (id === "pm-music") { DKAudio.sfx("click"); DKAudio.toggleMusic(); return true; }
     if (id === "pm-sfx") { DKAudio.sfx("click"); DKAudio.toggleSfx(); return true; }
+    // [2026-12-16] Report lag (dk-perf.js): how the game has been running, for Digits and Kineto
+    if (id === "pm-lag" && window.DKPerf) { DKAudio.sfx("click"); DKPerf.open({ game: "pol", where: polWhere() }); return true; }
   }
   return false;
 }
@@ -638,8 +641,14 @@ function drawPauseMenu() {
   fill(255); textAlign(LEFT, CENTER); text("The whole game, in one go", 95, ty);
   textAlign(RIGHT, CENTER); text(PL.best.total != null ? polTime(PL.best.total) : "-", 505, ty);
   textAlign(CENTER, CENTER);
-  polButton(UI_SIZE / 2 - 175, 452, 150, 36, "Music: " + (DKAudio.musicOn ? "On" : "Off"), "pm-music", 20);
-  polButton(UI_SIZE / 2 + 25, 452, 150, 36, "Sounds: " + (DKAudio.sfxOn ? "On" : "Off"), "pm-sfx", 20);
+  if (window.DKPerf) { // ([2026-12-16] three in the row with Report lag)
+    polButton(UI_SIZE / 2 - 225, 452, 140, 36, "Music: " + (DKAudio.musicOn ? "On" : "Off"), "pm-music", 19);
+    polButton(UI_SIZE / 2 - 70, 452, 140, 36, "Sounds: " + (DKAudio.sfxOn ? "On" : "Off"), "pm-sfx", 19);
+    polButton(UI_SIZE / 2 + 85, 452, 140, 36, "Report lag", "pm-lag", 19);
+  } else {
+    polButton(UI_SIZE / 2 - 175, 452, 150, 36, "Music: " + (DKAudio.musicOn ? "On" : "Off"), "pm-music", 20);
+    polButton(UI_SIZE / 2 + 25, 452, 150, 36, "Sounds: " + (DKAudio.sfxOn ? "On" : "Off"), "pm-sfx", 20);
+  }
   polNameLink(UI_SIZE / 2, 520);
   if (PL.go && PL.denied) { textSize(13); fill(255, 190, 120); text("This go isn't counted: it didn't pass the leaderboard's checks (" + PL.denied + ")", UI_SIZE / 2, 552); }
   else if (PL.go && PL.tm && PL.tm.off) { textSize(13); fill(255, 190, 120); text("This go isn't counted: the scores server can't be reached", UI_SIZE / 2, 552); }
@@ -1024,7 +1033,12 @@ function windowResized() {
   g.elt.style.display = 'block';
 }
  
+// [2026-12-16] where the player is, for the performance reports (each slowdown is labelled with it)
+function polWhere() {
+  return scene === "game" ? "Level " + (currentLevel + 1) + ": " + levelNames[currentLevel] : scene === "title" ? "Title" : String(scene);
+}
 function draw() {
+  if (window.DKPerf && frameCount % 30 === 0) DKPerf.where(polWhere());
   computeUI();
   PL.boxes = [];
   polTouchButton();

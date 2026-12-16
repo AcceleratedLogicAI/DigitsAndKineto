@@ -23,6 +23,10 @@
                 [2026-12-12] temp ban (seconds) or dismiss
      Bugs       [2026-12-12] /bugreport in DASH: what the player wrote, where they were and their
                 browser; Fixed, Not a bug (temp ban or ban the sender), or back to open
+     Performance [2026-12-16] Report lag in each game's pause menu (anyone): where the lag is
+                (by game, browser and system, graphics), and each report: its frame times,
+                frames each second, slowdowns with where they happened, the browser's long
+                frames and their code, the device; Fixed, Open again, Delete
      Scores     the scores server: counts, a board (remove a
                 score), and wiping every board
      Pi         the Pi's commands (dash-party status, update, restart, log...), and
@@ -32,6 +36,7 @@
    ?reset=ID   opens the Resets tab with that request
    ?report=ID  opens the Reports tab with that report
    ?bug=ID     opens the Bugs tab with that bug report
+   ?perf=ID    opens the Performance tab with that report's details
    Everything is checked on the Pi: this page only shows what the account may do.
    (Testing on this computer: localStorage "dk.party.api" = "http://127.0.0.1:8787")
    ========================================================================== */
@@ -47,7 +52,7 @@
     var PARTY = 'https://party.digitsandkineto.com';
     try { PARTY = localStorage.getItem('dk.party.api') || PARTY; } catch (e) {}
     var qs = new URLSearchParams(location.search);
-    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '' };
+    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', perf: qs.get('perf') || '' };
 
     var me = null;       // { name, role }
     var tab = '';
@@ -196,6 +201,7 @@
         ['resets', 'Resets', 'dev'],
         ['reports', 'Reports', 'dev'],
         ['bugs', 'Bugs', 'dev'], // [2026-12-12]
+        ['perf', 'Performance', 'dev'], // [2026-12-16]
         ['pi', 'Pi', 'dev'] // ([2026-12-09] Scores went: a score's Remove is in a player's dropdown, Wipe on the Pi tab)
     ];
     var bar, pane;
@@ -225,7 +231,7 @@
         host.appendChild(bar);
         pane = el('div', 'adm-pane');
         host.appendChild(pane);
-        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : 'runs');
+        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : want.perf && me.role === 'dev' ? 'perf' : 'runs');
     }
     function show(name) {
         stopTimers();
@@ -238,7 +244,7 @@
         pane.innerHTML = '';
         var pg = document.querySelector('.adm-page');
         if (pg) pg.classList.toggle('is-wide', name === 'runs'); // (the runs: as big as the window allows)
-        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, pi: piTab })[name]();
+        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, perf: perfTab, pi: piTab })[name]();
     }
 
     // ---------------- Runs: watch, approve, deny ----------------
@@ -546,7 +552,7 @@
             }, function (e) { bad(daysB)(e); bad(hoursB)(e); });
             adm('/stats').then(function (j) {
                 acctB.innerHTML = '';
-                tiles(acctB, [['Accounts', j.accounts], ['With an email', j.withEmail], ['Beat DASH', j.beatDash], ['Helpers', j.helpers], ['Hidden from boards', j.hidden], ['Banned names', j.banned], ['Temp banned now', j.tempBanned || 0], ['Runs waiting', j.waiting], ['Reports open', j.reportsOpen], ['Bugs open', j.bugsOpen || 0], ['Games going', j.going.wumpus + j.going.maze + j.going.timed], ['Game errors (since restart)', j.oops]]);
+                tiles(acctB, [['Accounts', j.accounts], ['With an email', j.withEmail], ['Beat DASH', j.beatDash], ['Helpers', j.helpers], ['Hidden from boards', j.hidden], ['Banned names', j.banned], ['Temp banned now', j.tempBanned || 0], ['Runs waiting', j.waiting], ['Reports open', j.reportsOpen], ['Bugs open', j.bugsOpen || 0], ['Lag reports open', j.perfOpen || 0], ['Games going', j.going.wumpus + j.going.maze + j.going.timed], ['Game errors (since restart)', j.oops]]);
                 table(acctB, ['Day', 'Accounts used', 'New accounts'], j.days.slice().reverse().map(function (d) { return [d.day, d.used === undefined ? '' : d.used, d.accounts]; }));
                 acctB.appendChild(el('p', 'adm-small', 'Accounts used: the different accounts that played a game signed in that day.'));
                 // [2026-12-12] the game errors themselves (Digits and Kineto): what went wrong in a
@@ -1040,6 +1046,238 @@
         };
         load();
         timers.push(setInterval(function () { if (tab === 'bugs' && !document.hidden) load(); }, 30000));
+    }
+
+    // ---------------- [2026-12-16] Performance: Report lag, in each game's pause menu (Digitsofpi and Kineto) ----------------
+    var PERF_GAMES = [['dash', 'DASH Parkour'], ['aero', 'Aero 2000'], ['pol', 'Path of Light'], ['maze', 'Maze Man 2'], ['wumpus', 'Wumpus Hunt'], ['gp', 'Generic Platformer']];
+    function perfGame(g) { for (var i = 0; i < PERF_GAMES.length; i++) if (PERF_GAMES[i][0] === g) return PERF_GAMES[i][1]; return g; }
+    function ms(v) { return v >= 1000 ? (Math.round(v / 100) / 10) + ' s' : Math.round(v) + ' ms'; }
+    // a small chart on a canvas: one series, the value under the pointer in a tip.
+    // vals: numbers; o: { h, max, line (a line, else bars), guides: [[value, label]], tip(i), unit }
+    function perfChart(into, vals, o) {
+        var wrap = el('div', 'adm-pchart');
+        var cv = document.createElement('canvas');
+        var tip = el('div', 'adm-ptip');
+        wrap.appendChild(cv); wrap.appendChild(tip);
+        into.appendChild(wrap);
+        var H = o.h || 150, PADL = 44, PADB = 4, PADT = 8;
+        var draw = function (hi) {
+            var W = wrap.clientWidth || 600, dpr = window.devicePixelRatio || 1;
+            cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+            var c = cv.getContext('2d');
+            c.setTransform(dpr, 0, 0, dpr, 0, 0);
+            c.clearRect(0, 0, W, H);
+            var pw = W - PADL - 4, ph = H - PADT - PADB, max = o.max;
+            var y = function (v) { return PADT + ph - Math.min(1, v / max) * ph; };
+            c.font = '11px system-ui, sans-serif';
+            c.textAlign = 'right'; c.textBaseline = 'middle';
+            var lastY = 1e9; // (a label too close to the one under it is left off: its line stays)
+            (o.guides || []).forEach(function (g) {
+                if (g[0] > max) return;
+                c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 1;
+                c.beginPath(); c.moveTo(PADL, Math.round(y(g[0])) + 0.5); c.lineTo(W - 4, Math.round(y(g[0])) + 0.5); c.stroke();
+                if (lastY - y(g[0]) < 13) return;
+                lastY = y(g[0]);
+                c.fillStyle = '#8a93ab'; c.fillText(g[1], PADL - 6, y(g[0]));
+            });
+            var n = vals.length;
+            if (!n) return;
+            var col = function (i) { return PADL + i / n * pw; };
+            c.fillStyle = c.strokeStyle = '#6ea8ff';
+            if (o.line) {
+                c.lineWidth = 2; c.lineJoin = 'round';
+                c.beginPath();
+                for (var i = 0; i < n; i++) { var X = col(i + 0.5), Y = y(vals[i]); if (i) c.lineTo(X, Y); else c.moveTo(X, Y); }
+                c.stroke();
+            } else {
+                // (a column per pixel: the slowest frame in it, so no spike is lost)
+                for (var px = 0; px < pw; px++) {
+                    var a = Math.floor(px / pw * n), b = Math.max(a + 1, Math.floor((px + 1) / pw * n)), m = 0;
+                    for (var j = a; j < b && j < n; j++) if (vals[j] > m) m = vals[j];
+                    if (m <= 0) continue;
+                    c.fillRect(PADL + px, y(m), 1, PADT + ph - y(m));
+                    if (m > max) { c.fillStyle = '#ffffff'; c.fillRect(PADL + px - 1, PADT, 3, 3); c.fillStyle = '#6ea8ff'; }
+                }
+            }
+            if (hi != null) {
+                var hx = col(hi + 0.5);
+                c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1;
+                c.beginPath(); c.moveTo(Math.round(hx) + 0.5, PADT); c.lineTo(Math.round(hx) + 0.5, PADT + ph); c.stroke();
+                if (o.line) { c.fillStyle = '#6ea8ff'; c.beginPath(); c.arc(hx, y(vals[hi]), 4, 0, 7); c.fill(); c.strokeStyle = '#10131f'; c.lineWidth = 2; c.stroke(); }
+            }
+        };
+        var at = function (e) {
+            var r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+            var pw = r.width - PADL - 4;
+            if (x < PADL || x > PADL + pw) return null;
+            var i = Math.floor((x - PADL) / pw * vals.length);
+            if (!o.line) { // (the slowest frame near the pointer)
+                var a = Math.floor((x - PADL - 2) / pw * vals.length), b = Math.ceil((x - PADL + 3) / pw * vals.length), best = i;
+                for (var j = Math.max(0, a); j < Math.min(vals.length, b); j++) if (vals[j] > vals[best]) best = j;
+                i = best;
+            }
+            return Math.max(0, Math.min(vals.length - 1, i));
+        };
+        cv.addEventListener('mousemove', function (e) {
+            var i = at(e);
+            if (i == null) { tip.style.display = 'none'; draw(); return; }
+            draw(i);
+            tip.innerHTML = o.tip(i);
+            tip.style.display = 'block';
+            var r = wrap.getBoundingClientRect(), x = e.clientX - r.left;
+            tip.style.left = Math.max(0, Math.min(r.width - tip.offsetWidth, x + 12)) + 'px';
+        });
+        cv.addEventListener('mouseleave', function () { tip.style.display = 'none'; draw(); });
+        draw();
+        var ro = window.ResizeObserver ? new ResizeObserver(function () { draw(); }) : null;
+        if (ro) ro.observe(wrap);
+    }
+    function perfDetail(into, j) {
+        var d = j.detail;
+        if (!d) { into.appendChild(el('p', 'adm-note bad', 'This report&rsquo;s numbers are gone.')); return; }
+        var s = d.s, sub = function (title) { into.appendChild(el('h4', 'adm-ph', esc(title))); };
+        var whereOf = function (i) { return d.wheres[i] || ''; };
+        // frame times, the last ones before the report
+        if (d.ft.length) {
+            var ft = d.ft.map(function (v) { return v / 10; }), tot = 0, back = [];
+            for (var i = ft.length - 1; i >= 0; i--) { back[i] = tot; tot += ft[i]; }
+            sub('Each frame’s time, the last ' + ft.length + ' frames (' + Math.round(tot / 1000) + ' s) before the report');
+            var top = Math.max(50, Math.min(250, Math.ceil(Math.max.apply(null, ft) / 25) * 25));
+            perfChart(into, ft, {
+                max: top, guides: [[16.7, '16.7'], [33.3, '33.3'], [50, '50 ms'], [100, '100'], [250, '250']],
+                tip: function (i) { return '<b>' + (Math.round(ft[i] * 10) / 10) + ' ms</b> (' + Math.round(1000 / ft[i]) + ' fps)<br>' + (Math.round(back[i] / 100) / 10) + ' s before the report'; }
+            });
+            into.appendChild(el('p', 'adm-tip', 'Lower is smoother: 16.7 ms is 60 fps, 33.3 ms is 30 fps. A white dot: longer than the chart shows (hover for the time).'));
+        }
+        if (d.secF.length) {
+            var n = d.secF.length, hz = Math.max(30, s.hz || 60);
+            sub('Frames each second, the last ' + (n >= 120 ? Math.round(n / 60) + ' minutes' : n + ' seconds'));
+            perfChart(into, d.secF, {
+                line: true, max: Math.ceil(hz * 1.1 / 10) * 10, h: 130, guides: [[30, '30'], [60, '60 fps'], [hz > 70 ? hz : 0, hz > 70 ? String(hz) : '']].filter(function (g) { return g[0]; }),
+                tip: function (i) { return '<b>' + d.secF[i] + ' fps</b> · slowest frame ' + (d.secW[i] / 10) + ' ms<br>' + (n - i) + ' s before the report'; }
+            });
+        }
+        sub('The numbers');
+        var t = el('div', 'adm-stats');
+        [['Median frame', s.p50 + ' ms'], ['95% of frames under', s.p95 + ' ms'], ['99% of frames under', s.p99 + ' ms'], ['Worst 1%', s.low1 + ' fps'], ['Worst 0.1%', s.low01 + ' fps'], ['Longest frame', ms(s.worst)],
+            ['Frames 33 ms+', s.over[0]], ['50 ms+', s.over[1]], ['100 ms+', s.over[2]], ['250 ms+', s.over[3]], ['1 s+', s.over[4]],
+            ['Played (recorded)', dur(s.secs)], ['Page open', dur(s.open)], ['Tab hidden', dur(s.hidden)], ['Frames', s.frames],
+            s.loafN ? ['Long frames (browser)', s.loafN, ms(s.loafMs) + ' in all'] : s.ltN ? ['Long tasks (browser)', s.ltN, ms(s.ltMs) + ' in all'] : null,
+            s.memMax ? ['Memory (JS)', s.memMB + ' MB', 'most ' + s.memMax + ' MB' + (d.dev.memLim ? ' of ' + d.dev.memLim : '')] : null,
+            s.load.length ? ['Page load', ms(s.load[2] || s.load[1]), 'first byte ' + ms(s.load[0])] : null
+        ].forEach(function (r) { if (r) t.appendChild(el('div', 'adm-stat', '<span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b>' + (r[2] ? '<i>' + esc(r[2]) + '</i>' : ''))); });
+        into.appendChild(t);
+        var tbl = function (head, rows) {
+            var w = el('div', 'adm-stablewrap');
+            w.innerHTML = '<table class="adm-stable"><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+                rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+            into.appendChild(w);
+        };
+        if (d.dips.length) {
+            sub('Slowdowns (frames of 50 ms or more), newest first');
+            tbl(['Before the report', 'Frame', 'Where'], d.dips.slice().reverse().slice(0, 60).map(function (x) { return [x[0] + ' s', ms(x[1]), whereOf(x[2])]; }));
+        }
+        if (d.loaf.length) {
+            sub('The browser’s long frames, longest first, and the code that ran in them');
+            tbl(['Before the report', 'Frame', 'Blocked', 'Drawing', 'Code (longest first)', 'Where'], d.loaf.slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 40).map(function (x) {
+                return [x[0] + ' s', ms(x[1]), ms(x[2]), ms(x[3]), x[4].map(function (y) { return (y[1] || '(anonymous)') + ' ' + y[2] + ' ' + y[0] + ' ms' + (y[3] ? ' [' + y[3] + ']' : ''); }).join(' · ') || '(no code: drawing, or the browser)', whereOf(x[5])];
+            }));
+        } else if (d.lt.length) {
+            sub('The browser’s long tasks, newest first');
+            tbl(['Before the report', 'Task', 'Where'], d.lt.slice().reverse().map(function (x) { return [x[0] + ' s', ms(x[1]), whereOf(x[2])]; }));
+        }
+        if (d.mem.length > 1) into.appendChild(el('p', 'adm-small', 'Memory every 10 s (MB): ' + esc(d.mem.join(', '))));
+        var v = d.dev;
+        sub('The device');
+        tbl(['', ''], [
+            ['Browser', v.ua], v.brands ? ['Brands', v.brands] : null, ['System', [v.plat, v.platV, v.arch].filter(Boolean).join(' ')], v.model ? ['Model', v.model] : null,
+            ['Graphics', v.gpu + (v.gpuV ? ' (' + v.gpuV + ')' : '')], ['CPU cores', v.cores || '?'], ['Memory', v.ram ? v.ram + ' GB or more' : '?'],
+            ['Screen', v.scr.join(' × ') + ' at ' + v.dpr + 'x'], ['Window', v.win.join(' × ') + (v.fs ? ' (full screen)' : '')],
+            v.cvs.length ? ['Game canvas', v.cvs[0] + ' × ' + v.cvs[1] + ' pixels, shown at ' + v.cvs[2] + ' × ' + v.cvs[3]] : null,
+            ['Touch', v.touch ? v.touch + ' points' : 'no'], ['Mobile', v.mobile ? 'yes' : 'no'], v.net ? ['Network', v.net + (v.saveData ? ', data saver on' : '')] : null,
+            ['Page', d.page + (d.build ? ' · build ' + d.build : '')]
+        ].filter(Boolean));
+        if (d.wheres.length > 1) into.appendChild(el('p', 'adm-small', 'Where they went: ' + esc(d.wheres.filter(Boolean).join(' → '))));
+    }
+    function perfTab() {
+        var box = el('div', 'adm-box');
+        pane.appendChild(box);
+        box.appendChild(el('p', 'adm-small', 'A player pressed <b>Report lag</b> in a game&rsquo;s pause menu (anyone, signed in or not; 3 every 10 minutes from one address). Each report is how that game had been running on their device: frames per second, the slowdowns (frames of 50 ms or more) and where in the game they happened, the browser&rsquo;s long frames with the code that ran in them (Chrome), and the device. Kept 90 days.'));
+        var mk = function (opts) {
+            var s = el('select', 'adm-sel');
+            opts.forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; s.appendChild(op); });
+            return s;
+        };
+        var fGame = mk([['', 'Every game']].concat(PERF_GAMES)), fState = mk([['open', 'Open'], ['fixed', 'Fixed'], ['', 'Open and fixed']]);
+        var row = el('div', 'adm-row adm-pfilters');
+        row.appendChild(fGame); row.appendChild(fState);
+        box.appendChild(row);
+        var groups = el('div', ''), list = el('div', '');
+        box.appendChild(groups); box.appendChild(list);
+        var all = [], opened = {};
+        var render = function () {
+            var rs = all.filter(function (v) { return (!fGame.value || v.game === fGame.value) && (!fState.value || v.state === fState.value); });
+            groups.innerHTML = ''; list.innerHTML = '';
+            if (!rs.length) { list.appendChild(el('p', 'adm-empty', 'No performance reports' + (fGame.value || fState.value ? ' here' : '') + '.')); return; }
+            // where the lag is: by game, by browser and system, by graphics chip
+            var group = function (title, keyOf) {
+                var m = {};
+                rs.forEach(function (v) {
+                    var k = keyOf(v) || '?', g = m[k] || (m[k] = { k: k, n: 0, fps: 0, low: 0, dips: 0, secs: 0, worst: 0 });
+                    g.n++; g.fps += v.fps; g.low += v.low1; g.dips += v.dips; g.secs += v.secs; g.worst = Math.max(g.worst, v.worst);
+                });
+                var gs = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.n - a.n || a.fps / a.n - b.fps / b.n; }).slice(0, 8);
+                var w = el('div', 'adm-stablewrap');
+                w.innerHTML = '<table class="adm-stable"><thead><tr><th>' + esc(title) + '</th><th>Reports</th><th>Average fps</th><th>Worst 1%</th><th>Slowdowns a minute</th><th>Longest frame</th></tr></thead><tbody>' +
+                    gs.map(function (g) { return '<tr><td>' + esc(g.k) + '</td><td>' + g.n + '</td><td>' + Math.round(g.fps / g.n) + '</td><td>' + Math.round(g.low / g.n) + '</td><td>' + (g.secs ? Math.round(g.dips / (g.secs / 60) * 10) / 10 : '–') + '</td><td>' + esc(ms(g.worst)) + '</td></tr>'; }).join('') + '</tbody></table>';
+                groups.appendChild(w);
+            };
+            groups.appendChild(el('h4', 'adm-ph', 'Where the lag is (' + rs.length + ' report' + (rs.length === 1 ? '' : 's') + ')'));
+            if (!fGame.value) group('Game', function (v) { return perfGame(v.game); });
+            group('Browser and system', function (v) { return v.br + ' · ' + v.os; });
+            group('Graphics', function (v) { return v.gpu; });
+            if (!fGame.value) group('Game and system', function (v) { return perfGame(v.game) + ' · ' + v.os; });
+            rs.slice(0, 200).forEach(function (v) {
+                var card = el('div', 'adm-reset' + (v.id === want.perf ? ' on' : ''));
+                card.appendChild(el('h3', '', esc(v.by || 'Guest') + ' <span class="adm-tag">' + esc(perfGame(v.game)) + '</span> <span class="adm-tag">' + esc(v.state) + '</span>' + (v.role === 'dev' || v.role === 'helper' ? ' <span class="adm-tag">' + esc(v.role === 'dev' ? 'developer' : 'helper') + '</span>' : '')));
+                if (v.note) { var said = el('div', 'adm-said'); said.appendChild(el('p', '', esc(v.note))); card.appendChild(said); }
+                card.appendChild(el('p', 'adm-small', esc(when(v.at)) + (v.where ? ' · ' + esc(v.where) : '') + ' · ' + esc(dur(v.secs)) + ' played' + (v.decidedBy ? ' · fixed by ' + esc(v.decidedBy) + ' ' + esc(when(v.decidedAt)) : '')));
+                var t = el('div', 'adm-stats adm-pstats');
+                [['Average', Math.round(v.fps) + ' fps', v.hz ? v.hz + ' Hz screen' : ''], ['Worst 1%', Math.round(v.low1) + ' fps'], ['Slowdowns', v.dips, v.secs ? Math.round(v.dips / (v.secs / 60) * 10) / 10 + ' a minute' : ''], ['Longest frame', ms(v.worst), v.freezes ? v.freezes + ' of 250 ms+' : '']].forEach(function (r) {
+                    t.appendChild(el('div', 'adm-stat', '<span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b>' + (r[2] ? '<i>' + esc(r[2]) + '</i>' : '')));
+                });
+                card.appendChild(t);
+                card.appendChild(el('p', 'adm-small', esc([v.br, v.os, v.model, v.gpu, v.cores ? v.cores + ' cores' : '', v.ram ? v.ram + ' GB' : '', v.mobile ? 'mobile' : ''].filter(Boolean).join(' · '))));
+                var more = el('div', 'adm-pmore');
+                var act = el('div', 'adm-act');
+                var showMore = function () {
+                    opened[v.id] = true;
+                    more.innerHTML = '<p class="adm-wait">Loading&hellip;</p>';
+                    adm('/perf', { id: v.id }).then(function (j) { more.innerHTML = ''; perfDetail(more, j); }, function (e) { more.innerHTML = ''; more.appendChild(el('p', 'adm-note bad', esc(errText(e)))); });
+                };
+                act.appendChild(button('Details', '', function (b) {
+                    if (opened[v.id]) { delete opened[v.id]; more.innerHTML = ''; b.textContent = 'Details'; return; }
+                    b.textContent = 'Hide details'; showMore();
+                }));
+                var set = function (st) { return function () { adm('/perf', { id: v.id, state: st }).then(function () { v.state = st; v.decidedBy = st === 'fixed' ? me.name : ''; v.decidedAt = Date.now(); render(); }, function (e) { note(box, errText(e), true); }); }; };
+                act.appendChild(v.state === 'open' ? button('Fixed', 'ok', set('fixed')) : button('Open again', '', set('open')));
+                act.appendChild(sureButton('Delete', 'no', function () {
+                    adm('/perf', { id: v.id, del: true }).then(function () { all = all.filter(function (x) { return x !== v; }); render(); }, function (e) { note(box, errText(e), true); });
+                }));
+                card.appendChild(act);
+                card.appendChild(more);
+                list.appendChild(card);
+                if (opened[v.id]) { act.firstChild.textContent = 'Hide details'; showMore(); }
+            });
+            if (rs.length > 200) list.appendChild(el('p', 'adm-small', 'And ' + (rs.length - 200) + ' more (the newest 200 are shown).'));
+            var on = list.querySelector('.adm-reset.on');
+            if (on && want.perf) { opened[want.perf] = true; want.perf = ''; on.querySelector('.adm-act .adm-btn').click(); on.scrollIntoView({ block: 'start' }); }
+        };
+        fGame.onchange = fState.onchange = render;
+        var load = function () {
+            adm('/perfs').then(function (j) { all = j.perfs || []; render(); }, function (e) { note(box, errText(e), true); });
+        };
+        load();
     }
 
     // ---------------- Pi: dash-party commands ----------------
