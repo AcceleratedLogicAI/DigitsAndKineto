@@ -1,0 +1,214 @@
+/* ==========================================================================
+   D&K LEADERBOARDS: the boards (assets/leaderboards.js), on the Leaderboard
+   page and at the bottom of each game's page. --game-color: the game's colour.
+   ========================================================================== */
+.lb-boards { display: flex; flex-direction: column; gap: 44px; min-width: 0; }
+.lb-arrow {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 12px;
+    background: rgba(6, 7, 13, 0.75);
+    color: #fff;
+    font: inherit;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: border-color 0.2s ease, transform 0.25s var(--ease-spring);
+}
+.lb-arrow:hover { border-color: #fff; transform: scale(1.06); }
+.lb-arrow:active { transform: scale(0.94); }
+.lb-board-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lb-board-head h3 {
+    margin: 0 auto 0 0;
+    font-family: var(--font-head);
+    font-size: 1.55rem;
+    letter-spacing: -0.01em;
+    color: var(--text);
+}
+/* the board's pages: a row of tabs, scrolling sideways when they don't fit */
+.lb-pages {
+    display: flex;
+    gap: 6px;
+    margin-top: 12px;
+    padding-bottom: 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+    -webkit-overflow-scrolling: touch;
+}
+.lb-pages::-webkit-scrollbar { height: 5px; }
+.lb-pages::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.3); border-radius: 3px; }
+.lb-page {
+    flex: 0 0 auto;
+    padding: 7px 14px;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 999px;
+    background: rgba(8, 10, 18, 0.6);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+.lb-page:hover { color: #fff; border-color: rgba(255, 255, 255, 0.6); }
+.lb-page.is-on { color: #fff; border-color: var(--game-color, #fff); background: color-mix(in srgb, var(--game-color, var(--dk-red)) 22%, transparent); cursor: default; }
+.lb-note, .lb-sub { margin: 6px 0 0; font-size: 0.85rem; color: var(--text-3); }
+.lb-sub[hidden] { display: none; }
+.lb-me {
+    margin: 10px 0 14px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border-left: 4px solid var(--game-color, var(--dk-red));
+    font-size: 0.92rem;
+    color: var(--text-2);
+}
+.lb-me:empty { display: none; }
+.lb-me b { color: #fff; }
+.lb-me .lb-login { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: #fff; text-decoration: underline; cursor: pointer; }
+.lb-me .lb-login:hover { color: var(--game-color, #fff); }
+.lb-me .lb-more { display: block; margin-top: 4px; font-size: 0.85rem; }
+.lb-tag {
+    display: inline-block;
+    margin-right: 4px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #ffcf5a;
+}
+.lb-tag.no { color: #ff7a7a; }
+.lb-tables { display: flex; flex-direction: column; gap: 12px; }
+/* a page turn: out, then the next page in */
+.lb-tables, .lb-sub, .lb-me { transition: opacity 0.16s ease; }
+.lb-board.is-turning .lb-tables, .lb-board.is-turning .lb-sub, .lb-board.is-turning .lb-me { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .lb-tables, .lb-sub, .lb-me { transition: none; } }
+.lb-table {
+    border: 1.5px solid var(--border-strong);
+    border-radius: 12px;
+    overflow: hidden;
+    background: rgba(8, 10, 18, 0.6);
+}
+.lb-cols { display: grid; grid-template-columns: 44px repeat(var(--cols), minmax(0, 1fr)); }
+.lb-cols.lb-colhead {
+    border-bottom: 1.5px solid var(--border-strong);
+    background: rgba(255, 255, 255, 0.04);
+    font-family: var(--font-head);
+    font-weight: 700;
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #fff;
+}
+.lb-colhead > div { padding: 10px 12px; }
+.lb-scroll { max-height: 560px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+.lb-row > div { padding: 7px 12px; min-width: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 0.9rem; }
+.lb-row:nth-child(odd) { background: rgba(255, 255, 255, 0.025); }
+.lb-row .rk { color: var(--text-3); font-variant-numeric: tabular-nums; justify-content: flex-end; }
+/* a score: the name, its tag, the score; in a narrow column the tag and score go under the name */
+.lb-row .cell { display: block; container-type: inline-size; }
+.lb-row .in { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lb-row .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e7eaf3; }
+.lb-row .in .tm { margin-left: auto; }
+@container (max-width: 190px) {
+    .lb-row .in { flex-wrap: wrap; row-gap: 1px; }
+    .lb-row .nm { flex: 1 0 100%; }
+    .lb-row .in .tm { order: 1; margin-left: 0; }
+    .lb-row .in .lb-role { order: 2; }
+}
+/* DEV (Digits and Kineto) and HELPER, by the name */
+.lb-role { flex: 0 0 auto; font-style: normal; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.08em; line-height: 1; padding: 3px 5px; border-radius: 5px; }
+.lb-role.dev { background: rgba(253, 58, 64, 0.22); color: #ff8a8e; }
+.lb-role.dev.kineto { background: rgba(44, 138, 255, 0.22); color: #8cc2ff; } /* [2026-12-09] Kineto's: blue */
+.lb-role.helper { background: rgba(44, 138, 255, 0.22); color: #8cc2ff; }
+.lb-row .tm { flex: 0 0 auto; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 0.85rem; }
+.lb-row.top1 .rk { color: #ffd54a; font-weight: 700; }
+.lb-row.top2 .rk { color: #d6dbe6; font-weight: 700; }
+.lb-row.top3 .rk { color: #e39a5b; font-weight: 700; }
+.lb-row .cell.is-me { background: color-mix(in srgb, var(--game-color, var(--dk-red)) 22%, transparent); border-radius: 6px; }
+.lb-row .cell.is-me .nm { color: #fff; font-weight: 700; }
+/* [2026-12-08] lazerman1: a red laser underline, and every few seconds a glowing beam sweeps
+   across the name, lighting it up as it goes (like DASH Parkour's). [2026-12-09] On the
+   name's own text (.lz), so it's only as long as the name. */
+.nm .lz {
+    position: relative; display: inline-block; max-width: 100%; vertical-align: bottom;
+    overflow: hidden; text-overflow: ellipsis; padding-bottom: 3px;
+    background:
+        linear-gradient(#ff2a34, #ff2a34) left calc(100% - 1px) / 100% 2px no-repeat,
+        linear-gradient(rgba(255, 30, 40, .3), rgba(255, 30, 40, .3)) left bottom / 100% 5px no-repeat;
+}
+.nm .lz::before, .nm .lz::after { content: ''; position: absolute; top: 0; bottom: 0; pointer-events: none; opacity: 0; }
+.nm .lz::before { left: 0; width: 0; background: rgba(255, 30, 40, .28); border-radius: 3px; animation: lb-laser-lit 3.2s linear infinite; }
+.nm .lz::after {
+    left: 0; width: 3px; border-radius: 2px; background: #fff0f0;
+    box-shadow: 0 0 0 1.5px #ff1e28, 0 0 8px 3px rgba(255, 20, 30, .75);
+    animation: lb-laser-beam 3.2s linear infinite;
+}
+@keyframes lb-laser-beam {
+    0% { left: 0; opacity: 0; } 4% { opacity: 1; } 24% { opacity: 1; }
+    28% { left: calc(100% - 3px); opacity: 0; } 100% { left: calc(100% - 3px); opacity: 0; }
+}
+@keyframes lb-laser-lit {
+    0% { width: 0; opacity: 0; } 4% { opacity: 1; } 24% { opacity: 1; }
+    28% { width: 100%; opacity: 0; } 100% { width: 100%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .nm .lz::before, .nm .lz::after { animation: none; } }
+/* [2026-12-12] FILIPE: a bold, golden name; every few seconds a soft shine sweeps across it */
+.nm .gold {
+    display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis;
+    font-weight: 800; color: #ffc62d;
+    background: linear-gradient(105deg, #f2b01e 0%, #ffd54a 40%, #fff6d0 50%, #ffd54a 60%, #f2b01e 100%);
+    background-size: 300% 100%; background-position: 100% 0;
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 3px rgba(255, 190, 40, .45));
+    animation: lb-gold-shine 3.4s ease-in-out infinite;
+}
+@keyframes lb-gold-shine { 0% { background-position: 100% 0; } 38% { background-position: 0% 0; } 100% { background-position: 0% 0; } }
+@media (prefers-reduced-motion: reduce) { .nm .gold { animation: none; background-position: 50% 0; } }
+/* [2026-12-09] Digitsofpi (red) and Kineto (blue): glowing letters that sway a little, each
+   in its own time; the mouse moves them (leaderboards.js: the outer span of each letter) */
+.nm.alive { overflow: visible; font-family: var(--font-head); font-weight: 800; letter-spacing: 0.03em; }
+.nm.alive .ch { display: inline-block; will-change: transform; }
+.nm.alive .ch > span { display: inline-block; animation: lb-alive 2.6s ease-in-out infinite; animation-delay: calc(var(--i) * -0.37s); }
+/* (a thin dark outline in their own colour first: they read on light backgrounds too) */
+.nm.alive.digits { color: #ff5a60; text-shadow: 1px 0 0 #5a0d10, -1px 0 0 #5a0d10, 0 1px 0 #5a0d10, 0 -1px 0 #5a0d10, 0 0 4px rgba(255, 40, 50, .85), 0 0 11px rgba(255, 30, 40, .55); }
+.nm.alive.kineto { color: #5aa8ff; text-shadow: 1px 0 0 #0c2a55, -1px 0 0 #0c2a55, 0 1px 0 #0c2a55, 0 -1px 0 #0c2a55, 0 0 4px rgba(40, 140, 255, .85), 0 0 11px rgba(30, 120, 255, .55); }
+.lb-row .cell.is-me .nm.alive.digits { color: #ff7a7f; }
+.lb-row .cell.is-me .nm.alive.kineto { color: #84bfff; }
+@keyframes lb-alive {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    25% { transform: translateY(-1.2px) rotate(-3deg); }
+    50% { transform: translateY(0.4px) rotate(0deg); }
+    75% { transform: translateY(-0.6px) rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) { .nm.alive .ch > span { animation: none; } }
+.lb-wait, .lb-empty { padding: 18px 14px; color: var(--text-3); font-size: 0.9rem; text-align: center; }
+
+/* Phones and portrait screens: the name above the score */
+@media (orientation: portrait) and (max-width: 900px) {
+    .lb-board-head h3 { font-size: 1.25rem; }
+    .lb-page { padding: 6px 11px; font-size: 0.78rem; }
+    .lb-role { font-size: 0.52rem; padding: 2px 4px; }
+    .lb-cols { grid-template-columns: 26px repeat(var(--cols), minmax(0, 1fr)); }
+    .lb-colhead > div { padding: 8px 6px; font-size: 0.7rem; letter-spacing: 0.06em; }
+    .lb-row > div { padding: 6px; flex-direction: column; gap: 0; font-size: 0.8rem; }
+    .lb-row .rk { justify-content: center; }
+    .lb-row .tm { font-size: 0.75rem; }
+    .lb-scroll { max-height: 70vh; }
+    .lb-me { font-size: 0.82rem; }
+}
+
+/* ---- at the bottom of a game's page ---- */
+.gp-boards {
+    width: min(100%, 960px);
+    margin: 44px auto 0;
+    padding: clamp(18px, 3vw, 30px) clamp(14px, 4vw, 40px);
+    border-radius: 18px;
+    border: 2px solid var(--game-color);
+    background: rgba(16, 19, 31, 0.92);
+}
