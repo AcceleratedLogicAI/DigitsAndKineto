@@ -175,15 +175,3 @@
 .adm-caret { display: inline-block; font-size: 0.8em; opacity: 0.7; transition: transform 0.15s ease; }
 .adm-player.open .adm-caret { transform: rotate(180deg); }
 .adm-pd-scores .adm-line { padding: 4px 0; }
-
-/* [2026-12-16] Performance */
-.adm-pfilters { flex-wrap: wrap; }
-.adm-sel { padding: 8px 10px; border-radius: 9px; border: 1px solid #3a3f55; background: #0a0b12; color: #fff; font: 14px var(--font-body); }
-.adm-ph { margin: 16px 0 6px; font: 700 14px var(--font-head); color: var(--text); }
-.adm-pstats { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); margin: 6px 0; }
-.adm-pmore:not(:empty) { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--border); }
-.adm-pchart { position: relative; margin: 4px 0; }
-.adm-pchart canvas { display: block; width: 100%; cursor: crosshair; }
-.adm-ptip { display: none; position: absolute; top: 0; z-index: 2; pointer-events: none; padding: 6px 9px; border-radius: 8px; background: #05060b; border: 1px solid var(--border-strong); color: var(--text-2); font-size: 12px; line-height: 1.4; white-space: nowrap; }
-.adm-ptip b { color: #fff; }
-.adm-pmore .adm-stable td:nth-child(5) { white-space: normal; text-align: left; min-width: 260px; font-family: var(--font-mono, monospace); font-size: 12px; }

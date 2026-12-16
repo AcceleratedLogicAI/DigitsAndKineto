@@ -87,7 +87,6 @@ About [
 <!--Get cannon & three for the title screen-->
 <script src="../assets/touch-controls.js"></script>
 <script src="../assets/dk-scores.js"></script>
-<script src="../assets/dk-perf.js"></script>
 <script>
 // D&K leaderboards: the server times every level (assets/dk-scores.js). The ticket is
 // asked for here, on the title screen, and the game (written over this page) uses it.
@@ -1323,8 +1322,6 @@ goal: { x:0, yOffset:0, z:84 }
 
 
 var currentLevel = 1;
-// [2026-12-16] where the player is, for the performance reports (each slowdown is labelled with it)
-setInterval(function () { if (window.DKPerf) DKPerf.where(document.getElementById('level-select') ? 'Level select' : 'Level ' + currentLevel); }, 500);
 
 // ===== D&K leaderboards (assets/dk-scores.js) =====
 // The server times every level itself: this tells it when a level starts ("go"), when
@@ -1899,14 +1896,6 @@ function buildPauseScreen(){
     row.className='row'; 
     row.appendChild(btnUnpause); 
     row.appendChild(btnSelect); 
-    // [2026-12-16] Report lag (dk-perf.js): how the game has been running, for Digits and Kineto
-    if (window.DKPerf) {
-        var btnLag = document.createElement('button');
-        btnLag.textContent = 'Report lag';
-        btnLag.style.marginLeft = '0.6em';
-        btnLag.addEventListener('click', function () { DKPerf.open({ game: 'gp', where: 'Level ' + currentLevel }); });
-        row.appendChild(btnLag);
-    }
     el.appendChild(row);
 
     // Graphics toggle for ppl with slow computres

@@ -448,7 +448,8 @@
                 lines.push(link(player.email ? 'Change email' : 'Add your email', function () { setView('email'); focus(); }));
                 lines.push(link('Change username', function () { setView('rename'); focus(); }));
                 // [2026-12-14] (only in the Account page itself, not in the games' pop-up)
-                if (inline) { var del = link('Delete account', openDelete); del.className += ' dkn-red'; lines.push(del); }
+                // ([2026-12-16] not for Digits and Kineto: their accounts are permanent)
+                if (inline && player.role !== 'dev') { var del = link('Delete account', openDelete); del.className += ' dkn-red'; lines.push(del); }
             } else if (v === 'pass') {
                 title.textContent = player.pass ? 'Change your password' : 'Choose a password';
                 lead.textContent = player.pass ? 'For ' + player.name + '. ' + PASS_MIN + ' or more characters.' : 'Every D&K account has a password now. Choose one for ' + player.name + ' (' + PASS_MIN + ' or more characters).';

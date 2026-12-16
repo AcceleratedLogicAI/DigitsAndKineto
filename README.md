@@ -187,10 +187,10 @@ Visitors can subscribe on the Updates page. Each new post is then emailed to the
 ## Contact
 - hello@digitsandkineto.com
 
-## alt.digitsandkineto.com
+## math.digitsandkineto.com
 
-A second copy of the site on Cloudflare. It is a Cloudflare **Worker** named `digitsandkineto`, connected to this repository with Workers Builds, so every push to `main` updates it within a minute or two, the same as the main site. The email updates server accepts sign-ups from both addresses.
+A second copy of the site on Cloudflare ([2026-12-16] it was alt.digitsandkineto.com: that address is gone). It is a Cloudflare **Worker** named `digitsandkineto`, connected to this repository with Workers Builds, so every push to `main` updates it within a minute or two, the same as the main site. The email updates server accepts sign-ups from both addresses.
 
 - `wrangler.jsonc` tells the build what to do: serve this folder as plain files (no code runs). Keep it. Without it, newer versions of Cloudflare's build tool stop with "Missing entry-point to Worker script or to assets directory", which is what broke every deploy from Nov 24 on and put a red X next to each commit on GitHub.
-- `.assetsignore` lists what alt must not serve (the `.git` folder, `_news-server`, `_sound-test`, and the config files).
+- `.assetsignore` lists what math must not serve (the `.git` folder, `_news-server`, `_sound-test`, and the config files).
 - If the red X comes back, open it on GitHub, then **Details** to see Cloudflare's build log. Every file must stay under 25 MB (Cloudflare's limit per file).

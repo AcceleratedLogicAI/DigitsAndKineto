@@ -16,7 +16,6 @@
 <canvas id="game" width="600" height="600" tabindex="0"></canvas>
 <script src="../assets/no-zoom.js"></script>
 <script src="../assets/dk-scores.js"></script>
-<script src="../assets/dk-perf.js"></script>
 <script>
 (function () {
 'use strict';
@@ -1056,7 +1055,6 @@ var keys = {}, pressed = {}, clicked = false, mouse = { x: 0, y: 0 };
 var GAME_KEYS = { 32: 1, 37: 1, 38: 1, 39: 1, 40: 1, 65: 1, 83: 1, 68: 1, 13: 1, 27: 1, 80: 1, 77: 1 };
 window.addEventListener('keydown', function (e) {
     if (window.DKScores && DKScores.boxOpen()) { return; }   // (typing in the account box)
-    if (window.DKPerf && DKPerf.isOpen()) { return; }        // ([2026-12-16] or the Report lag box)
     var k = e.keyCode;
     if (GAME_KEYS[k]) { e.preventDefault(); }
     if (!keys[k]) { pressed[k] = true; }
@@ -3216,11 +3214,10 @@ function drawPlay(a) {
     if (paused && !dead) {
         fillR(0, 0, 0, 170, 0, 0, W, H);
         text('PAUSED', CX, 200, 6, [0, 255, 255], 255, 'center');
-        uiButton('resume', 'RESUME  (P)', CX, 280, 2.5, [255, 255, 255]);
-        uiButton('sound', 'SOUND: ' + (SFX.muted ? 'OFF' : 'ON') + '  (M)', CX, 332, 2, [200, 200, 200]);
-        if (window.DKPerf) { uiButton('lag', 'REPORT LAG  (L)', CX, 377, 2, [200, 200, 200]); } // [2026-12-16]
-        uiButton('quit', 'QUIT TO TITLE  (Q)', CX, window.DKPerf ? 422 : 395, 2, [200, 200, 200]);
-        dkLine('pausename', 480, 1.75);
+        uiButton('resume', 'RESUME  (P)', CX, 290, 2.5, [255, 255, 255]);
+        uiButton('sound', 'SOUND: ' + (SFX.muted ? 'OFF' : 'ON') + '  (M)', CX, 345, 2, [200, 200, 200]);
+        uiButton('quit', 'QUIT TO TITLE  (Q)', CX, 395, 2, [200, 200, 200]);
+        dkLine('pausename', 470, 1.75);
     }
     if (dead) { drawDeath(); }
 }
@@ -4300,13 +4297,7 @@ function testJump(n) {
     BF.seq = KSEQ.indexOf(st) - 1;
     bfNext();
 }
-// [2026-12-16] where the player is, for the performance reports (each slowdown is labelled with it)
-function perfWhere() {
-    if (scene !== 'play') { return scene === 'title' ? 'Title' : scene === 'intro' ? 'Story intro' : scene === 'finale' ? 'Ending' : 'Loading'; }
-    return endless ? 'Endless, wave ' + (waveIdx + 1) : 'World ' + world + (boss ? ', boss' : ', wave ' + (waveIdx + 1));
-}
 function step() {
-    if (window.DKPerf) { DKPerf.where(perfWhere()); }
     if (BOSSTEST && scene !== 'loading' && !trans) {
         for (var tk = 1; tk <= 8; tk++) { if (pressed[48 + tk]) { testJump(tk); break; } }
     }
@@ -4323,9 +4314,6 @@ function step() {
         if (!paused && uiTap('pause')) { pressed[80] = true; }
         if (paused && uiTap('resume')) { pressed[80] = true; }
         if (paused && uiTap('quit')) { pressed[81] = true; }
-        if (paused && uiTap('lag')) { pressed[76] = true; }
-        // [2026-12-16] Report lag (dk-perf.js): how the game has been running, for Digits and Kineto
-        if (paused && !dead && pressed[76] && window.DKPerf && !trans) { DKPerf.open({ game: 'aero', where: perfWhere() }); }
         if (dead && uiTap('title')) { pressed[27] = true; }
         if ((pressed[80] || pressed[27]) && !dead && !trans) { paused = !paused; }
         if (paused && pressed[81] && !trans) { startTransition(function () { if (endless) { saveBestWave(waveIdx); aeroEv('quit', {}); } endless = false; freshRun(); paused = false; enterTitle(); }); }
