@@ -31,10 +31,10 @@ window.DK_GAMES = {
     latest: [],
     order: [
         'dash-parkour',
-        'path-of-light',
+        { placeholder: true, title: 'Funny Physics 3D', release: '2026-12-19' },
         'maze-man-2',
         'wumpus-hunt',
+        'path-of-light',
         'generic',
-        { placeholder: true, title: 'Funny Physics 3D', release: '2026-12-19' }
     ]
 };
