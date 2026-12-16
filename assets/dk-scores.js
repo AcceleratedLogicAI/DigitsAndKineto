@@ -41,7 +41,7 @@
     if (window.DKScores) return;
     var API = 'https://party.digitsandkineto.com/scores';
     try { API = localStorage.getItem('dk.scores.api') || API; } catch (e) {}
-    var KEY = 'dk.scores.key', ME = 'dk.scores.me', DEV = 'dk.scores.dev';
+    var KEY = 'dk.scores.key', ME = 'dk.scores.me', DEV = 'dk.scores.dev', BAN = 'dk.scores.ban';
     var store = {
         get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
         set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
@@ -59,6 +59,7 @@
 
     function setPlayer(p, key) {
         if (key !== undefined) store.set(KEY, key);
+        if (p && key) store.set(BAN, null); // (signed in again: an old ban's box is over)
         player = p ? norm(p) : null;
         store.set(ME, player ? JSON.stringify(player) : null);
         DK.player = player;
@@ -103,6 +104,7 @@
         return fetch(API + '/api' + path, opts).then(function (r) {
             if (timer) clearTimeout(timer);
             return r.json().catch(function () { return {}; }).then(function (j) {
+                if (j && j.ban) keepBan(j.ban);
                 if (!r.ok) throw { code: r.status, error: j.error || 'The scores server said ' + r.status + '.', data: j };
                 return j;
             });
@@ -126,10 +128,77 @@
     function refresh() {
         if (!store.get(KEY)) return Promise.resolve(player);
         return call('/me').then(function (j) {
+            if (j.player && !j.ban) store.set(BAN, null); // (a temp ban that's over)
+            // ([2026-12-15] banned: signing out restarts a game (its own progress again), so
+            // the ban box is shown once more after that)
+            if (!j.player && j.ban && player) { try { sessionStorage.setItem(BAN, '1'); } catch (e) {} }
             if (!j.player) setPlayer(null, null); // (the key was signed out, or the name removed)
             else if (!player || player.name !== j.player.name || player.pass !== j.player.pass || player.role !== j.player.role || (player.email || '') !== (j.player.email || '')) setPlayer(j.player);
             return player;
         }, function () { return player; });
+    }
+
+    // ---------------- [2026-12-15] the ban box ----------------
+    // A temp-banned account, or one that was banned (deleted): the scores server says why in
+    // { ban: { name, until (0: for good), msgs } } (msgs: the lines Digits or Kineto marked in
+    // a report, as typed; none: "banned by an admin"). Kept in this browser, so the box still
+    // shows after a ban signs it out. DASH shows it when a moderator removes the player or
+    // closes their party, and when they open multiplayer; the Account page when it opens.
+    function keepBan(b) {
+        if (!b || !b.name) return;
+        store.set(BAN, JSON.stringify({ name: String(b.name), until: +b.until || 0, msgs: (b.msgs || []).slice(0, 40).map(String) }));
+        if (banHere) setTimeout(banBox, 0);
+    }
+    function banNow() {
+        var b = null;
+        try { b = JSON.parse(store.get(BAN) || 'null'); } catch (e) {}
+        if (!b || !b.name) return null;
+        if (b.until && b.until <= Date.now()) { store.set(BAN, null); return null; }
+        return b;
+    }
+    function howLong(ms) {
+        var s = Math.max(1, Math.ceil(ms / 1000));
+        var u = s >= 172800 ? [86400, 'day'] : s >= 7200 ? [3600, 'hour'] : s >= 120 ? [60, 'minute'] : [1, 'second'];
+        var n = Math.ceil(s / u[0]);
+        return n + ' ' + u[1] + (n === 1 ? '' : 's');
+    }
+    var banBack = null, banAsked = null, banHere = false;
+    function banBox() {
+        var b = banNow();
+        if (banBack && !banBack.isConnected) banBack = null; // (taken off the page some other way)
+        if (!b || banBack || !document.body) return !!banBack;
+        css();
+        var shut = function () { if (banBack) { banBack.remove(); banBack = null; } };
+        var kids = [
+            el('button', { 'class': 'dkn-x', type: 'button', 'aria-label': 'Close', text: '\u00d7', onclick: shut }),
+            el('h2', { text: b.until ? 'Temporarily banned' : 'Banned' }),
+            el('p', { 'class': 'dkn-warn', text: b.until
+                ? 'Your account ' + b.name + ' is banned for ' + howLong(b.until - Date.now()) + ' more (until ' + new Date(b.until).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '). Until then it can\u2019t play multiplayer, post scores or save.'
+                : 'Your account ' + b.name + ' was banned. It and its scores are gone, and nobody can use that username again.' })
+        ];
+        if (b.msgs.length) {
+            kids.push(el('p', { text: 'You were banned for breaking the rules with ' + (b.msgs.length === 1 ? 'this message:' : 'these messages:') }));
+            kids.push(el('div', { 'class': 'dkn-msgs' }, b.msgs.map(function (m) { return el('p', { text: m }); })));
+        } else {
+            kids.push(el('p', { text: 'You were banned by an admin.' }));
+        }
+        kids.push(el('p', { 'class': 'dkn-small' }, [document.createTextNode('The rules count everywhere: in private parties too, and even for messages that showed as ###. '), el('a', { href: SITE + '/terms/', target: '_blank', rel: 'noopener', text: 'Terms & Rules' })]));
+        kids.push(el('div', { 'class': 'dkn-row' }, [el('button', { 'class': 'dkn-go', type: 'button', text: 'OK', onclick: shut })]));
+        banBack = el('div', { 'class': 'dkn-back' }, [el('div', { 'class': 'dkn', role: 'dialog', 'aria-modal': 'true' }, kids)]);
+        // (the game must not see these keys or clicks)
+        ['keydown', 'keyup', 'keypress'].forEach(function (t) {
+            banBack.addEventListener(t, function (e) { e.stopPropagation(); if (t === 'keydown' && (e.key === 'Escape' || e.key === 'Enter')) shut(); });
+        });
+        ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend', 'wheel'].forEach(function (t) {
+            banBack.addEventListener(t, function (e) { e.stopPropagation(); });
+        });
+        document.body.appendChild(banBack);
+        return true;
+    }
+    // asks the server first (one question at a time), then the box if there's a ban
+    function checkBan() {
+        if (!banAsked) banAsked = refresh().then(function () { banAsked = null; return banBox(); }, function () { banAsked = null; return banBox(); });
+        return banAsked;
     }
 
     // ---------------- the account box ----------------
@@ -221,7 +290,11 @@
             // [2026-12-14] deleting the account
             '.dkn .dkn-link.dkn-red{color:#ff8a7a}' +
             '.dkn .dkn-danger{background:#b3242a;color:#fff;box-shadow:0 4px 0 #6e1418}' +
-            '.dkn .dkn-warn{color:#fff;font-weight:600;border-left:3px solid #ff5a4f;padding-left:9px}';
+            '.dkn .dkn-warn{color:#fff;font-weight:600;border-left:3px solid #ff5a4f;padding-left:9px}' +
+            // [2026-12-15] the ban box's marked messages
+            '.dkn .dkn-msgs{max-height:220px;overflow-y:auto;margin:0 0 12px;padding:8px 10px;border-radius:10px;background:rgba(8,10,18,.8);border:1.5px solid rgba(255,90,79,.45)}' +
+            '.dkn .dkn-msgs p{margin:4px 0;color:#ffd6d2;font-size:13.5px;overflow-wrap:anywhere}' +
+            '.dkn p.dkn-small a{color:#a9a2f7}';
         document.head.appendChild(s);
     }
     function el(tag, attrs, kids) {
@@ -695,7 +768,8 @@
         var f = makeForm({ inline: true, color: opts.color });
         host.innerHTML = '';
         host.appendChild(f.el);
-        refresh().then(function () { f.again(); });
+        banHere = true; // ([2026-12-15] the ban box: now, and when signing in to a banned account)
+        refresh().then(function () { f.again(); banBox(); });
         return f;
     }
 
@@ -1005,6 +1079,9 @@
         on: function (fn) { listeners.push(fn); },
         call: call,
         refresh: refresh,
+        ban: banNow, // [2026-12-15] { name, until, msgs } or null
+        banBox: banBox,
+        checkBan: checkBan,
         openNameBox: openNameBox,
         accountForm: accountForm,
         closeNameBox: close,
@@ -1029,4 +1106,12 @@
     }
     listeners.push(function () { setTimeout(needEmail, 0); });
     refresh().then(function () { setTimeout(needEmail, 0); });
+    // ([2026-12-15] the ban box again after a ban signed this page out, see refresh)
+    try {
+        if (sessionStorage.getItem(BAN)) {
+            sessionStorage.removeItem(BAN);
+            var showBan = function () { setTimeout(banBox, 1500); };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showBan); else showBan();
+        }
+    } catch (e) {}
 })();

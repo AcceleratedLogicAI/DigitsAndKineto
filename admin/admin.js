@@ -924,7 +924,7 @@
     function reportsTab() {
         var box = el('div', 'adm-box');
         pane.appendChild(box);
-        box.appendChild(el('p', 'adm-small', 'A player typed <b>/report NAME</b> in DASH Parkour: the player and what they wrote in that chat (the reporter&rsquo;s game sends it). Temp ban locks their account for the seconds you give (times kept). Ban takes their D&amp;K account and its times, and nobody can use that username again.'));
+        box.appendChild(el('p', 'adm-small', 'A player typed <b>/report NAME</b> in DASH Parkour: the chat as the reporter saw it, everyone&rsquo;s lines in order, as typed (no ###). The reported player&rsquo;s lines are highlighted: tap the ones that break the rules to mark them, and a Temp ban or Ban shows the marked lines to that player in their ban box (nothing marked: it just says an admin banned them). Either one also takes them out of the party they&rsquo;re in. Temp ban locks their account for the seconds you give (times kept). Ban takes their D&amp;K account and its times, and nobody can use that username again.'));
         var list = el('div', '');
         box.appendChild(list);
         var load = function () {
@@ -935,21 +935,47 @@
                 r.forEach(function (v) {
                     var card = el('div', 'adm-reset' + (v.id === want.report ? ' on' : ''));
                     card.appendChild(el('h3', '', esc(v.name) + ' <span class="adm-tag">' + esc(v.state) + '</span>' + (v.account ? '' : ' <span class="adm-tag">no account</span>')));
+                    // ([2026-12-15] { n, x }: the whole chat; older reports: their own lines as text)
                     var said = el('div', 'adm-said');
-                    if (!v.lines.length) said.appendChild(el('p', 'adm-empty', 'Nothing they wrote was in that chat.'));
-                    v.lines.forEach(function (x) { said.appendChild(el('p', '', esc(x))); });
+                    var flag = (v.flag || []).slice(), lc = String(v.name).toLowerCase(), theirs = 0;
+                    var open = v.state === 'open';
+                    var marked = el('p', 'adm-small', '');
+                    var showMarked = function () { marked.textContent = open && theirs ? (flag.length ? flag.length + ' marked: the ban box shows ' + (flag.length === 1 ? 'it' : 'them') + ' to ' + v.name + '.' : 'Tap ' + v.name + '\u2019s lines that break the rules to mark them.') : ''; };
+                    if (!v.lines.length) said.appendChild(el('p', 'adm-empty', 'No chat came with this report.'));
+                    v.lines.forEach(function (x, i) {
+                        var line = typeof x === 'string' ? { n: v.name, x: x } : x;
+                        var mine = String(line.n).toLowerCase() === lc;
+                        var p = el('p', mine ? 'adm-them' + (flag.indexOf(i) >= 0 ? ' on' : '') : '', '<b>' + esc(line.n) + ':</b> ' + esc(line.x));
+                        if (mine) {
+                            theirs++;
+                            if (open) {
+                                p.className += ' adm-pick';
+                                p.title = 'Mark or unmark this line';
+                                p.onclick = function () {
+                                    var k = flag.indexOf(i);
+                                    if (k >= 0) flag.splice(k, 1); else flag.push(i);
+                                    p.classList.toggle('on', k < 0);
+                                    showMarked();
+                                };
+                            }
+                        }
+                        said.appendChild(p);
+                    });
+                    if (v.lines.length && !theirs) said.appendChild(el('p', 'adm-empty', v.name + ' wrote nothing in this chat.'));
                     card.appendChild(said);
+                    showMarked();
+                    card.appendChild(marked);
                     card.appendChild(el('p', 'adm-small', 'Reported by ' + esc(v.by) + (v.byRole === 'player' ? ' (a player)' : v.byRole === 'helper' ? ' (helper)' : v.byRole === 'dev' ? ' (developer)' : '') + ' ' + esc(when(v.at)) + (v.party ? ' · party ' + esc(v.party) : '') + (v.decidedBy ? ' · ' + esc(v.state) + ' by ' + esc(v.decidedBy) + ' ' + esc(when(v.decidedAt)) : '')));
                     if (v.state === 'open') {
                         var act = el('div', 'adm-act');
                         var go = function (ban) {
                             return function () {
-                                adm('/report', { id: v.id, ban: ban }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); });
+                                adm('/report', { id: v.id, ban: ban, flag: ban ? flag : [] }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); });
                             };
                         };
                         if (v.account) act.appendChild(button('Temp ban', 'no', function () {
                             tempBanAsk(v.name, function (secs) {
-                                adm('/report', { id: v.id, tempban: secs }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); });
+                                adm('/report', { id: v.id, tempban: secs, flag: flag }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); });
                             });
                         }));
                         if (v.account) act.appendChild(sureButton('Ban', 'no', go(true)));

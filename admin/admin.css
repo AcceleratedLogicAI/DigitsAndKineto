@@ -116,6 +116,12 @@
 /* [2026-12-09] a report: what the player wrote */
 .adm-said { margin: 8px 0; padding: 8px 10px; background: rgba(255, 255, 255, 0.04); border-radius: 8px; max-height: 260px; overflow-y: auto; font-family: var(--font-mono, monospace); font-size: 13px; }
 .adm-said p { margin: 2px 0; overflow-wrap: anywhere; }
+/* [2026-12-15] a report's chat: the reported player's lines, and the ones marked for the ban box */
+.adm-said p.adm-them { background: rgba(255, 214, 90, 0.14); border-left: 3px solid #ffd65a; padding: 1px 6px; border-radius: 4px; }
+.adm-said p.adm-pick { cursor: pointer; }
+.adm-said p.adm-pick:hover { background: rgba(255, 214, 90, 0.24); }
+.adm-said p.adm-them.on { background: rgba(255, 90, 79, 0.28); border-left-color: #ff5a4f; }
+.adm-said p.adm-them.on::after { content: "  \2691 marked"; color: #ff8a7a; font-size: 11px; }
 .adm-danger { border: 1px solid rgba(198, 40, 40, 0.5); border-radius: 12px; padding: 12px; }
 
 /* ---- Pi ---- */

@@ -3379,7 +3379,7 @@
   // ---- the rules ----
   // Shown before a player's first multiplayer game (and with /rules). The game
   // draws them; this keeps the text and whether this device agreed.
-  var RULES_TEXT = "- Be kind: no bullying, hate, or rude or hurtful names.\n" + "- Keep your personal info private: never share your real name, age, school, address, phone number, email or social media.\n" + "- No links, and don't ask people to move to other apps or sites.\n" + "- Don't try to get around the chat filter.\n" + "- Moderators can remove or ban players who break these rules. See someone breaking them? Type /report and their name in chat.\n\n" + "Chat goes straight between players: the game's server never sees or saves it. The server keeps party and player names for its last 50 parties so moderators can sort out problems, and a random number for your device to count players and keep bans.\n\n" + "Under 13? Ask a parent before playing online. Chat can be turned off in Settings. Type /rules in chat to see this again.";
+  var RULES_TEXT = "- Be kind: no bullying, hate, or rude or hurtful names.\n" + "- Keep your personal info private: never share your real name, age, school, address, phone number, email or social media.\n" + "- No links, and don't ask people to move to other apps or sites.\n" + "- Don't try to get around the chat filter.\n" + "- The rules count everywhere: in private parties too, and even messages that showed as ### can get you banned.\n" + "- Moderators can remove or ban players who break these rules. See someone breaking them? Type /report and their name in chat.\n\n" + "Chat goes straight between players: the game's server never sees or saves it, unless someone types /report (then the recent chat goes to the moderators). The server keeps party and player names for its last 50 parties so moderators can sort out problems, and a random number for your device to count players and keep bans.\n\n" + "Under 13? Ask a parent before playing online. Chat can be turned off in Settings. Type /rules in chat to see this again.";
   // cfg: key (where "agreed" is kept on this device), text (the game's own rules)
   function rules(cfg) {
     cfg = cfg || {};
@@ -3828,10 +3828,11 @@
         var p = staff();
         return !!p && p.role === "dev";
       },
-      // /report: a player's name and what they wrote, to Digits and Kineto. A promise of
-      // { text }, or a rejection with { error }.
+      // /report: a player's name and the chat ([2026-12-15] everyone's lines in order, as
+      // typed: [{ n, x }]), to Digits and Kineto. A promise of { text }, or a rejection
+      // with { error }.
       report: function (name, lines, party) {
-        return S().call("/report", { name: txt(name), lines: (lines || []).slice(-40), party: party || "" });
+        return S().call("/report", { name: txt(name), lines: (lines || []).slice(-60), party: party || "" });
       },
       // /bugreport: what went wrong (10 letters or more) and where (the game's words)
       bugTooShort: function (text) {
@@ -3945,6 +3946,29 @@
       line(pl ? pl.name : "?", m.x, pl ? pl.color : 0, extra);
       return true;
     };
+    // [2026-12-15] the chat for /report: every player's line in order, as typed (the
+    // system's own lines left out): [{ n, x }]
+    var context = function () {
+      var out = [];
+      for (var i = 0; i < st.chatLines.length; i++) {
+        var R = st.chatLines[i];
+        if (R.n && (R.raw || R.x)) {
+          out.push({ n: R.n, x: R.raw || R.x });
+        }
+      }
+      return out.slice(-60);
+    };
+    // the names that wrote in this chat (as shown)
+    var names = function () {
+      var out = [];
+      for (var i = 0; i < st.chatLines.length; i++) {
+        var n = st.chatLines[i].n;
+        if (n && out.indexOf(n) < 0) {
+          out.push(n);
+        }
+      }
+      return out;
+    };
     // what a player wrote in this chat (as typed), for /report
     var said = function (name) {
       var lc = cleanText(name).toLowerCase(),
@@ -3963,6 +3987,8 @@
       send: send,
       receive: receive,
       said: said,
+      context: context,
+      names: names,
       lines: function () {
         return st.chatLines;
       },
@@ -4094,12 +4120,43 @@
           say("Type /report and the player's name.");
           return true;
         }
+        // ([2026-12-15] only someone in this party or in this chat: a misspelled name, or
+        // words that aren't a name, sent reports with nothing in them. The start of a name
+        // is enough when only one player's name starts that way.)
         var rt = findPlayer(rname);
-        if (rt && rt.id === cfg.myId()) {
+        var who = rt ? rt.name : "";
+        if (!who) {
+          var all = [],
+            P = cfg.players() || {};
+          for (var pk in P) {
+            if (P[pk] && P[pk].id !== cfg.myId() && P[pk].name) {
+              all.push(String(P[pk].name));
+            }
+          }
+          var me0 = A.player() ? A.player().name.toLowerCase() : "";
+          (cfg.chat.names ? cfg.chat.names() : []).forEach(function (n) {
+            if (n.toLowerCase() !== me0 && all.indexOf(n) < 0) {
+              all.push(n);
+            }
+          });
+          var lc0 = rname.toLowerCase();
+          var exact = all.filter(function (n) {
+            return n.toLowerCase() === lc0;
+          });
+          var starts = all.filter(function (n) {
+            return n.toLowerCase().indexOf(lc0) === 0;
+          });
+          who = exact.length ? exact[0] : starts.length === 1 ? starts[0] : "";
+          if (!who) {
+            say(starts.length > 1 ? "More than one player's name starts with " + rname + ". Type more of it." : "Nobody called " + rname + " is in this party or this chat. Check the spelling.");
+            return true;
+          }
+        }
+        if (rt && rt.id === cfg.myId() || A.player() && who.toLowerCase() === A.player().name.toLowerCase()) {
           say("That's you!");
           return true;
         }
-        A.report(rt ? rt.name : rname, cfg.chat.said(rt ? rt.name : rname), cfg.partyId()).then(function (j) {
+        A.report(who, cfg.chat.context ? cfg.chat.context() : cfg.chat.said(who), cfg.partyId()).then(function (j) {
           say(j.text || "Reported.");
         }, function (e) {
           say(e && e.error || "That didn't work.");
