@@ -140,6 +140,7 @@
         [['hot', 'Hot'], ['recent', 'Recent'], ['votes', 'Votes']].forEach(function (t) {
             tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(!find && sort === t[0]), 'class': 'cl-tab' + (!find && sort === t[0] ? ' on' : ''), text: t[1], onclick: function () { go('?sort=' + t[0]); } }));
         });
+        tabs.appendChild(el('button', { type: 'button', 'class': 'cl-tab', text: 'Contests', onclick: function () { go('?contests=1'); } }));
         tabs.appendChild(el('form', { 'class': 'cl-search', onsubmit: function (e) { e.preventDefault(); var v = input.value.trim(); go(v ? '?q=' + encodeURIComponent(v) : '?sort=' + sort); } }, [input, btn('Search')]));
         root.appendChild(tabs);
         var box = el('div');
@@ -179,6 +180,192 @@
         return aceReady;
     }
 
+    // ---- Error Guy: checks the code as it's typed (JSHint, here on the page: it only reads
+    // the code, it never runs it). Strict: while he has something to say, the program keeps
+    // running the last version without problems. At the top of the code, before any code:
+    //   //ignore errors   he keeps quiet, and the code runs anyway
+    //   //forever loops   loops aren't stopped after 2.5 seconds (the runner reads this one)
+    var HINT = 'https://cdnjs.cloudflare.com/ajax/libs/jshint/2.13.6/jshint.min.js';
+    var hintReady = null;
+    function loadHint() {
+        if (hintReady) return hintReady;
+        hintReady = new Promise(function (ok, no) {
+            var s = document.createElement('script');
+            s.src = HINT;
+            s.onload = function () { ok(window.JSHINT); };
+            s.onerror = function () { hintReady = null; no(); };
+            document.head.appendChild(s);
+        });
+        return hintReady;
+    }
+    function flagsOf(src) {
+        var out = {}, block = false, lines = String(src || '').split('\n');
+        for (var i = 0; i < lines.length; i++) {
+            var l = lines[i].trim();
+            if (block) { var e = l.indexOf('*/'); if (e < 0) continue; block = false; l = l.slice(e + 2).trim(); }
+            if (!l) continue;
+            if (l.slice(0, 2) === '/*') { var e2 = l.indexOf('*/', 2); if (e2 < 0) { block = true; continue; } l = l.slice(e2 + 2).trim(); if (!l) continue; }
+            var m = /^\/\/\s*(ignore errors|forever loops)\s*$/i.exec(l);
+            if (m) { out[/ignore/i.test(m[1]) ? 'ignore' : 'forever'] = true; continue; }
+            if (l.slice(0, 2) === '//') continue;
+            break;
+        }
+        return out;
+    }
+    // the names each runtime has (the runner says, once it has loaded one; kept for next time)
+    var NAMES = {};
+    function namesOf(fmt) {
+        if (!NAMES[fmt]) { try { NAMES[fmt] = JSON.parse(localStorage.getItem('dk-codelab-names-' + fmt)); } catch (e) {} }
+        return Array.isArray(NAMES[fmt]) ? NAMES[fmt] : null;
+    }
+    function setNames(fmt, list) {
+        if (!Array.isArray(list)) return;
+        list = list.filter(function (n) { return typeof n === 'string' && /^[A-Za-z$][\w$]*$/.test(n); }).slice(0, 3000);
+        NAMES[fmt] = list;
+        try { localStorage.setItem('dk-codelab-names-' + fmt, JSON.stringify(list)); } catch (e) {}
+    }
+    var EVENT_NAMES = {
+        pjs: ['draw', 'mouseClicked', 'mousePressed', 'mouseReleased', 'mouseMoved', 'mouseDragged', 'mouseOver', 'mouseOut', 'mouseScrolled', 'keyPressed', 'keyReleased', 'keyTyped'],
+        p5: ['preload', 'setup', 'draw', 'mousePressed', 'mouseReleased', 'mouseClicked', 'mouseMoved', 'mouseDragged', 'mouseWheel', 'doubleClicked', 'keyPressed', 'keyReleased', 'keyTyped', 'touchStarted', 'touchMoved', 'touchEnded', 'windowResized'],
+        html: []
+    };
+    // (for "Did you mean ...?": names JSHint knows by itself)
+    var STANDARD = ['Math', 'Number', 'String', 'Array', 'Object', 'JSON', 'Date', 'parseInt', 'parseFloat', 'isNaN', 'Infinity', 'NaN', 'undefined', 'console', 'Boolean', 'RegExp', 'Error', 'Map', 'Set', 'Promise'];
+    var BROWSER = ['document', 'window', 'alert', 'prompt', 'confirm', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'localStorage', 'navigator', 'location', 'Image', 'Audio', 'performance', 'addEventListener', 'getComputedStyle', 'innerWidth', 'innerHeight'];
+    // (JSHint's warnings that aren't mistakes in a program like these)
+    var QUIET = ['W069', 'W083', 'W040', 'W089', 'W061', 'W079', 'W014', 'W082', 'W093', 'W086', 'W018'];
+    function dist(a, b) {
+        var m = a.length, n = b.length, d = [], i, j;
+        for (i = 0; i <= m; i++) d[i] = [i];
+        for (j = 0; j <= n; j++) d[0][j] = j;
+        for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        return d[m][n];
+    }
+    function suggest(name, names) {
+        var low = name.toLowerCase(), best = null, bd = name.length > 4 ? 3 : 2;
+        for (var i = 0; i < names.length; i++) {
+            if (names[i] === name) continue;
+            if (names[i].toLowerCase() === low) return names[i];
+            var dd = dist(name, names[i]);
+            if (dd < bd) { bd = dd; best = names[i]; }
+        }
+        return best;
+    }
+    function friendly(e, names) {
+        switch (e.code) {
+            case 'W033': return 'I think you forgot a semicolon (;) at the end of this line.';
+            case 'W117':
+                var s = suggest(String(e.a), names);
+                return '\u201C' + e.a + '\u201D isn\u2019t defined. ' + (s ? 'Did you mean \u201C' + s + '\u201D?' : 'Is it spelled right? If it\u2019s your own variable, make it with var first.');
+            case 'W004': return '\u201C' + e.a + '\u201D is already defined above. Leave out the var the second time.';
+            case 'W030': return 'This line doesn\u2019t do anything. Did you forget ( ) to call a function, or = to set a variable?';
+            case 'W032': return 'There\u2019s an extra semicolon here.';
+            case 'E019': return 'This ' + e.a + ' never gets closed.';
+            case 'E020': return 'I expected a ' + e.a + ' to close the ' + e.b + ' from line ' + e.c + ', but found ' + e.d + '.';
+            case 'W116': return 'I expected ' + e.a + ' here, not ' + e.b + '.';
+            case 'E030': return 'I expected something here, like a number or a name, but found ' + e.a + '.';
+            case 'W027': return 'This line never runs: it comes after ' + e.a + '.';
+            default: return String(e.reason || 'Something\u2019s wrong here.');
+        }
+    }
+    function lintJs(code, fmt, file) {
+        var names = fmt === 'html' ? [] : namesOf(fmt);
+        var opts = { esversion: 11, undef: !!names, browser: fmt === 'html', devel: true, laxbreak: true, loopfunc: true, sub: true, evil: true, maxerr: 200 };
+        QUIET.forEach(function (c) { opts['-' + c] = true; });
+        var predef = {};
+        (names || []).concat(EVENT_NAMES[fmt] || []).forEach(function (n) { predef[n] = true; });
+        try { window.JSHINT(code, opts, predef); } catch (e) { return []; }
+        var data = window.JSHINT.data() || {};
+        var mine = (data.globals || []).concat((data.functions || []).map(function (f) { return f.name; }));
+        var all = Object.keys(predef).concat(mine, fmt === 'html' ? BROWSER : [], STANDARD);
+        return (window.JSHINT.errors || []).filter(Boolean).map(function (e) { return { file: file, line: e.line, col: e.character, text: friendly(e, all), code: e.code }; });
+    }
+    function lineAt(src, i) { var n = 1; for (var k = 0; k < i; k++) if (src.charCodeAt(k) === 10) n++; return n; }
+    // HTML: every tag closed, in the right order
+    var VOID = { area: 1, base: 1, br: 1, col: 1, embed: 1, hr: 1, img: 1, input: 1, link: 1, meta: 1, source: 1, track: 1, wbr: 1 };
+    function lintHtml(src) {
+        var out = [], stack = [], re = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(\/?)([a-zA-Z][\w-]*)\b(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>/gi, m;
+        while ((m = re.exec(src))) {
+            if (!m[2]) continue;
+            var tag = m[2].toLowerCase(), line = lineAt(src, m.index);
+            if (!m[1]) {
+                if (VOID[tag] || m[3]) continue;
+                stack.push({ tag: tag, line: line });
+                if (tag === 'script' || tag === 'style') {
+                    var end = src.toLowerCase().indexOf('</' + tag, re.lastIndex);
+                    if (end < 0) break;
+                    re.lastIndex = end;
+                }
+                continue;
+            }
+            var at = -1;
+            for (var i = stack.length - 1; i >= 0; i--) if (stack[i].tag === tag) { at = i; break; }
+            if (at < 0) { out.push({ file: 'html', line: line, text: 'This </' + tag + '> doesn\u2019t close anything: there\u2019s no <' + tag + '> open.' }); continue; }
+            for (var j = stack.length - 1; j > at; j--) out.push({ file: 'html', line: stack[j].line, text: 'This <' + stack[j].tag + '> never gets closed. Add </' + stack[j].tag + '> before the </' + tag + '> on line ' + line + '.' });
+            stack.length = at;
+        }
+        stack.forEach(function (s) { out.push({ file: 'html', line: s.line, text: 'This <' + s.tag + '> never gets closed. Add </' + s.tag + '> after what goes in it.' }); });
+        return out.sort(function (a, b) { return a.line - b.line; });
+    }
+    // CSS: { } that match, and name: value in each rule
+    function lintCss(src) {
+        var out = [], depth = 0, open = [], s = src.replace(/\/\*[\s\S]*?\*\//g, function (c) { return c.replace(/[^\n]/g, ' '); });
+        var start = 0;
+        for (var i = 0; i < s.length; i++) {
+            var ch = s[i];
+            if (ch === '{') { depth++; open.push(i); start = i + 1; }
+            else if (ch === '}') {
+                if (!depth) { out.push({ file: 'css', line: lineAt(s, i), text: 'This } doesn\u2019t close anything.' }); continue; }
+                var body = s.slice(start, i);
+                if (!/[{}]/.test(body)) body.split(';').forEach(function (part, k, all) {
+                    if (part.trim() && part.indexOf(':') < 0) out.push({ file: 'css', line: lineAt(s, start + all.slice(0, k).join(';').length + (k ? 1 : 0) + part.search(/\S/)), text: 'I expected name: value here (like color: red;). Is a colon or a semicolon missing?' });
+                });
+                depth--; open.pop(); start = i + 1;
+            }
+        }
+        open.forEach(function (i) { out.push({ file: 'css', line: lineAt(s, i), text: 'This { never gets closed.' }); });
+        return out.sort(function (a, b) { return a.line - b.line; });
+    }
+    function lint(files, fmt) {
+        return loadHint().then(function () {
+            var out = fmt === 'html' ? lintHtml(files.html || '').concat(lintCss(files.css || ''), lintJs(files.js || '', 'html', 'js')) : lintJs(files.js || '', fmt, 'js');
+            return out.slice(0, 100);
+        }, function () { return []; });
+    }
+    // Error Guy himself, at the bottom of the editor
+    var GUY_SVG = '<svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">' +
+        '<path d="M27 14 L31 2 L34 10 L40 1 L39 15 Z" fill="#ffd166"/>' +
+        '<circle cx="32" cy="38" r="24" fill="#fd3a40"/>' +
+        '<ellipse cx="32" cy="46" rx="20" ry="13" fill="#e0262c" opacity=".45"/>' +
+        '<ellipse cx="23" cy="34" rx="7.5" ry="8.5" fill="#fff"/><ellipse cx="41" cy="34" rx="7.5" ry="8.5" fill="#fff"/>' +
+        '<circle cx="25" cy="36" r="3.6" fill="#1b1b2f"/><circle cx="43" cy="36" r="3.6" fill="#1b1b2f"/>' +
+        '<path d="M15 25 L27 21 M49 25 L37 21" stroke="#1b1b2f" stroke-width="3.2" stroke-linecap="round"/>' +
+        '<ellipse cx="32" cy="51" rx="5" ry="4.2" fill="#1b1b2f"/></svg>';
+    var FILE_LABEL = { js: 'script.js', css: 'style.css', html: 'index.html' };
+    function errorGuy(host, fmt, jump) {
+        var face = el('div', { 'class': 'cl-guy-face' });
+        face.innerHTML = GUY_SVG;
+        var say = el('div', { 'class': 'cl-guy-say' });
+        var box = el('div', { 'class': 'cl-guy', role: 'alert' }, [face, say]);
+        box.hidden = true;
+        host.appendChild(box);
+        return {
+            show: function (list) {
+                var pr = list[0];
+                say.innerHTML = '';
+                say.appendChild(el('b', { text: 'Error Guy' }));
+                say.appendChild(el('p', { text: (pr.line ? (fmt === 'html' ? FILE_LABEL[pr.file] + ', line ' : 'Line ') + pr.line + ': ' : '') + pr.text }));
+                var row = el('div', { 'class': 'cl-row' });
+                if (pr.line) row.appendChild(btn('Show me', 'small', function () { jump(pr); }));
+                if (list.length > 1) row.appendChild(el('span', { 'class': 'cl-note', text: (list.length - 1) + ' more after this one' }));
+                say.appendChild(row);
+                box.hidden = false;
+            },
+            hide: function () { box.hidden = true; },
+            shown: function () { return !box.hidden; }
+        };
+    }
+
     // ---- the program, run in the sandbox ----
     // runner.html's text, fetched once: each run's frame is made from it (srcdoc) in the sandbox,
     // so it has the same opaque origin as with src=, and no download each run
@@ -187,7 +374,8 @@
         if (!runnerHtml) runnerHtml = fetch('runner.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).catch(function () { runnerHtml = null; throw { error: 'The program runner couldn\u2019t load (offline?).' }; });
         return runnerHtml;
     }
-    function runner(holder, consoleBox, format, onRestart) {
+    // on: { restart(), names(list), error(d), live(result) }
+    function runner(holder, consoleBox, format, on) {
         var frame = null, nonce = '', lines = 0;
         function log(text, cls) {
             if (lines > 300) return;
@@ -205,9 +393,13 @@
                 return;
             }
             if (d.nonce !== nonce) return;
+            if (d.type === 'names') { on.names(d.names); return; }
+            if (d.type === 'live') { if (d.result === 'rerun') on.restart(); else on.live(d.result); return; }
             if (d.type === 'log') log(String(d.text || ''), d.level === 'error' ? 'err' : d.level === 'warn' ? 'warn' : '');
-            else if (d.type === 'error') log((d.line ? (d.file === 'html' ? 'index.html' : format === 'html' ? 'script.js' : 'Line') + ' ' + d.line + ': ' : '') + String(d.message || 'Error'), 'err');
-            else if (d.type === 'restart' && Date.now() - frame.at > 1000) onRestart(); // (at most once a second)
+            else if (d.type === 'error') {
+                log((d.line ? (d.file === 'html' ? 'index.html' : format === 'html' ? 'script.js' : 'Line') + ' ' + d.line + ': ' : '') + String(d.message || 'Error'), 'err');
+                on.error(d);
+            } else if (d.type === 'restart' && Date.now() - frame.at > 1000) on.restart(); // (Program.restart(): at most once a second)
         }
         window.addEventListener('message', onMsg);
         return {
@@ -221,6 +413,13 @@
                 f.at = Date.now();
                 holder.appendChild(f);
                 getRunner().then(function (html) { if (frame === f) f.srcdoc = html; }, function (e) { log(errText(e), 'err'); });
+            },
+            // an edit, into the running program (live editing): false if there's nothing running
+            update: function (files) {
+                if (!frame || !frame.sent || !frame.contentWindow) return false;
+                frame.files = JSON.parse(JSON.stringify(files));
+                frame.contentWindow.postMessage({ type: 'update', nonce: nonce, files: frame.files }, '*');
+                return true;
             },
             stop: function () { if (frame) frame.remove(); frame = null; window.removeEventListener('message', onMsg); }
         };
@@ -287,13 +486,55 @@
             consoleBox,
             actions
         ]);
-        root.appendChild(el('div', { 'class': 'cl-bench' }, [el('div', { 'class': 'cl-edwrap' }, [FILES[format].length > 1 ? tabs : null, edBox]), side]));
+        var edWrap = el('div', { 'class': 'cl-edwrap' }, [FILES[format].length > 1 ? tabs : null, edBox]);
+        root.appendChild(el('div', { 'class': 'cl-bench' }, [edWrap, side]));
         var info = el('div');
         root.appendChild(info);
 
-        var R = runner(holder, consoleBox, format, function () { run(); });
-        function run() { R.run(files); }
-        var editor = null, sessions = {};
+        var editor = null, sessions = {}, pickFile = null;
+        var problems = [], flags = flagsOf(files.js), checks = 0;
+        var guy = errorGuy(edWrap, format, function (pr) {
+            if (!editor) return;
+            if (pickFile && sessions[pr.file]) pickFile(pr.file);
+            editor.gotoLine(pr.line, Math.max(0, (pr.col || 1) - 1), true);
+            editor.focus();
+        });
+        var R = runner(holder, consoleBox, format, {
+            restart: function () { run(); },
+            names: function (list) { var had = !!namesOf(format); setNames(format, list); if (!had) check(); },
+            // (a mistake while it runs: Error Guy says it too, unless he has something already)
+            error: function (d) {
+                if (flags.ignore || problems.length) return;
+                guy.show([{ file: format === 'html' ? (d.file === 'html' ? 'html' : 'js') : 'js', line: d.line, text: 'Something went wrong while it ran: ' + String(d.message || 'an error') }]);
+            },
+            live: function (result) { if (result === 'swapped' && !problems.length) guy.hide(); }
+        });
+        function run() { if (!problems.length) guy.hide(); R.run(files); }
+        // Error Guy reads the code: the problems (or none), and he says the first
+        function check() {
+            var n = ++checks;
+            return lint(files, format).then(function (list) {
+                if (n !== checks) return null; // (typed on meanwhile: a newer check is coming)
+                flags = flagsOf(files.js);
+                problems = flags.ignore ? [] : list;
+                annotate();
+                if (problems.length) guy.show(problems); else guy.hide();
+                return problems;
+            });
+        }
+        // the problems marked in the editor's margin
+        function annotate() {
+            FILES[format].forEach(function (k) {
+                if (sessions[k]) sessions[k].setAnnotations(problems.filter(function (x) { return x.file === k && x.line; }).map(function (x) { return { row: x.line - 1, column: Math.max(0, (x.col || 1) - 1), text: x.text, type: 'error' }; }));
+            });
+        }
+        // an edit: checked first; with no problems, into the running program (or run again)
+        function live() {
+            check().then(function (list) {
+                if (list === null || list.length || !auto.checked) return;
+                if (format === 'html' || !R.update(files)) run();
+            });
+        }
         function showSize() {
             var n = bytes(files);
             sizeNote.textContent = kb(n) + ' of 1 MB';
@@ -307,7 +548,7 @@
             showSize();
             drawActions();
             clearTimeout(timer);
-            if (auto.checked) timer = setTimeout(run, 700);
+            timer = setTimeout(live, 350);
         }
         loadAce().then(function (ace) {
             if (!edBox.isConnected) return;
@@ -315,7 +556,7 @@
             FILES[format].forEach(function (k) {
                 var mode = k === 'js' ? 'javascript' : k;
                 sessions[k] = ace.createEditSession(files[k], 'ace/mode/' + mode);
-                sessions[k].setUseWorker(k === 'js');
+                sessions[k].setUseWorker(false); // (Error Guy checks it instead)
                 sessions[k].on('change', changed);
                 if (FILES[format].length > 1) tabs.appendChild(el('button', { type: 'button', 'class': 'cl-file', 'data-k': k, text: FILE_NAMES[k], onclick: function () { pick(k); } }));
             });
@@ -325,10 +566,13 @@
                 [].forEach.call(tabs.children, function (b) { b.classList.toggle('on', b.getAttribute('data-k') === k); });
                 editor.focus();
             }
+            pickFile = pick;
             pick(FILES[format][0]);
+            annotate();
         }, function (e) { edBox.textContent = errText(e); });
         showSize();
-        run();
+        // (strict: it starts only if Error Guy has nothing to say, as after an edit)
+        check().then(function (list) { if (list && !list.length) run(); });
 
         // the buttons under the program
         function drawActions() {
@@ -355,6 +599,7 @@
         function drawInfo() {
             info.innerHTML = '';
             if (!p) {
+                info.appendChild(el('p', { 'class': 'cl-note', style: 'margin-top:18px', text: 'Error Guy checks your code as you type, and the program waits until he\u2019s happy. To turn him off, put //ignore errors at the top of the code. Loops that run over 2.5 seconds get stopped; to allow them, put //forever loops at the top.' }));
                 info.appendChild(el('p', { 'class': 'cl-note', style: 'margin-top:18px', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Khan Academy’s images and sounds (getImage, getSound) aren’t here yet.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
                 return;
             }
@@ -503,42 +748,50 @@
         };
     }
 
-    // ---- comments ----
+    // ---- comments: Tips & Thanks and Questions, each with its replies ----
     function comments(box, p) {
         box.innerHTML = '';
-        var h = el('h2', { text: 'Comments' });
-        box.appendChild(h);
-        var list = el('div');
-        var form = el('div');
+        var kind = 'tip', data = null;
+        var KINDS = [['tip', 'Tips & Thanks'], ['q', 'Questions']];
+        var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
+        var form = el('div'), list = el('div');
+        box.appendChild(el('h2', { text: 'Comments' }));
+        box.appendChild(tabs);
         box.appendChild(form);
         box.appendChild(list);
         function load() {
-            S.call('/lab/comments?id=' + p.id).then(function (j) {
-                h.textContent = 'Comments (' + j.comments.length + ')';
-                form.innerHTML = '';
-                if (j.mine) form.appendChild(el('div', { 'class': 'cl-row', style: 'margin-bottom:10px' }, [btn(j.locked ? 'Unlock comments' : 'Lock comments', 'small', function () {
-                    S.call('/lab/comments/lock', { id: p.id, lock: !j.locked }).then(load, function (e) { toast(errText(e), true); });
-                })]));
-                if (j.locked) form.appendChild(el('p', { 'class': 'cl-note', text: 'Comments are locked: no new ones.' }));
-                else if (!signedIn()) form.appendChild(el('p', { 'class': 'cl-note' }, ['Sign in to your D&K account to comment. ', btn('Sign in', 'small', function () { needSignIn(); })]));
-                else {
-                    var t = el('textarea', { 'class': 'cl-text', maxlength: String(config.commentMax), placeholder: 'Say something nice, ask a question, or give a tip' });
-                    var b = btn('Comment', 'go', function () {
-                        if (!t.value.trim()) return;
-                        b.disabled = true;
-                        S.call('/lab/comment', { id: p.id, text: t.value }).then(function () { t.value = ''; b.disabled = false; load(); }, function (e) { b.disabled = false; toast(errText(e), true); });
-                    });
-                    form.appendChild(t);
-                    form.appendChild(el('div', { 'class': 'cl-row', style: 'margin:8px 0 16px' }, [b]));
-                }
-                list.innerHTML = '';
-                if (!j.comments.length) list.appendChild(el('p', { 'class': 'cl-empty', text: 'No comments yet.' }));
-                j.comments.forEach(function (c) { list.appendChild(comment(c, j.mine)); });
-            }, function (e) { list.textContent = errText(e); });
+            S.call('/lab/comments?id=' + p.id).then(function (j) { data = j; draw(); }, function (e) { list.textContent = errText(e); });
         }
-        function comment(c, owner) {
-            var up = el('button', { type: 'button', 'class': c.myVote === 1 ? 'on' : '', 'aria-label': 'Vote up', text: '▲' });
-            var down = el('button', { type: 'button', 'class': c.myVote === -1 ? 'on' : '', 'aria-label': 'Vote down', text: '▼' });
+        function draw() {
+            tabs.innerHTML = '';
+            KINDS.forEach(function (t) {
+                var n = data.comments.filter(function (c) { return c.kind === t[0]; }).length;
+                tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(kind === t[0]), 'class': 'cl-tab' + (kind === t[0] ? ' on' : ''), text: t[1] + ' (' + n + ')', onclick: function () { kind = t[0]; draw(); } }));
+            });
+            form.innerHTML = '';
+            if (data.mine) form.appendChild(el('div', { 'class': 'cl-row', style: 'margin-bottom:10px' }, [btn(data.locked ? 'Unlock comments' : 'Lock comments', 'small', function () {
+                S.call('/lab/comments/lock', { id: p.id, lock: !data.locked }).then(load, function (e) { toast(errText(e), true); });
+            })]));
+            if (data.locked) form.appendChild(el('p', { 'class': 'cl-note', text: 'Comments are locked: no new ones.' }));
+            else if (!signedIn()) form.appendChild(el('p', { 'class': 'cl-note' }, ['Sign in to your D&K account to comment. ', btn('Sign in', 'small', function () { needSignIn(); })]));
+            else {
+                var t = el('textarea', { 'class': 'cl-text', maxlength: String(config.commentMax), placeholder: kind === 'q' ? 'Ask a question about this program' : 'Say thanks, or give a tip' });
+                var b = btn(kind === 'q' ? 'Ask' : 'Post', 'go', function () {
+                    if (!t.value.trim()) return;
+                    b.disabled = true;
+                    S.call('/lab/comment', { id: p.id, text: t.value, kind: kind }).then(function () { t.value = ''; b.disabled = false; load(); }, function (e) { b.disabled = false; toast(errText(e), true); });
+                });
+                form.appendChild(t);
+                form.appendChild(el('div', { 'class': 'cl-row', style: 'margin:8px 0 16px' }, [b]));
+            }
+            list.innerHTML = '';
+            var mine = data.comments.filter(function (c) { return c.kind === kind; });
+            if (!mine.length) list.appendChild(el('p', { 'class': 'cl-empty', text: kind === 'q' ? 'No questions yet.' : 'No tips or thanks yet.' }));
+            mine.forEach(function (c) { list.appendChild(comment(c, data.mine, false)); });
+        }
+        function comment(c, owner, isReply) {
+            var up = el('button', { type: 'button', 'class': c.myVote === 1 ? 'on' : '', 'aria-label': 'Vote up', text: '\u25B2' });
+            var down = el('button', { type: 'button', 'class': c.myVote === -1 ? 'on' : '', 'aria-label': 'Vote down', text: '\u25BC' });
             var score = el('b', { text: String(c.score) });
             var vote = function (v) {
                 if (needSignIn('Sign in to vote.')) return;
@@ -553,6 +806,19 @@
             down.onclick = function () { vote(-1); };
             var txt = el('div', { 'class': 'txt', text: c.text });
             var acts = el('div', { 'class': 'acts' });
+            var replyBox = el('div');
+            if (!isReply && signedIn() && !data.locked) acts.appendChild(btn(c.kind === 'q' ? 'Answer' : 'Reply', 'small', function () {
+                if (replyBox.firstChild) { replyBox.innerHTML = ''; return; }
+                var t = el('textarea', { 'class': 'cl-text', maxlength: String(config.commentMax), placeholder: c.kind === 'q' ? 'Answer ' + c.author.name + '\u2019s question' : 'Reply to ' + c.author.name });
+                var b = btn(c.kind === 'q' ? 'Answer' : 'Reply', 'small go', function () {
+                    if (!t.value.trim()) return;
+                    b.disabled = true;
+                    S.call('/lab/comment', { id: p.id, text: t.value, re: c.id }).then(load, function (e) { b.disabled = false; toast(errText(e), true); });
+                });
+                replyBox.appendChild(t);
+                replyBox.appendChild(el('div', { 'class': 'cl-row', style: 'margin:6px 0' }, [b, btn('Cancel', 'small', function () { replyBox.innerHTML = ''; })]));
+                t.focus();
+            }));
             if (c.mine) {
                 acts.appendChild(btn('Edit', 'small', function () {
                     var t = el('textarea', { 'class': 'cl-text', maxlength: String(config.commentMax) });
@@ -560,19 +826,19 @@
                     txt.replaceWith(t);
                     acts.innerHTML = '';
                     acts.appendChild(btn('Save', 'small go', function () { S.call('/lab/comment/edit', { id: p.id, cid: c.id, text: t.value }).then(load, function (e) { toast(errText(e), true); }); }));
-                    acts.appendChild(btn('Cancel', 'small', load));
+                    acts.appendChild(btn('Cancel', 'small', draw));
                     t.focus();
                 }));
                 acts.appendChild(btn('Delete', 'small bad', function () {
-                    if (!confirm('Delete your comment?')) return;
+                    if (!confirm(isReply ? 'Delete your reply?' : 'Delete your comment? Its replies go out of sight with it.')) return;
                     S.call('/lab/comment/delete', { id: p.id, cid: c.id }).then(load, function (e) { toast(errText(e), true); });
                 }));
             } else if (signedIn()) {
                 acts.appendChild(btn('Report', 'small bad', function () {
                     dialog('Report this comment', function (b2, close) {
-                        var note = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'What’s wrong with it (optional)' });
+                        var note = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'What\u2019s wrong with it (optional)' });
                         var err = el('div', { 'class': 'cl-err' });
-                        b2.appendChild(el('div', { 'class': 'cl-note', text: '“' + c.text.slice(0, 200) + '” by ' + c.author.name }));
+                        b2.appendChild(el('div', { 'class': 'cl-note', text: '\u201C' + c.text.slice(0, 200) + '\u201D by ' + c.author.name }));
                         b2.appendChild(el('label', { text: 'Details (optional)' }));
                         b2.appendChild(note);
                         b2.appendChild(err);
@@ -582,10 +848,11 @@
                     });
                 }));
             }
-            if (owner) acts.appendChild(btn(c.pin ? 'Unpin' : 'Pin', 'small', function () {
+            if (owner && !isReply) acts.appendChild(btn(c.pin ? 'Unpin' : 'Pin', 'small', function () {
                 S.call('/lab/comment/pin', { id: p.id, cid: c.id, pin: !c.pin }).then(load, function (e) { toast(errText(e), true); });
             }));
-            return el('div', { 'class': 'cl-comment' + (c.pin ? ' pin' : '') }, [
+            var replies = !isReply && c.replies && c.replies.length ? el('div', { 'class': 'cl-replies' }, c.replies.map(function (r) { return comment(r, owner, true); })) : null;
+            return el('div', { 'class': 'cl-comment' + (c.pin ? ' pin' : '') + (isReply ? ' reply' : '') }, [
                 el('div', { 'class': 'cl-vote' }, [up, score, down]),
                 el('div', {}, [
                     el('div', { 'class': 'who' }, [
@@ -594,11 +861,176 @@
                         c.pin ? el('span', { 'class': 'cl-tag', text: 'pinned' }) : null,
                         el('span', { text: ago(c.at) + (c.edited ? ' (edited)' : '') })
                     ]),
-                    txt, acts
+                    txt, acts, replyBox, replies
                 ])
             ]);
         }
         load();
+    }
+
+    // ---- contests: Digits and Kineto and the helpers post them; people enter a program ----
+    function whenText(t) { return new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); }
+    function statusText(k) { return k.open ? (k.ends ? 'Open until ' + whenText(k.ends) : 'Open') : 'Closed'; }
+    // text with its web links made clickable (a contest's rules)
+    function linked(text) {
+        var box = el('div', { 'class': 'cl-desc' }), re = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g, last = 0, m;
+        while ((m = re.exec(text))) {
+            box.appendChild(document.createTextNode(text.slice(last, m.index)));
+            box.appendChild(el('a', { 'class': 'cl-link', href: m[0], target: '_blank', rel: 'noopener noreferrer', text: m[0] }));
+            last = m.index + m[0].length;
+        }
+        box.appendChild(document.createTextNode(text.slice(last)));
+        return box;
+    }
+    function contestDialog(k, done) {
+        dialog(k ? 'Edit the contest' : 'New contest', function (box, close) {
+            var t = el('input', { 'class': 'cl-input', maxlength: '100', value: k ? k.title : '', placeholder: 'Winter animation contest' });
+            var d = el('textarea', { 'class': 'cl-text', maxlength: '5000', placeholder: 'What to make, the rules, how it\u2019s judged, the prizes' });
+            d.value = k ? k.description : '';
+            d.style.minHeight = '160px';
+            var two = function (n) { return (n < 10 ? '0' : '') + n; };
+            var local = function (ms) { var x = new Date(ms); return x.getFullYear() + '-' + two(x.getMonth() + 1) + '-' + two(x.getDate()) + 'T' + two(x.getHours()) + ':' + two(x.getMinutes()); };
+            var ends = el('input', { 'class': 'cl-input', type: 'datetime-local', value: k && k.ends ? local(k.ends) : '' });
+            var closed = el('input', { type: 'checkbox' });
+            closed.checked = !!(k && k.closed);
+            var err = el('div', { 'class': 'cl-err' });
+            box.appendChild(el('label', { text: 'Title' })); box.appendChild(t);
+            box.appendChild(el('label', { text: 'Rules' })); box.appendChild(d);
+            box.appendChild(el('label', { text: 'Entries close (optional)' })); box.appendChild(ends);
+            if (k) box.appendChild(el('label', { 'class': 'cl-check' }, [closed, 'Closed now (no more entries)']));
+            box.appendChild(err);
+            var row = el('div', { 'class': 'cl-row' });
+            if (k) row.appendChild(btn('Delete contest', 'bad', function () {
+                if (!confirm('Delete \u201C' + k.title + '\u201D? Its entries stay as programs; the contest goes.')) return;
+                S.call('/lab/contest/delete', { id: k.id }).then(function () { close(); go('?contests=1'); }, function (e) { err.textContent = errText(e); });
+            }));
+            row.appendChild(btn('Cancel', '', close));
+            row.appendChild(btn(k ? 'Save' : 'Post contest', 'go', function () {
+                var body = { title: t.value, description: d.value, ends: ends.value ? new Date(ends.value).getTime() : 0 };
+                if (k) { body.id = k.id; body.closed = closed.checked; }
+                S.call(k ? '/lab/contest/edit' : '/lab/contest/new', body).then(function (j) { close(); done(j.contest); }, function (e) { err.textContent = errText(e); });
+            }));
+            box.appendChild(row);
+        });
+    }
+    function contestsPage() {
+        page.classList.remove('is-wide');
+        root.innerHTML = '';
+        root.appendChild(el('p', {}, [link('', '\u2190 Code Lab')]));
+        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Contests' }));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: 'Digits and Kineto and the helpers post contests here. Make a program for one, then enter it from the contest\u2019s page.' }));
+        var top = el('div', { 'class': 'cl-row cl-new' }), box = el('div', { 'class': 'cl-clist' });
+        root.appendChild(top);
+        root.appendChild(box);
+        S.call('/lab/contests').then(function (j) {
+            if (j.staff) top.appendChild(btn('New contest', 'go', function () { contestDialog(null, function (k) { go('?contest=' + k.id); }); }));
+            if (!j.contests.length) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No contests yet.' }));
+            j.contests.forEach(function (k) {
+                box.appendChild(el('a', { 'class': 'cl-contest', href: location.pathname + '?contest=' + k.id, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('?contest=' + k.id); } }, [
+                    el('div', { 'class': 't', text: k.title }),
+                    el('div', { 'class': 'm' }, [
+                        el('span', { 'class': 'cl-tag' + (k.open ? ' open' : ''), text: statusText(k) }),
+                        el('span', { text: k.entries + (k.entries === 1 ? ' entry' : ' entries') }),
+                        el('span', { text: 'by ' + k.by.name })
+                    ])
+                ]));
+            });
+        }, function (e) { box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+    }
+    function contestPage(id) {
+        page.classList.remove('is-wide');
+        root.innerHTML = '<p class="cl-wait">Loading the contest\u2026</p>';
+        S.call('/lab/contest?id=' + encodeURIComponent(id)).then(function (j) { drawContest(j.contest, j.staff); }, function (e) {
+            root.innerHTML = '';
+            root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
+            root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
+            root.appendChild(link('?contests=1', '\u2190 Contests'));
+        });
+    }
+    var PLACE = ['1st place', '2nd place', '3rd place'];
+    function drawContest(k, staff) {
+        root.innerHTML = '';
+        document.title = k.title + ' \u00B7 Code Lab';
+        root.appendChild(el('p', {}, [link('?contests=1', '\u2190 Contests')]));
+        root.appendChild(el('h1', { 'class': 'cl-title', text: k.title }));
+        root.appendChild(el('div', { 'class': 'cl-by' }, ['by ', link('?by=' + k.by.id, k.by.name), ' \u00B7 ', el('span', { 'class': 'cl-tag' + (k.open ? ' open' : ''), text: statusText(k) })]));
+        if (k.description) root.appendChild(linked(k.description));
+        var acts = el('div', { 'class': 'cl-row', style: 'margin:18px 0' });
+        root.appendChild(acts);
+        var again = function (c) { drawContest(c, staff); };
+        if (k.open && signedIn()) {
+            if (k.mine) {
+                var entry = (k.programs || []).find(function (x) { return x.id === k.mine; });
+                acts.appendChild(el('span', { 'class': 'cl-note' }, ['Your entry: ', link('?p=' + k.mine, entry ? entry.title : 'your program')]));
+                acts.appendChild(btn('Swap it', 'small', function () { enter(k, again); }));
+                acts.appendChild(btn('Take it out', 'small bad', function () {
+                    S.call('/lab/contest/enter', { id: k.id, out: true }).then(function (j) { toast('Your entry is out.'); again(j.contest); }, function (e) { toast(errText(e), true); });
+                }));
+            } else acts.appendChild(btn('Enter a program', 'go', function () { enter(k, again); }));
+        } else if (k.open) acts.appendChild(btn('Sign in to enter', '', function () { needSignIn('Sign in to enter the contest.'); }));
+        if (staff) {
+            acts.appendChild(btn('Edit contest', 'small', function () { contestDialog(k, again); }));
+            if (k.programs.length) acts.appendChild(btn('Pick winners', 'small', function () { pickWinners(k, again); }));
+        }
+        var sec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Entries (' + k.programs.length + ')' })]);
+        root.appendChild(sec);
+        if (!k.programs.length) sec.appendChild(el('p', { 'class': 'cl-empty', text: 'No entries yet.' }));
+        else {
+            var grid = el('div', { 'class': 'cl-grid' });
+            k.programs.forEach(function (x) {
+                var c = card(x);
+                if (x.winner) { c.classList.add('win'); c.querySelector('.art').appendChild(el('span', { 'class': 'cl-place', text: PLACE[x.winner - 1] || x.winner + 'th place' })); }
+                grid.appendChild(c);
+            });
+            sec.appendChild(grid);
+        }
+    }
+    // enter one of your programs (not hidden ones: everyone should see an entry)
+    function enter(k, done) {
+        if (!config.me) return needSignIn('Sign in to enter the contest.');
+        S.call('/lab/by?id=' + config.me.id).then(function (j) {
+            var mine = j.programs.filter(function (x) { return !x.hidden; });
+            dialog('Enter \u201C' + k.title + '\u201D', function (box, close) {
+                if (!mine.length) {
+                    box.appendChild(el('p', { 'class': 'cl-note', text: 'You have no programs in the lists yet. Make one (or show a hidden one), then come back.' }));
+                    box.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', '', close)]));
+                    return;
+                }
+                var sel = el('select', { 'class': 'cl-input' }, mine.map(function (x) { return el('option', { value: x.id, text: x.title + ' (' + FMT[x.format] + ')' }); }));
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(el('label', { text: 'Your program' }));
+                box.appendChild(sel);
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'One entry each: entering another one swaps it.' }));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Enter it', 'go', function () {
+                    S.call('/lab/contest/enter', { id: k.id, pid: sel.value }).then(function (r) { close(); toast('You\u2019re in!'); done(r.contest); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }, function (e) { toast(errText(e), true); });
+    }
+    function pickWinners(k, done) {
+        dialog('Pick the winners', function (box, close) {
+            var order = (k.winners || []).slice();
+            var list = el('div');
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'Tick them in order: the first you tick is 1st place.' }));
+            box.appendChild(list);
+            function draw() {
+                list.innerHTML = '';
+                k.programs.forEach(function (x) {
+                    var cb = el('input', { type: 'checkbox' });
+                    cb.checked = order.indexOf(x.id) >= 0;
+                    cb.onchange = function () { var i = order.indexOf(x.id); if (i >= 0) order.splice(i, 1); else order.push(x.id); draw(); };
+                    var place = order.indexOf(x.id);
+                    list.appendChild(el('label', { 'class': 'cl-check' }, [cb, x.title + ' by ' + x.author.name + (place >= 0 ? '  \u2014 ' + (PLACE[place] || (place + 1) + 'th place') : '')]));
+                });
+            }
+            draw();
+            var err = el('div', { 'class': 'cl-err' });
+            box.appendChild(err);
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Save winners', 'go', function () {
+                S.call('/lab/contest/winners', { id: k.id, winners: order }).then(function (j) { close(); done(j.contest); }, function (e) { err.textContent = errText(e); });
+            })]));
+        });
     }
 
     // ---- which page ----
@@ -621,6 +1053,8 @@
                 root.appendChild(link('', '← Code Lab'));
             });
         } else if (q.get('new') && FMT[q.get('new')]) bench(null, q.get('new'));
+        else if (q.get('contest')) contestPage(q.get('contest'));
+        else if (q.get('contests')) contestsPage();
         else if (q.get('by')) creator(q.get('by'));
         else browse(q);
     }
