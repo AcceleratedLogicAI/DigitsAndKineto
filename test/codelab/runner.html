@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<!-- [2026-12-16] DK CODE LAB: THE RUNNER. People's programs run here, and nowhere else.
+     Code Lab (codelab.js) makes each run's frame from this page's text: an
+     <iframe sandbox="allow-scripts" srcdoc="(this page)">, no
+     allow-same-origin, so it has an origin of its own that matches nothing ("null"). The
+     program can't read the website's storage (the D&K key), cookies or pages, can't open
+     windows, move the page or send forms, and this policy lets it reach nothing on the
+     internet but the pinned ProcessingJS and p5.js files. A new frame for every run.
+     Opened any other way (on its own, or in someone else's page without the sandbox) it runs
+     nothing: then it would have the website's own origin.
+     (Before Code Lab is public this page should move to a site of its own, as Khan Academy's
+     kasandbox.org: see docs/code-lab.) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Code Lab runner</title>
+<style>
+html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; width: 100%; height: 100%; }
+canvas { display: block; outline: none; }
+iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff; }
+.cl-stop { font: 14px system-ui, sans-serif; color: #333; padding: 16px; }
+</style>
+</head>
+<body>
+<script>
+(function () {
+    // (not strict: Khan Academy's programs need "with", see runPjs)
+    // the pinned runtimes (never an unversioned address)
+    var PJS = 'https://cdnjs.cloudflare.com/ajax/libs/processing.js/1.6.6/processing.min.js';
+    var P5 = 'https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.1/p5.min.js';
+    // only inside Code Lab's sandbox: there, this page's origin is "null"
+    if (window.origin !== 'null' || window.parent === window) {
+        document.body.innerHTML = '<p class="cl-stop">This page only runs programs inside DK Code Lab.</p>';
+        return;
+    }
+    var up = window.parent, nonce = null, started = false, seen = {}, nSeen = 0;
+    function post(type, data) {
+        data = data || {};
+        data.type = type;
+        data.nonce = nonce;
+        try { up.postMessage(data, '*'); } catch (e) {}
+    }
+    // an error, with its line in the program when the browser says (program.js: see below)
+    function lineOf(err) {
+        var m = err && err.stack && /(?:program|js-file)\.js:(\d+)/.exec(err.stack);
+        return m ? Number(m[1]) : 0;
+    }
+    function report(err, line) {
+        var msg = err && err.message ? (err.name && err.name !== 'Error' ? err.name + ': ' : '') + err.message : String(err);
+        line = line || lineOf(err);
+        var k = msg + '|' + line;
+        if (seen[k] || nSeen > 30) return; // (an error in draw would come 60 times a second)
+        seen[k] = 1; nSeen++;
+        post('error', { message: msg.slice(0, 500), line: line });
+    }
+    var checking = false;
+    window.addEventListener('error', function (ev) {
+        ev.preventDefault();
+        if (checking) return;
+        // (a runtime's own error with no details: the program's error came through it)
+        if (!ev.error && /^Script error\.?$/.test(ev.message)) return report('Error (no details from the browser).');
+        report(ev.error || ev.message, ev.error ? 0 : ev.lineno);
+    });
+    // code that can't even be read (a typo): its line, from the browser reading it as a script
+    // without running it (an eval's SyntaxError has no line)
+    function readable(src) {
+        try { new Function(src); return true; } catch (e) {
+            if (!(e instanceof SyntaxError)) return true;
+            var line = 0;
+            var h = function (ev) { line = ev.lineno - 1; };
+            checking = true;
+            window.addEventListener('error', h);
+            var s = document.createElement('script');
+            s.textContent = 'void function () {\n' + src + '\n};';
+            document.head.appendChild(s);
+            s.remove();
+            window.removeEventListener('error', h);
+            checking = false;
+            report(e, line > 0 ? line : 0);
+            return false;
+        }
+    }
+    window.addEventListener('unhandledrejection', function (ev) { report(ev.reason); });
+    // console.log and the rest show under the program
+    ['log', 'info', 'warn', 'error'].forEach(function (k) {
+        var was = console[k];
+        console[k] = function () {
+            var t = [].map.call(arguments, function (a) { try { return typeof a === 'object' ? JSON.stringify(a) : String(a); } catch (e) { return String(a); } }).join(' ');
+            post('log', { text: t.slice(0, 1000), level: k });
+            try { was.apply(console, arguments); } catch (e) {}
+        };
+    });
+    // ---- loop protection: a loop that runs for 2.5 seconds without the page drawing a frame
+    // is stopped (an endless loop would freeze Code Lab's page too) ----
+    var lpStart = Date.now();
+    (function tick() { lpStart = Date.now(); requestAnimationFrame(tick); })();
+    window.__lp = function () {
+        if (Date.now() - lpStart > 2500) { lpStart = Date.now(); throw new Error('A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end.'); }
+    };
+    // __lp(); put at the start of every for, while and do loop with { } (strings, comments and
+    // template text skipped). If that breaks the code somehow, the code runs as it was.
+    function protect(src) {
+        var out = '', i = 0, n = src.length, last = '';
+        var word = function (at, w) { return src.substr(at, w.length) === w && !/[\w$]/.test(src.charAt(at + w.length)) && !/[\w$.]/.test(src.charAt(at - 1)); };
+        var skipStr = function (at) { var q = src.charAt(at), j = at + 1; while (j < n && src.charAt(j) !== q) { if (src.charAt(j) === '\\') j++; j++; } return j + 1; };
+        while (i < n) {
+            var c = src.charAt(i), d = src.charAt(i + 1);
+            if (c === '/' && d === '/') { var e1 = src.indexOf('\n', i); if (e1 < 0) e1 = n; out += src.slice(i, e1); i = e1; continue; }
+            if (c === '/' && d === '*') { var e2 = src.indexOf('*/', i + 2); e2 = e2 < 0 ? n : e2 + 2; out += src.slice(i, e2); i = e2; continue; }
+            if (c === '"' || c === "'" || c === '`') { var e3 = skipStr(i); out += src.slice(i, e3); i = e3; continue; }
+            if (word(i, 'do')) {
+                var j0 = i + 2; while (/\s/.test(src.charAt(j0))) j0++;
+                if (src.charAt(j0) === '{') { out += src.slice(i, j0 + 1) + '__lp();'; i = j0 + 1; continue; }
+            }
+            var kw = word(i, 'for') ? 'for' : word(i, 'while') ? 'while' : '';
+            if (kw) {
+                var j = i + kw.length; while (/\s/.test(src.charAt(j))) j++;
+                if (src.charAt(j) === '(') {
+                    var depth = 0, k = j;
+                    for (; k < n; k++) {
+                        var ch = src.charAt(k);
+                        if (ch === '"' || ch === "'" || ch === '`') { k = skipStr(k) - 1; continue; }
+                        if (ch === '(') depth++;
+                        else if (ch === ')' && --depth === 0) break;
+                    }
+                    var b = k + 1; while (/\s/.test(src.charAt(b))) b++;
+                    if (src.charAt(b) === '{') { out += src.slice(i, b + 1) + '__lp();'; i = b + 1; continue; }
+                }
+            }
+            out += c; i++;
+        }
+        return out;
+    }
+    function guarded(src) {
+        var p = protect(src);
+        if (p === src) return src;
+        try { new Function(p); return p; } catch (e) { try { new Function(src); } catch (e2) { return src; } return src; }
+    }
+    function load(src, done) {
+        var s = document.createElement('script');
+        s.src = src;
+        s.crossOrigin = 'anonymous';
+        s.onload = done;
+        s.onerror = function () { report('Couldn’t load the program’s runtime (offline?).'); };
+        document.head.appendChild(s);
+    }
+
+    // ---- ProcessingJS, as close to Khan Academy as we can: angles in degrees, draw =
+    // function () {...} and the other events set by assignment, mouseIsPressed and
+    // keyIsPressed, println and debug to the console under the program ----
+    var EVENTS = ['draw', 'mouseClicked', 'mousePressed', 'mouseReleased', 'mouseMoved', 'mouseDragged', 'mouseOver', 'mouseOut', 'mouseScrolled', 'keyPressed', 'keyReleased', 'keyTyped'];
+    var told = {};
+    function once(k, t) { if (!told[k]) { told[k] = 1; post('log', { text: t, level: 'warn' }); } }
+    function ka(p) {
+        p.angleMode = 'degrees';
+        var D = function () { return p.angleMode === 'degrees' ? Math.PI / 180 : 1; };
+        ['sin', 'cos', 'tan'].forEach(function (k) { p[k] = function (a) { return Math[k](a * D()); }; });
+        ['asin', 'acos', 'atan'].forEach(function (k) { p[k] = function (x) { return Math[k](x) / D(); }; });
+        p.atan2 = function (y, x) { return Math.atan2(y, x) / D(); };
+        var rotate = p.rotate, arc = p.arc;
+        p.rotate = function (a) { return rotate.call(p, a * D()); };
+        p.arc = function (x, y, w, h, a, b, m) { return arc.call(p, x, y, w, h, a * D(), b * D(), m); };
+        p.println = p.print = p.debug = function () { post('log', { text: [].map.call(arguments, String).join(' ').slice(0, 1000) }); };
+        Object.defineProperty(p, 'mouseIsPressed', { get: function () { return !!p.__mousePressed; }, configurable: true });
+        Object.defineProperty(p, 'keyIsPressed', { get: function () { return !!p.__keyPressed; }, configurable: true });
+        p.getImage = function () { once('img', 'Khan Academy’s images aren’t in Code Lab yet: getImage gives a blank image.'); return p.createImage(1, 1, p.ARGB); };
+        p.getSound = function () { once('snd', 'Khan Academy’s sounds aren’t in Code Lab yet.'); return {}; };
+        p.playSound = function () {};
+        p.Program = { restart: function () { post('restart'); } };
+    }
+    function runPjs(code) {
+        if (!readable(code)) return;
+        load(PJS, function () {
+            var canvas = document.createElement('canvas');
+            canvas.width = 400; canvas.height = 400;
+            canvas.tabIndex = 0;
+            document.body.appendChild(canvas);
+            var src = guarded(code);
+            try {
+                new Processing(canvas, function (p) {
+                    p.size(400, 400);
+                    p.frameRate(60);
+                    ka(p);
+                    var grab = null;
+                    // the program runs inside "with" this: Processing's functions and values by
+                    // name, as on Khan Academy. The event names fall through, so the program's own
+                    // draw = function () {...} (or function draw() {...}) is found by grab, also
+                    // when the program changes it later.
+                    var scope = new Proxy(p, {
+                        has: function (t, k) { return typeof k === 'string' && EVENTS.indexOf(k) < 0 && k in t; },
+                        get: function (t, k) { return k === Symbol.unscopables ? undefined : t[k]; },
+                        set: function (t, k, v) { t[k] = v; return true; }
+                    });
+                    var tail = '\n;__setGrab(function () { return {' + EVENTS.map(function (k) { return k + ': typeof ' + k + ' === "function" ? ' + k + ' : null'; }).join(', ') + '}; });\n//# sourceURL=program.js';
+                    var __setGrab = function (f) { grab = f; };
+                    try { (function () { with (scope) { eval(src + tail); } })(); } catch (err) { report(err); }
+                    EVENTS.forEach(function (k) {
+                        p[k] = function () {
+                            var f = grab && grab()[k];
+                            if (f) try { return f.apply(this, arguments); } catch (err) { report(err); }
+                        };
+                    });
+                });
+            } catch (err) { report(err); }
+            canvas.focus();
+        });
+    }
+    // ---- p5.js: the program's setup and draw at the top level, as in p5's own editor ----
+    function runP5(code) {
+        if (!readable(code)) return;
+        load(P5, function () {
+            try { (0, eval)(guarded(code) + '\n//# sourceURL=program.js'); } catch (err) { report(err); return; }
+            if (typeof window.setup === 'function' || typeof window.draw === 'function') {
+                try { new window.p5(); } catch (err) { report(err); }
+            }
+        });
+    }
+    // ---- HTML: the page in a frame of its own (with the same rules), its CSS and JS put in ----
+    function runHtml(files) {
+        var policy = document.querySelector('meta[http-equiv]').getAttribute('content');
+        var boot = '<meta http-equiv="Content-Security-Policy" content="' + policy + '"><script>(function(){' +
+            'var up=parent,seen={};' +
+            'function post(d){try{up.postMessage(d,"*")}catch(e){}}' +
+            'addEventListener("error",function(ev){var e=ev.error,m=e&&e.stack&&/js-file\\.js:(\\d+)/.exec(e.stack),t=e&&e.message?e.message:String(ev.message);if(seen[t])return;seen[t]=1;post({type:"error",message:t,line:m?Number(m[1]):0,file:m?"js":"html"})});' +
+            '["log","info","warn","error"].forEach(function(k){var w=console[k];console[k]=function(){post({type:"log",level:k,text:[].map.call(arguments,function(a){try{return typeof a==="object"?JSON.stringify(a):String(a)}catch(e){return String(a)}}).join(" ").slice(0,1000)});try{w.apply(console,arguments)}catch(e){}}});' +
+            'var s=Date.now();(function t(){s=Date.now();requestAnimationFrame(t)})();' +
+            'window.__lp=function(){if(Date.now()-s>2500){s=Date.now();throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end.")}};' +
+            '})();<\/script>';
+        var html = String(files.html || '');
+        var css = '<style>\n' + String(files.css || '').replace(/<\/style/gi, '<\\/style') + '\n</style>';
+        var js = '<script>' + guarded(String(files.js || '')).replace(/<\/script/gi, '<\\/script') + '\n//# sourceURL=js-file.js\n<\/script>';
+        html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + boot; }) : boot + html;
+        html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, css + '</head>') : html.replace(boot, boot + css);
+        html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, js + '</body>') : html + js;
+        var f = document.createElement('iframe');
+        f.setAttribute('sandbox', 'allow-scripts');
+        f.title = 'Program';
+        window.addEventListener('message', function (e) {
+            if (e.source !== f.contentWindow) return;
+            var d = e.data;
+            if (d && d.type === 'log') post('log', { text: String(d.text || ''), level: d.level });
+            else if (d && d.type === 'error') post('error', { message: String(d.message || ''), line: Number(d.line) || 0, file: d.file === 'js' ? 'js' : 'html' });
+        });
+        f.srcdoc = html;
+        document.body.appendChild(f);
+    }
+
+    // ---- one run per frame: the first "run" message from Code Lab's page, nothing else ----
+    window.addEventListener('message', function (e) {
+        if (e.source !== up || started) return;
+        var d = e.data;
+        if (!d || d.type !== 'run' || typeof d.nonce !== 'string' || !d.files) return;
+        started = true;
+        nonce = d.nonce;
+        try {
+            if (d.format === 'pjs') runPjs(String(d.files.js || ''));
+            else if (d.format === 'p5') runP5(String(d.files.js || ''));
+            else if (d.format === 'html') runHtml(d.files);
+        } catch (err) { report(err); }
+    });
+    up.postMessage({ type: 'ready' }, '*');
+})();
+</script>
+</body>
+</html>
