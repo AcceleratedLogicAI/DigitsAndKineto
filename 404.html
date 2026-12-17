@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A D&K account's profile: their Code Lab programs, bio and subpage.">
+    <meta name="theme-color" content="#06070d">
+    <meta name="robots" content="noindex">
+    <title>Profile</title>
+    <!-- [2026-12-17] THE SITE'S 404 PAGE. /profile/NAME (a profile) comes here, as there's no
+         page for each name: it is profile/index.html (keep the two the same), and codelab.js
+         reads the name from the address. Any other address that isn't there: "Not found". -->
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Bricolage+Grotesque:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/site.css">
+    <link rel="stylesheet" href="/assets/dk-names.css">
+    <link rel="stylesheet" href="/codelab/codelab.css">
+</head>
+<body>
+    <header data-site-header data-site-root="/" data-current="profile"></header>
+
+    <main class="page cl-page">
+        <section id="cl" aria-live="polite">
+            <p class="cl-wait">Loading&hellip;</p>
+        </section>
+    </main>
+
+    <script src="/assets/site.js"></script>
+    <script src="/assets/dk-scores.js"></script>
+    <script src="/assets/dk-names.js"></script>
+    <script>
+        // (not a profile: the page isn't here)
+        if (!/^\/profile\/[^\/]+\/?$/.test(location.pathname)) document.getElementById("cl").innerHTML = "<h1 class=\"cl-h1\">Not found</h1><p class=\"cl-lede\">There's no page at this address. <a class=\"cl-link\" href=\"/\">Go to the home page</a></p>";
+    </script>
+    <script src="/codelab/codelab.js"></script>
+</body>
+</html>

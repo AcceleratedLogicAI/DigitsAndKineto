@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A D&K account's profile: their Code Lab programs, bio and subpage.">
+    <meta name="theme-color" content="#06070d">
+    <title>Profile</title>
+    <!-- [2026-12-17] PROFILES: /profile/NAME. GitHub Pages (and the Cloudflare copy) have no page
+         for each name, so /404.html is this same page, and codelab.js reads the name from the
+         address. This one is /profile/ itself (your own profile, or ?u=NAME). Paths start at
+         the site's top: the address can be one folder deeper. -->
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Bricolage+Grotesque:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/site.css">
+    <link rel="stylesheet" href="/assets/dk-names.css">
+    <link rel="stylesheet" href="/codelab/codelab.css">
+</head>
+<body>
+    <header data-site-header data-site-root="/" data-current="profile"></header>
+
+    <main class="page cl-page">
+        <section id="cl" aria-live="polite">
+            <p class="cl-wait">Loading&hellip;</p>
+        </section>
+    </main>
+
+    <script src="/assets/site.js"></script>
+    <script src="/assets/dk-scores.js"></script>
+    <script src="/assets/dk-names.js"></script>
+    <script src="/codelab/codelab.js"></script>
+</body>
+</html>

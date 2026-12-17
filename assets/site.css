@@ -320,6 +320,28 @@ button { font: inherit; }
     .slant-btn { padding: 0 16px; font-size: 0.95rem; }
 }
 
+/* [2026-12-17] top right: who's signed in, with a menu and a count of new notifications */
+.site-user { flex: 0 0 auto; position: relative; margin-left: auto; }
+.site-user-btn { appearance: none; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 6px; border: 1.5px solid var(--border-strong); border-radius: 22px; background: #0c0f1a; color: var(--text); font: 700 0.95rem var(--font-head); text-decoration: none; cursor: pointer; white-space: nowrap; position: relative; }
+a.site-user-btn { padding: 0 16px; }
+.site-user-btn:hover { border-color: rgba(255, 255, 255, 0.45); }
+.site-user-av { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--dk-red, #fd3a40), #2c8aff); flex: none; }
+.site-user-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.site-user-caret { font-size: 0.75rem; opacity: 0.7; }
+.site-user-count { position: absolute; top: -6px; left: 26px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #fd3a40; color: #fff; font: 800 11px/20px var(--font-body); text-align: center; box-shadow: 0 0 0 2px #06070d; }
+.site-user-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 2300; min-width: 200px; padding: 6px; border-radius: 12px; background: #151827; border: 1.5px solid var(--border-strong); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); }
+.site-user-menu a { display: flex; justify-content: space-between; align-items: center; padding: 9px 11px; border-radius: 8px; color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.92rem; }
+.site-user-menu a:hover { background: rgba(255, 255, 255, 0.07); }
+.site-user-menu b { background: #fd3a40; color: #fff; border-radius: 9px; padding: 1px 7px; font-size: 0.75rem; }
+/* (six buttons and the name beside the logo: each button a little narrower) */
+@media (min-width: 721px) {
+    .site-header { gap: clamp(10px, 1.6vw, 26px); }
+    .scene-nav { gap: clamp(6px, 0.9vw, 14px); }
+    .slant-btn { padding: 0 clamp(10px, 1.3vw, 22px); font-size: clamp(0.82rem, 0.95vw, 1rem); }
+}
+@media (min-width: 721px) and (max-width: 1100px) { .home-label { display: none; } .site-user-name { display: none; } .site-user-btn { padding: 0 8px 0 5px; } }
+@media (max-width: 720px) { .site-user-name { max-width: 90px; } }
+
 /* Small slanted button variant (used inside pages). */
 .slant-btn.slant-sm { height: 42px; flex: 0 0 auto; max-width: none; padding: 0 22px; font-size: 0.92rem; }
 

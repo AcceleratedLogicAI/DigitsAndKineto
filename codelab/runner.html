@@ -12,8 +12,12 @@
      internet but the pinned ProcessingJS, p5.js and Acorn files.
      Opened any other way (on its own, or in someone else's page without the sandbox) it runs
      nothing: then it would have the website's own origin.
-     (Before Code Lab is public this page should move to a site of its own, as Khan Academy's
-     kasandbox.org: see docs/code-lab.)
+     (This page should move to a site of its own, as Khan Academy's kasandbox.org: see
+     docs/code-lab.)
+
+     [2026-12-17] Also: a ProcessingJS program's canvas size (400, 500 or 600 wide and high),
+     the thumbnail (Code Lab asks for one when the program is saved: the canvas, 250 x 250, as
+     a JPEG), and the full-tab view (full.html: the program fills the tab).
 
      Live editing: while a ProcessingJS or p5.js program runs, Code Lab sends each edit here.
      When only functions changed (draw, a screen's function, anything written as
@@ -27,6 +31,9 @@ html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; width: 1
 canvas { display: block; outline: none; }
 iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff; }
 .cl-stop { font: 14px system-ui, sans-serif; color: #333; padding: 16px; }
+/* (the full-tab view: a canvas in the middle) */
+body.full { display: flex; align-items: center; justify-content: center; background: #15171f; }
+body.full.html { display: block; background: #fff; }
 </style>
 </head>
 <body>
@@ -44,7 +51,7 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
         return;
     }
     var up = window.parent, nonce = null, started = false, seen = {}, nSeen = 0;
-    var format = '', flags = {};
+    var format = '', flags = {}, size = { w: 400, h: 400 };
     var LIVE = null; // (a running ProcessingJS or p5.js program: see live editing)
     function post(type, data) {
         data = data || {};
@@ -173,6 +180,10 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
             } else if (n.type === 'VariableDeclaration') {
                 if (!n.declarations.every(function (d) { return d.id.type === 'Identifier'; })) { p.bad = true; return p; }
                 p.names = n.declarations.map(function (d) { return d.id.name; });
+                // (var x; with no starting value: [2026-12-17] for ProcessingJS, a name Processing
+                // already has stays Processing's, as on Khan Academy: var externals; then
+                // externals.context is the canvas's 2D context)
+                p.bare = n.declarations.filter(function (d) { return !d.init; }).map(function (d) { return d.id.name; });
                 p.kind = n.declarations.length === 1 && isFn(n.declarations[0].init) ? 'fn' : 'var';
             }
             return p;
@@ -264,12 +275,14 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
         var ps = pieces(code, parse(code));
         load(PJS, function () {
             var canvas = document.createElement('canvas');
-            canvas.width = 400; canvas.height = 400;
+            canvas.width = size.w; canvas.height = size.h;
             canvas.tabIndex = 0;
             document.body.appendChild(canvas);
             try {
                 new Processing(canvas, function (p) {
-                    p.size(400, 400);
+                    p.size(size.w, size.h);
+                    // (Khan Academy's: the canvas, its 2D context and the sketch)
+                    if (!p.externals || !p.externals.context) p.externals = { canvas: canvas, context: canvas.getContext('2d'), sketch: p.externals && p.externals.sketch };
                     p.frameRate(60);
                     ka(p);
                     var names = {};
@@ -286,7 +299,7 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
                         set: function (t, k, v) { if (k in G || !(k in p)) G[k] = v; else p[k] = v; return true; }
                     });
                     var exec = function () { with (scope) { return eval(arguments[0]); } };
-                    var declare = function (list) { list.forEach(function (x) { x.names.forEach(function (n) { if (!(n in G)) G[n] = undefined; }); }); };
+                    var declare = function (list) { list.forEach(function (x) { x.names.forEach(function (n) { if (!(n in G) && !(x.bare && x.bare.indexOf(n) >= 0 && n in p)) G[n] = undefined; }); }); };
                     LIVE = { pieces: ps, exec: exec, declare: declare };
                     declare(ps);
                     var run = program(code, ps, 'pjs');
@@ -303,7 +316,7 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
                     });
                 });
             } catch (err) { report(err); }
-            canvas.focus();
+            try { canvas.focus({ preventScroll: true }); } catch (e) {} // (not scrolling Code Lab's page to it)
         });
     }
     // ---- p5.js: the program's setup and draw at the top level, as in p5's own editor ----
@@ -332,6 +345,7 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
             '["log","info","warn","error"].forEach(function(k){var w=console[k];console[k]=function(){post({type:"log",level:k,text:[].map.call(arguments,function(a){try{return typeof a==="object"?JSON.stringify(a):String(a)}catch(e){return String(a)}}).join(" ").slice(0,1000)});try{w.apply(console,arguments)}catch(e){}}});' +
             'var s=Date.now();(function t(){s=Date.now();requestAnimationFrame(t)})();' +
             'window.__lp=function(){if(Date.now()-s>2500){s=Date.now();throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
+            'var shot=' + SHOT + ';addEventListener("message",function(e){if(e.source===up&&e.data&&e.data.type==="shot")post({type:"shot",url:shot()})});' +
             '})();<\/script>';
         var html = String(files.html || '');
         var css = '<style>\n' + String(files.css || '').replace(/<\/style/gi, '<\\/style') + '\n</style>';
@@ -347,10 +361,21 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
             var d = e.data;
             if (d && d.type === 'log') post('log', { text: String(d.text || ''), level: d.level });
             else if (d && d.type === 'error') post('error', { message: String(d.message || ''), line: Number(d.line) || 0, file: d.file === 'js' ? 'js' : 'html', runtime: true });
+            else if (d && d.type === 'shot') post('shot', { url: String(d.url || '') });
         });
+        inner = f;
         f.srcdoc = html;
         document.body.appendChild(f);
     }
+
+    // ---- a thumbnail: the canvas (the biggest one), 250 x 250, cropped to the middle, as a
+    // JPEG of at most about 60 KB. (The same code goes into an HTML program's frame.) ----
+    var SHOT = 'function(){var cs=[].slice.call(document.querySelectorAll("canvas")).filter(function(c){return c.width>0&&c.height>0});' +
+        'if(!cs.length)return"";cs.sort(function(a,b){return b.width*b.height-a.width*a.height});var c=cs[0],o=document.createElement("canvas");o.width=o.height=250;' +
+        'var x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,250,250);var k=Math.max(250/c.width,250/c.height);' +
+        'try{x.drawImage(c,(250-c.width*k)/2,(250-c.height*k)/2,c.width*k,c.height*k);var q=.72,u=o.toDataURL("image/jpeg",q);while(u.length>78000&&q>.2){q-=.15;u=o.toDataURL("image/jpeg",q)}return u}catch(e){return""}}';
+    var shot = (0, eval)('(' + SHOT + ')');
+    var inner = null; // (an HTML program's frame)
 
     // ---- messages from Code Lab's page (and only from it): one "run" per frame, then
     // "update" with each edit (live editing) ----
@@ -358,6 +383,11 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
         if (e.source !== up) return;
         var d = e.data;
         if (!d || typeof d !== 'object') return;
+        if (d.type === 'shot') {
+            if (!started || d.nonce !== nonce) return;
+            if (inner) { try { inner.contentWindow.postMessage({ type: 'shot' }, '*'); } catch (err) { post('shot', { url: '' }); } return; }
+            return post('shot', { url: shot() });
+        }
         if (d.type === 'update') {
             if (!started || d.nonce !== nonce || !d.files) return;
             if (!LIVE || format === 'html') return post('live', { result: 'rerun' });
@@ -370,6 +400,8 @@ iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff;
         nonce = d.nonce;
         format = d.format;
         flags = flagsOf(d.files.js);
+        if (d.canvas && [400, 500, 600].indexOf(d.canvas.w) >= 0 && [400, 500, 600].indexOf(d.canvas.h) >= 0) size = { w: d.canvas.w, h: d.canvas.h };
+        if (d.full) document.body.className = 'full ' + format;
         load(ACORN, function () {
             try {
                 if (d.format === 'pjs') runPjs(String(d.files.js || ''));

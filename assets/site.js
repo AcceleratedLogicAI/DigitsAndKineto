@@ -52,6 +52,7 @@
         html += '</nav><div class="nav-scrollbar" aria-hidden="true"><span></span></div>';
         header.innerHTML = html;
         navScrollbar(header);
+        userMenu(header, root);
 
         header.querySelectorAll('.slant-btn.is-locked').forEach(function (btn) {
             btn.addEventListener('click', function () {
@@ -61,6 +62,61 @@
             });
             btn.addEventListener('animationend', function () { btn.classList.remove('wobble'); });
         });
+    }
+
+    // [2026-12-17] Top right: who's signed in (their D&K username). A click opens a menu: their
+    // profile, their notifications (Code Lab's: comments on their programs, replies to them,
+    // posts on subpages they follow) and the Account page. A red count on the name when there
+    // are new notifications. Signed out: Sign in (the Account page).
+    // (Pages with dk-scores.js use DKScores; the others read the same saved sign-in.)
+    var API0 = 'https://party.digitsandkineto.com/scores';
+    function saved(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function userMenu(header, root) {
+        var box = document.createElement('div');
+        box.className = 'site-user';
+        header.appendChild(box);
+        var count = 0, open = false;
+        var me = function () {
+            if (window.DKScores) return window.DKScores.player;
+            try { return JSON.parse(saved('dk.scores.me') || 'null'); } catch (e) { return null; }
+        };
+        var esc = function (t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+        function draw() {
+            var p = me();
+            if (!p) {
+                box.innerHTML = '<a class="site-user-btn" href="' + root + 'account/">Sign in</a>';
+                return;
+            }
+            var n = count > 99 ? '99+' : String(count);
+            box.innerHTML = '<button type="button" class="site-user-btn" aria-haspopup="true" aria-expanded="' + open + '">' +
+                '<span class="site-user-av" aria-hidden="true"></span><span class="site-user-name">' + esc(p.name) + '</span>' +
+                (count ? '<span class="site-user-count" aria-label="' + n + ' new notifications">' + n + '</span>' : '') + '<span class="site-user-caret" aria-hidden="true">\u25BE</span></button>' +
+                (open ? '<div class="site-user-menu" role="menu">' +
+                    '<a role="menuitem" href="' + root + 'profile/' + encodeURIComponent(p.name) + '">My profile</a>' +
+                    '<a role="menuitem" href="' + root + 'codelab/?notes=1">Notifications' + (count ? ' <b>' + n + '</b>' : '') + '</a>' +
+                    '<a role="menuitem" href="' + root + 'codelab/">Code Lab</a>' +
+                    '<a role="menuitem" href="' + root + 'account/">Account</a></div>' : '');
+            box.querySelector('button').addEventListener('click', function () { open = !open; draw(); });
+        }
+        document.addEventListener('mousedown', function (e) { if (open && !box.contains(e.target)) { open = false; draw(); } });
+        document.addEventListener('keydown', function (e) { if (open && e.key === 'Escape') { open = false; draw(); } });
+        function poll() {
+            var key = saved('dk.scores.key');
+            if (!me() || !key || document.hidden) return;
+            var get = window.DKScores ? window.DKScores.call('/lab/notes/count') : fetch((saved('dk.scores.api') || API0) + '/api/lab/notes/count', { headers: { 'X-DK-Key': key }, cache: 'no-store' }).then(function (r) { return r.json(); });
+            get.then(function (j) { var n = Number(j && j.unseen) || 0; if (n !== count) { count = n; draw(); } }, function () {});
+        }
+        draw();
+        // (after the page's other scripts: DKScores, if it has it)
+        var start = function () {
+            draw();
+            if (window.DKScores) window.DKScores.on(function () { count = 0; draw(); poll(); });
+            poll();
+            setInterval(poll, 90000);
+            document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+            window.addEventListener('dk-notes', function (e) { count = Number(e.detail) || 0; draw(); });
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
     }
 
     // Phones: the buttons scroll sideways, and a thin bar under them shows where you are
