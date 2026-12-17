@@ -386,12 +386,15 @@
             default: return String(e.reason || 'Something\u2019s wrong here.');
         }
     }
-    function lintJs(code, fmt, file) {
+    // (libs: an HTML program loads scripts from jsDelivr or GitHub, whose names Error Guy can't
+    // know, so he doesn't say a name isn't defined)
+    function lintJs(code, fmt, file, libs) {
         var names = fmt === 'html' ? [] : namesOf(fmt);
-        var opts = { esversion: 11, undef: !!names, browser: fmt === 'html', devel: true, laxbreak: true, loopfunc: true, sub: true, evil: true, maxerr: 200 };
+        var opts = { esversion: 11, undef: !!names && !libs, browser: fmt === 'html', devel: true, laxbreak: true, loopfunc: true, sub: true, evil: true, maxerr: 200 };
         QUIET.forEach(function (c) { opts['-' + c] = true; });
         var predef = {};
-        (names || []).concat(EVENT_NAMES[fmt] || []).forEach(function (n) { predef[n] = true; });
+        // ([2026-12-17] localStorage and sessionStorage: every program has its own, see program-store.js)
+        (names || []).concat(EVENT_NAMES[fmt] || [], ['localStorage', 'sessionStorage']).forEach(function (n) { predef[n] = true; });
         try { window.JSHINT(code, opts, predef); } catch (e) { return []; }
         var data = window.JSHINT.data() || {};
         var mine = (data.globals || []).concat((data.functions || []).map(function (f) { return f.name; }));
@@ -446,7 +449,7 @@
     }
     function lint(files, fmt) {
         return loadHint().then(function () {
-            var out = fmt === 'html' ? lintHtml(files.html || '').concat(lintCss(files.css || ''), lintJs(files.js || '', 'html', 'js')) : lintJs(files.js || '', fmt, 'js');
+            var out = fmt === 'html' ? lintHtml(files.html || '').concat(lintCss(files.css || ''), lintJs(files.js || '', 'html', 'js', /<script[^>]*\ssrc\s*=/i.test(files.html || ''))) : lintJs(files.js || '', fmt, 'js');
             return out.slice(0, 100);
         }, function () { return []; });
     }
@@ -493,8 +496,20 @@
         return runnerHtml;
     }
     // on: { restart(), names(list), error(d), live(result), frame(iframe) }
+    // ---- [2026-12-17] each program's own localStorage: program-store.js (full.html uses it too) ----
+    var PS = window.DKProgramStore || { get: function () { return {}; }, put: function () {} };
+    var storeGet = PS.get, storePut = PS.put;
+
     function runner(holder, consoleBox, format, on) {
         var frame = null, nonce = '', lines = 0, shotWait = null;
+        // (its saves: at most one write every half second, and the last one when it stops)
+        var storeT = 0, storeNext = null;
+        function storeFlush() { clearTimeout(storeT); storeT = 0; if (storeNext) { storePut(storeNext.k, storeNext.d); storeNext = null; } }
+        function storeLater(d) {
+            if (!on.storeKey) return;
+            storeNext = { k: on.storeKey(), d: d };
+            if (!storeT) storeT = setTimeout(storeFlush, 500);
+        }
         function log(text, cls) {
             if (lines > 300) return;
             lines++;
@@ -507,11 +522,12 @@
             if (!d || typeof d !== 'object') return;
             if (d.type === 'ready' && !frame.sent) {
                 frame.sent = true;
-                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas }, '*');
+                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, store: on.storeKey ? storeGet(on.storeKey()) : {} }, '*');
                 return;
             }
             if (d.nonce !== nonce) return;
             if (d.type === 'names') { on.names(d.names); return; }
+            if (d.type === 'store') { storeLater(d.data); return; }
             if (d.type === 'live') { if (d.result === 'rerun') on.restart(); else on.live(d.result); return; }
             // (a thumbnail, only when one was asked for: a JPEG data: URL, nothing else)
             if (d.type === 'shot') { if (shotWait) { var u = String(d.url || ''); shotWait(/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u) && u.length < 90000 ? u : ''); } return; }
@@ -522,8 +538,10 @@
             } else if (d.type === 'restart' && Date.now() - frame.at > 1000) on.restart(); // (Program.restart(): at most once a second)
         }
         window.addEventListener('message', onMsg);
+        window.addEventListener('pagehide', storeFlush);
         return {
             run: function (files, canvas) {
+                storeFlush();
                 if (frame) frame.remove();
                 consoleBox.innerHTML = '';
                 lines = 0;
@@ -532,9 +550,21 @@
                 f.files = JSON.parse(JSON.stringify(files));
                 f.canvas = canvas || null;
                 f.at = Date.now();
-                holder.appendChild(f);
-                if (on.frame) on.frame(f);
-                getRunner().then(function (html) { if (frame === f) f.srcdoc = html; }, function (e) { log(errText(e), 'err'); });
+                // ([2026-12-17] a program that sends its frame to another page or site: stopped.
+                // The frame loads once, the runner (it's put on the page with its page set, so
+                // there's no blank page first); another load is it leaving)
+                var loads = 0;
+                f.addEventListener('load', function () {
+                    if (++loads < 2 || frame !== f) return;
+                    f.remove();
+                    log('This program tried to open another page, so it was stopped. Programs stay inside Code Lab (links can’t leave it).', 'err');
+                });
+                getRunner().then(function (html) {
+                    if (frame !== f) return;
+                    f.srcdoc = html;
+                    holder.appendChild(f);
+                    if (on.frame) on.frame(f);
+                }, function (e) { log(errText(e), 'err'); });
             },
             // an edit, into the running program (live editing): false if there's nothing running
             update: function (files) {
@@ -552,7 +582,7 @@
                     frame.contentWindow.postMessage({ type: 'shot', nonce: nonce }, '*');
                 });
             },
-            stop: function () { if (frame) frame.remove(); frame = null; window.removeEventListener('message', onMsg); }
+            stop: function () { storeFlush(); if (frame) frame.remove(); frame = null; window.removeEventListener('message', onMsg); }
         };
     }
 
@@ -722,7 +752,8 @@
                 guy.show([{ file: format === 'html' ? (d.file === 'html' ? 'html' : 'js') : 'js', line: d.line, text: 'Something went wrong while it ran: ' + String(d.message || 'an error') }]);
             },
             live: function (result) { if (result === 'swapped' && !problems.length) guy.hide(); },
-            frame: function () { fit(); }
+            frame: function () { fit(); },
+            storeKey: function () { return p ? p.id : 'new-' + format; }
         });
         function run() { if (!problems.length) guy.hide(); R.run(files, format === 'pjs' ? canvas : null); }
         // Error Guy reads the code: the problems (or none), and he says the first
@@ -847,7 +878,7 @@
         }
         // [2026-12-17] p5.js and HTML: the program as it is now, in a tab of its own (full.html)
         function fullTab() {
-            try { localStorage.setItem('dk-codelab-full', JSON.stringify({ format: format, files: files, title: p ? p.title : 'New program', at: Date.now() })); } catch (e) { return toast('Your browser wouldn’t let Code Lab open it.', true); }
+            try { localStorage.setItem('dk-codelab-full', JSON.stringify({ format: format, files: files, title: p ? p.title : 'New program', store: p ? p.id : 'new-' + format, at: Date.now() })); } catch (e) { return toast('Your browser wouldn’t let Code Lab open it.', true); }
             window.open(CL + 'full.html', '_blank', 'noopener');
         }
 

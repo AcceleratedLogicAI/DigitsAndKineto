@@ -23,8 +23,16 @@
      When only functions changed (draw, a screen's function, anything written as
      function f() {} or f = function () {}), or only what a var starts as, just those are put
      into the running program: it keeps going, with its variables as they are. Any other
-     change runs it again from the start. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+     change runs it again from the start.
+
+     [2026-12-17] What a program can reach: nothing on the internet (no fetch, WebSockets,
+     images, fonts or sounds from elsewhere; WebRTC taken away; a program that sends its
+     frame to another site is stopped by Code Lab), except scripts from jsDelivr
+     (cdn.jsdelivr.net, which also serves any GitHub repository: /gh/USER/REPO@VERSION/FILE)
+     and GitHub Pages sites (*.github.io). Code Lab's own files come from jsDelivr too.
+     localStorage: each program has its own (100 KB), kept by Code Lab under the program's
+     id, never the website's storage. sessionStorage: its own too, gone when it stops. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://*.github.io; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <title>Code Lab runner</title>
 <style>
 html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; width: 100%; height: 100%; }
@@ -41,10 +49,11 @@ body.full.html { display: block; background: #fff; }
 (function () {
     // (not strict: Khan Academy's programs need "with", see runPjs)
     // the pinned files (never an unversioned address)
-    var CDN = 'https://cdnjs.cloudflare.com/ajax/libs/';
-    var PJS = CDN + 'processing.js/1.6.6/processing.min.js';
-    var P5 = CDN + 'p5.js/1.11.1/p5.min.js';
-    var ACORN = CDN + 'acorn/8.14.0/acorn.min.js';
+    // ([2026-12-17] from jsDelivr, the same files cdnjs had: scripts load only from there and GitHub)
+    var CDN = 'https://cdn.jsdelivr.net/npm/';
+    var PJS = CDN + 'processing-js@1.6.6/processing.min.js';
+    var P5 = CDN + 'p5@1.11.1/lib/p5.min.js';
+    var ACORN = CDN + 'acorn@8.14.0/dist/acorn.js';
     // only inside Code Lab's sandbox: there, this page's origin is "null"
     if (window.origin !== 'null' || window.parent === window) {
         document.body.innerHTML = '<p class="cl-stop">This page only runs programs inside DK Code Lab.</p>';
@@ -346,6 +355,7 @@ body.full.html { display: block; background: #fff; }
             'var s=Date.now();(function t(){s=Date.now();requestAnimationFrame(t)})();' +
             'window.__lp=function(){if(Date.now()-s>2500){s=Date.now();throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
             'var shot=' + SHOT + ';addEventListener("message",function(e){if(e.source===up&&e.data&&e.data.type==="shot")post({type:"shot",url:shot()})});' +
+            '(' + KEEP + ')(' + JSON.stringify(store0).replace(/</g, '\\u003c') + ',function(o){post({type:"store",data:o})});' +
             '})();<\/script>';
         var html = String(files.html || '');
         var css = '<style>\n' + String(files.css || '').replace(/<\/style/gi, '<\\/style') + '\n</style>';
@@ -362,6 +372,14 @@ body.full.html { display: block; background: #fff; }
             if (d && d.type === 'log') post('log', { text: String(d.text || ''), level: d.level });
             else if (d && d.type === 'error') post('error', { message: String(d.message || ''), line: Number(d.line) || 0, file: d.file === 'js' ? 'js' : 'html', runtime: true });
             else if (d && d.type === 'shot') post('shot', { url: String(d.url || '') });
+            else if (d && d.type === 'store') post('store', { data: d.data });
+        });
+        // (it went to another page, or another site: stopped, so it can't reach the internet that way)
+        var loads = 0;
+        f.addEventListener('load', function () {
+            if (++loads < 2) return;
+            f.remove();
+            post('error', { message: 'This program tried to open another page, so it was stopped. Programs stay inside Code Lab (links can\u2019t leave it).', line: 0, file: 'html', runtime: true });
         });
         inner = f;
         f.srcdoc = html;
@@ -375,6 +393,28 @@ body.full.html { display: block; background: #fff; }
         'var x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,250,250);var k=Math.max(250/c.width,250/c.height);' +
         'try{x.drawImage(c,(250-c.width*k)/2,(250-c.height*k)/2,c.width*k,c.height*k);var q=.72,u=o.toDataURL("image/jpeg",q);while(u.length>78000&&q>.2){q-=.15;u=o.toDataURL("image/jpeg",q)}return u}catch(e){return""}}';
     var shot = (0, eval)('(' + SHOT + ')');
+
+    // ---- [2026-12-17] a program's own localStorage (100 KB: kept by Code Lab, see codelab.js)
+    // and sessionStorage (gone when it stops), and no WebRTC (it can reach other computers
+    // whatever this page's policy says). keep(d0, save): d0 what it had, save(all) on change.
+    // (Text, as SHOT: the same code goes into an HTML program's frame.) ----
+    var KEEP = 'function(d0,save){' +
+        'function mk(d0,save){var d=Object.create(null),MAX=102400,q=false;' +
+        'if(d0&&typeof d0==="object")for(var k in d0)if(typeof d0[k]==="string")d[k]=d0[k];' +
+        'function size(){var n=0;for(var k in d)n+=k.length+d[k].length;return n}' +
+        'function later(){if(!save||q)return;q=true;Promise.resolve().then(function(){q=false;var o={};for(var k in d)o[k]=d[k];save(o)})}' +
+        'function full(){try{return new DOMException("This program\u2019s storage is full (100 KB).","QuotaExceededError")}catch(x){return new Error("This program\u2019s storage is full (100 KB).")}}' +
+        'var s={getItem:function(k){k=String(k);return k in d?d[k]:null},' +
+        'setItem:function(k,v){k=String(k);v=String(v);var had=k in d,was=d[k];d[k]=v;if(size()>MAX){if(had)d[k]=was;else delete d[k];throw full()}later()},' +
+        'removeItem:function(k){k=String(k);if(k in d){delete d[k];later()}},' +
+        'clear:function(){for(var k in d)delete d[k];later()},' +
+        'key:function(i){var ks=Object.keys(d);i=Math.floor(i);return i>=0&&i<ks.length?ks[i]:null}};' +
+        'Object.defineProperty(s,"length",{get:function(){return Object.keys(d).length}});return s}' +
+        'try{Object.defineProperty(window,"localStorage",{value:mk(d0,save),configurable:false,enumerable:true})}catch(e){}' +
+        'try{Object.defineProperty(window,"sessionStorage",{value:mk({},null),configurable:false,enumerable:true})}catch(e){}' +
+        '["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate","RTCRtpSender","RTCRtpReceiver"].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,configurable:false,writable:false})}catch(e){}})}';
+    var keep = (0, eval)('(' + KEEP + ')');
+    var store0 = {}; // (what the program had: from Code Lab with "run")
     var inner = null; // (an HTML program's frame)
 
     // ---- messages from Code Lab's page (and only from it): one "run" per frame, then
@@ -402,6 +442,8 @@ body.full.html { display: block; background: #fff; }
         flags = flagsOf(d.files.js);
         if (d.canvas && [400, 500, 600].indexOf(d.canvas.w) >= 0 && [400, 500, 600].indexOf(d.canvas.h) >= 0) size = { w: d.canvas.w, h: d.canvas.h };
         if (d.full) document.body.className = 'full ' + format;
+        store0 = d.store && typeof d.store === 'object' ? d.store : {};
+        if (format !== 'html') keep(store0, function (o) { post('store', { data: o }); });
         load(ACORN, function () {
             try {
                 if (d.format === 'pjs') runPjs(String(d.files.js || ''));

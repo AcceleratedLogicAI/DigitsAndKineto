@@ -20,6 +20,7 @@
     </style>
 </head>
 <body>
+    <script src="program-store.js"></script>
     <div class="bar"><button type="button" id="restart">Restart</button><button type="button" id="fs">Fullscreen</button></div>
     <script>
     (function () {
@@ -32,24 +33,40 @@
         }
         document.title = String(job.title || 'Program') + ' · Code Lab';
         var html = null, frame = null, nonce = '';
+        // ([2026-12-17] the program's own localStorage: the same one it has in Code Lab)
+        var PS = window.DKProgramStore || { get: function () { return {}; }, put: function () {} };
+        var storeT = 0, storeNext = null;
+        var storeFlush = function () { clearTimeout(storeT); storeT = 0; if (storeNext) { PS.put(job.store, storeNext); storeNext = null; } };
+        window.addEventListener('pagehide', storeFlush);
         window.addEventListener('message', function (e) {
             if (!frame || e.source !== frame.contentWindow) return;
             var d = e.data;
             if (d && d.type === 'ready' && !frame.sent) {
                 frame.sent = true;
-                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: job.format, files: job.files, canvas: job.canvas || null, full: true }, '*');
+                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: job.format, files: job.files, canvas: job.canvas || null, full: true, store: PS.get(job.store) }, '*');
+            } else if (d && d.nonce === nonce && d.type === 'store') {
+                storeNext = d.data;
+                if (!storeT) storeT = setTimeout(storeFlush, 500);
             } else if (d && d.nonce === nonce && d.type === 'restart') run();
             else if (d && d.nonce === nonce && (d.type === 'log' || d.type === 'error')) (d.type === 'error' ? console.error : console.log)(d.message || d.text);
         });
         function run() {
+            storeFlush();
             if (frame) frame.remove();
             nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
             frame = document.createElement('iframe');
             frame.setAttribute('sandbox', 'allow-scripts');
             frame.setAttribute('referrerpolicy', 'no-referrer');
             frame.title = 'The program';
-            document.body.appendChild(frame);
+            // (a program that sends its frame to another page or site: stopped)
+            var f = frame, loads = 0;
+            f.addEventListener('load', function () {
+                if (++loads < 2 || frame !== f) return;
+                f.remove();
+                document.body.insertAdjacentHTML('beforeend', '<p class="msg">This program tried to open another page, so it was stopped. Programs stay inside Code Lab.</p>');
+            });
             frame.srcdoc = html;
+            document.body.appendChild(frame);
             frame.focus();
         }
         fetch('runner.html', { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (t) { html = t; run(); }, function () {
