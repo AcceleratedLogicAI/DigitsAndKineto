@@ -40,7 +40,9 @@
             release: meta.release || '',
             screenshots: (meta.screenshots || []).map(function (s) { return resolve(s, where.base); }),
             trailer: meta.trailer ? (/^https?:/i.test(meta.trailer) ? meta.trailer : resolve(meta.trailer, where.base)) : '',
-            showUpdates: meta.updates === true
+            showUpdates: meta.updates === true,
+            // an event going on in the game: { tag, title, text } (the homepage tag and a notice on its page)
+            event: meta.event || null
         };
         games[game.slug] = game;
         lastRegistered = game;

@@ -10,5 +10,12 @@ DKGames.register({
     cover: 'cover.jpg',           // square cover art (homepage buttons)
     banner: 'banner.jpg',         // wide image across the top of the game page
     logo: 'logo.png',             // optional: shown top-right of the banner
-    play: '../../dash-parkour/'    // the playable game
+    play: '../../dash-parkour/',   // the playable game
+    // [2026-12-16] an event going on in the game (optional): the tag over its card on the
+    // homepage, and a notice on this game's page
+    event: {
+        tag: 'EVENT ACTIVE!',
+        title: 'Dashing All the Way!',
+        text: 'The holiday event is on: Santa Parkour Master has hidden presents all over the Parkour Challenge. Find them all to win the Santa Dash costume!'
+    }
 });
