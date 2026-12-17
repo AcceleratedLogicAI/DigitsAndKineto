@@ -47,7 +47,7 @@
     var PARTY = 'https://party.digitsandkineto.com';
     try { PARTY = localStorage.getItem('dk.party.api') || PARTY; } catch (e) {}
     var qs = new URLSearchParams(location.search);
-    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '' };
+    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '' };
 
     var me = null;       // { name, role }
     var tab = '';
@@ -196,6 +196,7 @@
         ['resets', 'Resets', 'dev'],
         ['reports', 'Reports', 'dev'],
         ['bugs', 'Bugs', 'dev'], // [2026-12-12]
+        ['codelab', 'Code Lab', 'dev'], // [2026-12-16] Code Lab's reports
         ['pi', 'Pi', 'dev'] // ([2026-12-09] Scores went: a score's Remove is in a player's dropdown, Wipe on the Pi tab)
     ];
     var bar, pane;
@@ -225,7 +226,7 @@
         host.appendChild(bar);
         pane = el('div', 'adm-pane');
         host.appendChild(pane);
-        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : 'runs');
+        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport) && me.role === 'dev' ? 'codelab' : 'runs');
     }
     function show(name) {
         stopTimers();
@@ -238,7 +239,7 @@
         pane.innerHTML = '';
         var pg = document.querySelector('.adm-page');
         if (pg) pg.classList.toggle('is-wide', name === 'runs'); // (the runs: as big as the window allows)
-        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, pi: piTab })[name]();
+        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, codelab: codelabTab, pi: piTab })[name]();
     }
 
     // ---------------- Runs: watch, approve, deny ----------------
@@ -1041,6 +1042,92 @@
         load();
         timers.push(setInterval(function () { if (tab === 'bugs' && !document.hidden) load(); }, 30000));
     }
+
+    // ---------------- [2026-12-16] Code Lab: reports on programs and on comments ----------------
+    // (a program's code is only ever shown here as text: it never runs on the admin page)
+    function codelabTab() {
+        var box = el('div', 'adm-box');
+        pane.appendChild(box);
+        box.appendChild(el('p', 'adm-small', 'Reports from <b>Code Lab</b>. A program report keeps a copy of the program as it was when it was reported (Show the code). <b>Hide</b> takes it out of the lists and its owner can&rsquo;t show it again (Unhide here undoes that). <b>Delete</b> removes it for good, with its comments and votes. Nothing here bans anyone: for that, use the Players tab.'));
+        var progs = el('div', ''), coms = el('div', '');
+        box.appendChild(el('h3', '', 'Programs'));
+        box.appendChild(progs);
+        box.appendChild(el('h3', '', 'Comments'));
+        box.appendChild(coms);
+        var roleText = function (r) { return r === 'player' ? ' (a player)' : r === 'helper' ? ' (helper)' : r === 'dev' ? ' (developer)' : ''; };
+        var decided = function (v) { return v.decidedBy ? ' · ' + esc(v.state) + ' by ' + esc(v.decidedBy) + ' ' + esc(when(v.decidedAt)) : ''; };
+        var open = function (id) { var a = el('a', 'adm-btn', 'Open in Code Lab'); a.href = '../codelab/?p=' + encodeURIComponent(id); a.target = '_blank'; a.rel = 'noopener'; return a; };
+        var load = function () {
+            adm('/lab/reports').then(function (j) {
+                progs.innerHTML = '';
+                coms.innerHTML = '';
+                if (!j.programs.length) progs.appendChild(el('p', 'adm-empty', 'No program reports.'));
+                j.programs.forEach(function (v) {
+                    var card = el('div', 'adm-reset' + (v.id === want.labreport ? ' on' : ''));
+                    card.appendChild(el('h3', '', esc(v.title) + ' <span class="adm-tag">' + esc(v.state) + '</span> <span class="adm-tag">' + esc(v.reasonText) + '</span>' + (v.now ? (v.now.mod ? ' <span class="adm-tag">hidden by a moderator</span>' : v.now.hidden ? ' <span class="adm-tag">hidden by its owner</span>' : '') : ' <span class="adm-tag">deleted</span>')));
+                    card.appendChild(el('p', 'adm-small', 'By <b>' + esc(v.author.name) + '</b> · reported by ' + esc(v.by) + roleText(v.byRole) + ' ' + esc(when(v.at)) + decided(v)));
+                    if (v.note) card.appendChild(el('p', '', '&ldquo;' + esc(v.note) + '&rdquo;'));
+                    if (v.now && v.now.raw && v.now.raw.title) card.appendChild(el('p', 'adm-small', 'Title as typed: ' + esc(v.now.raw.title)));
+                    if (v.now && v.now.v !== v.v) card.appendChild(el('p', 'adm-small', 'Saved again since the report (version ' + v.v + ' then, ' + v.now.v + ' now). Show the code is the reported version.'));
+                    var code = el('div', '');
+                    var act = el('div', 'adm-act');
+                    act.appendChild(button('Show the code', '', function (b) {
+                        if (code.innerHTML) { code.innerHTML = ''; b.textContent = 'Show the code'; return; }
+                        adm('/lab/snapshot', { id: v.id }).then(function (s) {
+                            b.textContent = 'Hide the code';
+                            code.innerHTML = '';
+                            if (s.description) code.appendChild(el('p', 'adm-small', 'Description: ' + esc(s.description)));
+                            Object.keys(s.files).forEach(function (k) {
+                                code.appendChild(el('p', 'adm-small', '<b>' + esc(k === 'js' ? (s.format === 'html' ? 'script.js' : s.format === 'p5' ? 'p5.js code' : 'ProcessingJS code') : k === 'css' ? 'style.css' : 'index.html') + '</b>'));
+                                var pre = el('pre', 'adm-code', '');
+                                pre.textContent = s.files[k];
+                                pre.style.cssText = 'max-height:360px;overflow:auto;background:#0b0d16;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word';
+                                code.appendChild(pre);
+                            });
+                        }, function (e) { note(box, errText(e), true); });
+                    }));
+                    if (v.now) act.appendChild(open(v.pid));
+                    var decide = function (action) { return function () { adm('/lab/report', { id: v.id, action: action }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
+                    if (v.state === 'open') {
+                        if (v.now) act.appendChild(sureButton('Hide', 'no', decide('hide')));
+                        if (v.now) act.appendChild(sureButton('Delete', 'no', decide('delete'), 2));
+                        act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
+                    }
+                    if (v.now && v.now.mod) act.appendChild(sureButton('Unhide', '', function () { adm('/lab/unhide', { id: v.pid }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }));
+                    card.appendChild(act);
+                    card.appendChild(code);
+                    progs.appendChild(card);
+                });
+                if (!j.comments.length) coms.appendChild(el('p', 'adm-empty', 'No comment reports.'));
+                j.comments.forEach(function (v) {
+                    var card = el('div', 'adm-reset' + (v.id === want.labcreport ? ' on' : ''));
+                    card.appendChild(el('h3', '', esc(v.author.name) + ' <span class="adm-tag">' + esc(v.state) + '</span>' + (v.now && v.now.deleted ? ' <span class="adm-tag">comment deleted</span>' : '')));
+                    var said = el('div', 'adm-said');
+                    said.appendChild(el('p', 'adm-them', '<b>' + esc(v.author.name) + ':</b> ' + esc(v.text)));
+                    if (v.shown !== v.text) said.appendChild(el('p', 'adm-small', 'Shown as: ' + esc(v.shown)));
+                    (v.hist || []).forEach(function (h) { said.appendChild(el('p', 'adm-small', 'Before an edit: ' + esc(h))); });
+                    if (v.now && v.now.text !== v.text) said.appendChild(el('p', 'adm-small', 'Now says: ' + esc(v.now.text)));
+                    card.appendChild(said);
+                    card.appendChild(el('p', 'adm-small', 'On &ldquo;' + esc(v.title) + '&rdquo; · reported by ' + esc(v.by) + roleText(v.byRole) + ' ' + esc(when(v.at)) + decided(v)));
+                    if (v.note) card.appendChild(el('p', '', '&ldquo;' + esc(v.note) + '&rdquo;'));
+                    var act = el('div', 'adm-act');
+                    act.appendChild(open(v.pid));
+                    var decide = function (action) { return function () { adm('/lab/creport', { id: v.id, action: action }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
+                    if (v.state === 'open') {
+                        act.appendChild(sureButton('Delete comment', 'no', decide('delete')));
+                        act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
+                    }
+                    card.appendChild(act);
+                    coms.appendChild(card);
+                });
+                var on = box.querySelector('.adm-reset.on');
+                if (on) { on.scrollIntoView({ block: 'center' }); want.labreport = want.labcreport = ''; }
+            }, function (e) { note(box, errText(e), true); });
+        };
+        load();
+        timers.push(setInterval(function () { if (tab === 'codelab' && !document.hidden) load(); }, 30000));
+    }
+
 
     // ---------------- Pi: dash-party commands ----------------
     var QUICK = [['Status', 'status'], ['Update', 'update'], ['Restart', 'restart'], ['Fix', 'fix'], ['Errors', 'errors'], ['Log', 'log'], ['Stats', 'stats'], ['History', 'history'], ['Bans', 'bans'], ['Relay', 'turn'], ['Test notice', 'notify test']];

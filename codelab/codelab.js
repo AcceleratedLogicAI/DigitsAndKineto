@@ -1,4 +1,4 @@
-// [2026-12-16] DK CODE LAB (/test/codelab): write programs in the browser (ProcessingJS, p5.js,
+// [2026-12-16] DK CODE LAB (/codelab): write programs in the browser (ProcessingJS, p5.js,
 // or HTML with CSS and JS), share them, vote, spin off and comment. The scores server keeps
 // them (/api/lab/..., scores-lab.js in Dash-Parkour), and decides everything: who owns what,
 // one vote each, the limits, the filter. This page only shows what it says.

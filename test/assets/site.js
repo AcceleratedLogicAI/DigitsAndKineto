@@ -14,7 +14,7 @@
         { id: 'leaderboard', label: 'Leaderboard', href: 'leaderboard/', isNew: true },
         { id: 'account',   label: 'Account',      href: 'account/', isNew: true },
         { id: 'converter', label: 'DK Converter', href: 'dkconverter/' },
-        { id: 'codelab',   label: 'Code Lab',     href: 'codelab/' } // [2026-12-16] (the test site only, for now)
+        { id: 'codelab',   label: 'Code Lab',     href: 'codelab/' } // [2026-12-16] (test/codelab sends people on to the main site's /codelab)
     ];
 
     // The NEW! badges show until Wednesday Dec 9, 2026, 11 pm (US Central time)
