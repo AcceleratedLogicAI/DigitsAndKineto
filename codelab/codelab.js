@@ -1690,10 +1690,16 @@
         // leaving with changes not saved
         var unload = function (e) { if (dirty && editable()) { e.preventDefault(); e.returnValue = ''; } };
         window.addEventListener('beforeunload', unload);
+        // ([2026-12-17] left anyway (Leave site, or leaving in Code Lab): a new program's unsaved
+        // code goes with it, so it isn't back on the next visit asking again)
+        var discard = function () { if (!p) try { localStorage.removeItem(DRAFT(format)); } catch (e) {} };
+        window.addEventListener('pagehide', discard);
         var onTheme = function () { if (editor) editor.setTheme(aceTheme()); };
         window.addEventListener('cl-theme', onTheme);
         leave = function () {
             if (dirty && editable() && !confirm('Leave without saving your changes?' + (live ? ' (The others editing it still have them.)' : ''))) return false;
+            discard();
+            window.removeEventListener('pagehide', discard);
             stopLive();
             window.removeEventListener('cl-theme', onTheme);
             R.stop();
