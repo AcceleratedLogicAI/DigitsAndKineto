@@ -375,7 +375,7 @@ body.full.html { display: block; background: #fff; }
             '["log","info","warn","error"].forEach(function(k){var w=console[k];console[k]=function(){post({type:"log",level:k,text:[].map.call(arguments,function(a){try{return typeof a==="object"?JSON.stringify(a):String(a)}catch(e){return String(a)}}).join(" ").slice(0,1000)});try{w.apply(console,arguments)}catch(e){}}});' +
             'var s=Date.now();(function t(){s=Date.now();requestAnimationFrame(t)})();' +
             'window.__lp=function(){if(Date.now()-s>2500){s=Date.now();throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
-            'var shot=' + SHOT + ';addEventListener("message",function(e){if(e.source===up&&e.data&&e.data.type==="shot")post({type:"shot",url:shot()})});' +
+            'var shot=' + SHOT + ',pageShot=(' + String(pageShot) + ');addEventListener("message",function(e){if(e.source===up&&e.data&&e.data.type==="shot")pageShot(shot).then(function(u){post({type:"shot",url:u})})});' +
             '(' + KEEP + ')(' + JSON.stringify(store0).replace(/</g, '\\u003c') + ',function(o){post({type:"store",data:o})});' +
             '})();<\/script>';
         var html = String(files.html || '');
@@ -414,6 +414,40 @@ body.full.html { display: block; background: #fff; }
         'var x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,250,250);var k=Math.max(250/c.width,250/c.height);' +
         'try{x.drawImage(c,(250-c.width*k)/2,(250-c.height*k)/2,c.width*k,c.height*k);var q=.72,u=o.toDataURL("image/jpeg",q);while(u.length>78000&&q>.2){q-=.15;u=o.toDataURL("image/jpeg",q)}return u}catch(e){return""}}';
     var shot = (0, eval)('(' + SHOT + ')');
+    // [2026-12-17] an HTML program's thumbnail: its biggest canvas if that fills a good part of
+    // the page, otherwise the page itself (its top-left corner), drawn through an SVG image of it
+    // (nothing is downloaded). '' if the browser won't. (Its text goes into the program's frame:
+    // it uses nothing from here.)
+    function pageShot(shot) {
+        var big = [].slice.call(document.querySelectorAll('canvas')).some(function (c) { var r = c.getBoundingClientRect(); return r.width * r.height >= innerWidth * innerHeight * 0.25; });
+        if (big) return Promise.resolve(shot());
+        try {
+            var w = Math.max(50, innerWidth), h = Math.max(50, innerHeight);
+            var copy = document.documentElement.cloneNode(true);
+            [].slice.call(copy.querySelectorAll('script')).forEach(function (n) { n.remove(); });
+            var bg = getComputedStyle(document.body || document.documentElement).backgroundColor;
+            var x = new XMLSerializer().serializeToString(copy);
+            var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="100%" height="100%">' + x + '</foreignObject></svg>';
+            return new Promise(function (ok) {
+                var im = new Image();
+                im.onload = function () {
+                    try {
+                        var o = document.createElement('canvas'), g = o.getContext('2d'), side = Math.min(w, h), k = 250 / side;
+                        o.width = o.height = 250;
+                        g.fillStyle = '#fff'; g.fillRect(0, 0, 250, 250);
+                        if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') { g.fillStyle = bg; g.fillRect(0, 0, 250, 250); }
+                        g.drawImage(im, 0, 0, w * k, h * k);
+                        var q = 0.72, u = o.toDataURL('image/jpeg', q);
+                        while (u.length > 78000 && q > 0.2) { q -= 0.15; u = o.toDataURL('image/jpeg', q); }
+                        ok(u);
+                    } catch (e) { ok(''); }
+                };
+                im.onerror = function () { ok(''); };
+                setTimeout(function () { ok(''); }, 1200);
+                im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+            });
+        } catch (e) { return Promise.resolve(''); }
+    }
 
     // ---- [2026-12-17] a program's own localStorage (100 KB: kept by Code Lab, see codelab.js)
     // and sessionStorage (gone when it stops), and no WebRTC (it can reach other computers

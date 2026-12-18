@@ -184,16 +184,16 @@
         var me = signedIn() ? meNow() : null;
         if (me) {
             var n = noteCount > 99 ? '99+' : String(noteCount);
-            right.appendChild(labLink('?notes=1', [svg('bell'), noteCount ? el('span', { 'class': 'cl-badge', text: n }) : null], { 'class': 'cl-icon', title: 'Notifications', 'aria-label': noteCount ? n + ' new notifications' : 'Notifications' }));
+            // ([2026-12-17] a dropdown, not a page of its own)
+            var bell = el('button', { type: 'button', 'class': 'cl-icon', title: 'Notifications', 'aria-haspopup': 'true', 'aria-label': noteCount ? n + ' new notifications' : 'Notifications', onclick: function () { notesMenu(bell); } }, [svg('bell'), noteCount ? el('span', { 'class': 'cl-badge', text: n }) : null]);
+            right.appendChild(bell);
             var meBtn = el('button', { type: 'button', 'class': 'cl-me', 'aria-haspopup': 'true', title: me.name, onclick: function () {
                 popMenu(meBtn, function (m, close) {
                     m.appendChild(el('div', { 'class': 'cl-mhead' }, [avatar(me, 34), el('div', {}, [el('div', { text: me.name, style: 'font-weight:800;overflow:hidden;text-overflow:ellipsis' }), el('div', { 'class': 'u', text: 'Signed in' })])]));
                     m.appendChild(el('hr'));
                     m.appendChild(menuLink('My profile', profileUrl(me.name), 'user'));
                     m.appendChild(menuLink('My subpage', profileUrl(me.name) + '#sub', 'news'));
-                    var nl = labLink('?notes=1', [svg('bell'), 'Notifications', noteCount ? el('b', { text: n }) : null], { role: 'menuitem', 'class': 'cl-mi' });
-                    nl.addEventListener('click', close);
-                    m.appendChild(nl);
+                    m.appendChild(el('button', { type: 'button', role: 'menuitem', 'class': 'cl-mi', onclick: function () { close(); var b = topBox.querySelector('.cl-icon[aria-haspopup]'); if (b) notesMenu(b); } }, [svg('bell'), 'Notifications', noteCount ? el('b', { text: n }) : null]));
                     m.appendChild(el('hr'));
                     m.appendChild(menuItem('Sign out', function () { close(); if (S.signOut) S.signOut(); else if (S.openNameBox) S.openNameBox(); }, '', 'logout'));
                 });
@@ -319,11 +319,53 @@
         var parts = String(text).split('```');
         parts.forEach(function (part, i) {
             if (i % 2 && i < parts.length - 1) box.appendChild(el('pre', { 'class': 'cl-code', text: part.replace(/^[a-z]*\n/i, '').replace(/^\n|\n$/g, '') }));
-            else inline((i % 2 ? '```' : '') + part, box);
+            else withLinks((i % 2 ? '```' : '') + part, box);
         });
         return box;
     }
-    var FORMAT_HELP = '*bold*  _underline_  `code`  ```a block of code```';
+    // [2026-12-17] links to Code Lab programs (the server keeps only those: any other link is ###)
+    // show as the program's card: its picture, title and maker
+    var PROG_LINK = /https:\/\/digitsandkineto\.com\/codelab\/\?p=([a-z0-9]{12})/g;
+    function withLinks(s, into) {
+        var last = 0, m;
+        PROG_LINK.lastIndex = 0;
+        while ((m = PROG_LINK.exec(s))) {
+            // (the line break around a card is the card's own)
+            inline(s.slice(last, m.index).replace(/\n$/, ''), into);
+            into.appendChild(progLink(m[1]));
+            last = m.index + m[0].length;
+            if (s.charAt(last) === '\n') last++;
+        }
+        inline(s.slice(last), into);
+    }
+    var linkCards = {}, linkWant = {}, linkT = 0;
+    function progLink(id) {
+        var a = labLink('?p=' + id, [el('span', { 'class': 'pic' }), el('span', { 'class': 'b' }, [el('span', { 'class': 't', text: 'A Code Lab program' }), el('span', { 'class': 'm', text: 'Loading…' })]), svg('open')], { 'class': 'cl-plink', 'data-plink': id });
+        if (linkCards[id] !== undefined) fillLink(a, linkCards[id]);
+        else { (linkWant[id] = linkWant[id] || []).push(a); if (!linkT) linkT = setTimeout(loadLinks, 30); }
+        return a;
+    }
+    function loadLinks() {
+        linkT = 0;
+        var want = linkWant, ids = Object.keys(want);
+        linkWant = {};
+        for (var i = 0; i < ids.length; i += 20) (function (part) {
+            S.call('/lab/cards?ids=' + part.join(',')).then(function (j) {
+                part.forEach(function (id) { linkCards[id] = (j.cards && j.cards[id]) || null; want[id].forEach(function (a) { fillLink(a, linkCards[id]); }); });
+            }, function () { part.forEach(function (id) { want[id].forEach(function (a) { fillLink(a, false); }); }); });
+        })(ids.slice(i, i + 20));
+    }
+    function fillLink(a, p) {
+        var pic = a.querySelector('.pic'), t = a.querySelector('.t'), m = a.querySelector('.m');
+        if (!p) { a.classList.add('gone'); t.textContent = p === false ? 'A Code Lab program' : 'This program is gone'; m.textContent = p === false ? 'Open it' : 'It was deleted or hidden'; return; }
+        pic.innerHTML = '';
+        pic.className = 'pic ' + p.format;
+        if (p.thumb) pic.appendChild(el('img', { src: thumbUrl(p), alt: '', loading: 'lazy' }));
+        else pic.textContent = FMT[p.format] || p.format;
+        t.textContent = p.title;
+        m.textContent = 'by ' + shownName(p.author) + ' · ' + (FMT[p.format] || p.format) + ' · ' + p.votes + (p.votes === 1 ? ' vote' : ' votes');
+    }
+    var FORMAT_HELP = '*bold*  _underline_  `code`  ```a block of code```  · links to Code Lab programs show as cards (other links aren’t allowed)';
 
     // ---- the lists ----
     function thumbUrl(p) { return S.api + '/api/lab/thumb?id=' + encodeURIComponent(p.id) + '&v=' + p.thumb; }
@@ -1122,8 +1164,9 @@
             else {
                 toolbar.appendChild(btn('Spin-off', mine ? '' : 'go', function () { publish(p); }, 'fork'));
                 if (mine) {
-                    var save = btn(dirty ? 'Save' : 'Saved', dirty ? 'go' : '', doSave, dirty ? 'save' : 'check');
-                    save.disabled = !dirty;
+                    // ([2026-12-17] with no changes it still saves: a new thumbnail, of the program as it is now)
+                    var save = btn('Save', dirty ? 'go' : '', doSave, dirty ? 'save' : 'check');
+                    save.title = dirty ? 'Save your changes' : 'Saved. Save again for a new thumbnail of the program as it is now';
                     toolbar.appendChild(save);
                 }
             }
@@ -1242,7 +1285,7 @@
         }
         function doSave() {
             if (bytes(files) > MAX) return toast('That program is too big: a program’s code can be up to 1 MB.', true);
-            var sent = JSON.parse(JSON.stringify(files));
+            var sent = JSON.parse(JSON.stringify(files)), had = dirty;
             R.shot().then(function (thumb) {
                 var body = { id: p.id, v: p.v, files: sent };
                 if (thumb) body.thumb = thumb;
@@ -1252,7 +1295,7 @@
                 j.program.files = null;
                 saved = sent;
                 useProgram(j.program, true);
-                toast(j.same ? 'No changes to save.' : 'Saved.');
+                toast(j.same ? 'No changes to save.' : had ? 'Saved.' : 'Saved a new thumbnail.');
             }, function (e) {
                 if (e.data && e.data.stale) toast('This program was saved from another tab or device meanwhile. Copy your changes, then reload the page to get that version.', true);
                 else toast(errText(e), true);
@@ -1555,6 +1598,76 @@
         if (n.kind === 'reply') return [from + (n.q ? ' answered your question' : ' replied to your comment')].concat(on);
         return [from + ' replied in a thread you’re in'].concat(on);
     }
+    function noteHref(n) {
+        return n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
+    }
+    // [2026-12-17] the notifications into box, 20 at a time, the next ones as the end comes into
+    // view (scroller: what scrolls, null for the page). Not clicked yet: darker, with a dot.
+    // picked(): one was clicked
+    function noteList(box, scroller, picked) {
+        var foot = el('div', { 'class': 'cl-more-wait' }), last = '', busy = false, more = true, first = true, io = null;
+        box.appendChild(foot);
+        function item(n) {
+            var href = noteHref(n);
+            var a = el('a', { 'class': 'cl-noteitem' + (n.unread ? ' unread' : ''), href: href, onclick: function (e) {
+                if (n.unread) { n.unread = false; a.classList.remove('unread'); S.call('/lab/notes/read', { id: n.id }).catch(function () {}); }
+                if (picked) picked();
+                if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab() || href.indexOf(CL + '?') !== 0) return;
+                e.preventDefault();
+                go(href.slice(CL.length));
+            } }, [
+                avatar(n.from, 36),
+                el('div', { 'class': 'nb' }, [el('div', { 'class': 'h' }, noteText(n)), n.text ? el('div', { 'class': 'x', text: n.text }) : null, el('div', { 'class': 'when', text: ago(n.at) })]),
+                n.unread ? el('span', { 'class': 'dot', 'aria-label': 'Not read yet' }) : null
+            ]);
+            return a;
+        }
+        function load() {
+            if (busy || !more || !foot.isConnected) return;
+            busy = true;
+            foot.textContent = 'Loading…';
+            S.call('/lab/notes' + (last ? '?before=' + encodeURIComponent(last) : '')).then(function (j) {
+                busy = false;
+                foot.textContent = '';
+                more = !!j.more;
+                if (first && !j.notes.length) box.insertBefore(el('p', { 'class': 'cl-empty', text: 'Nothing yet. When someone comments on your programs, replies to you or posts an update you subscribed to, it shows here.' }), foot);
+                if (first && j.unseen) S.call('/lab/notes/seen', {}).then(function () { window.dispatchEvent(new CustomEvent('dk-notes', { detail: 0 })); }, function () {});
+                first = false;
+                j.notes.forEach(function (n) { box.insertBefore(item(n), foot); last = n.id; });
+                if (window.DKNames) DKNames.find(box);
+                if (!more) { if (io) io.disconnect(); foot.remove(); return; }
+                near();
+            }, function (e) {
+                busy = false;
+                foot.textContent = '';
+                foot.appendChild(el('span', { text: errText(e) + ' ' }));
+                foot.appendChild(btn('Try again', 'small', load));
+            });
+        }
+        // (started once it's on the page: a dropdown is built before it's shown. Scrolling
+        // checks too, in case the watcher misses it)
+        var near = function () { if (!foot.isConnected) return; var r = foot.getBoundingClientRect(), bottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight; if (r.top < bottom + 200) load(); };
+        setTimeout(function () {
+            if (window.IntersectionObserver) { io = new IntersectionObserver(function (es) { if (es.some(function (x) { return x.isIntersecting; })) load(); }, { root: scroller, rootMargin: '200px' }); io.observe(foot); }
+            if (scroller) scroller.addEventListener('scroll', near, { passive: true });
+            load();
+        }, 0);
+        return { readAll: function () { [].forEach.call(box.querySelectorAll('.cl-noteitem.unread'), function (a) { a.classList.remove('unread'); var d = a.querySelector('.dot'); if (d) d.remove(); }); } };
+    }
+    // the bell's dropdown
+    function notesMenu(anchor) {
+        popMenu(anchor, function (m, close) {
+            var list = el('div', { 'class': 'cl-notelist' });
+            var L = null;
+            m.appendChild(el('div', { 'class': 'cl-notehead' }, [
+                el('b', { text: 'Notifications' }),
+                el('button', { type: 'button', 'class': 'cl-linkbtn', text: 'Mark all as read', onclick: function () { S.call('/lab/notes/read', { all: true }).then(function () { if (L) L.readAll(); }, function (e) { toast(errText(e), true); }); } })
+            ]));
+            m.appendChild(list);
+            L = noteList(list, list, close);
+        }, 'cl-notemenu');
+    }
+    // (?notes=1, from older links: the same list on a page)
     function notesPage() {
         page.classList.remove('is-wide');
         root.innerHTML = '';
@@ -1564,20 +1677,9 @@
             root.appendChild(el('p', { 'class': 'cl-lede' }, ['Sign in to see your notifications. ', btn('Sign in', 'small', function () { needSignIn(); })]));
             return;
         }
-        var box = el('div', { 'class': 'cl-notes' }, [el('p', { 'class': 'cl-wait', text: 'Loading…' })]);
+        var box = el('div', { 'class': 'cl-notes' });
         root.appendChild(box);
-        S.call('/lab/notes').then(function (j) {
-            box.innerHTML = '';
-            if (!j.notes.length) box.appendChild(el('p', { 'class': 'cl-empty', text: 'Nothing yet. When someone comments on your programs or replies to you, it shows here.' }));
-            j.notes.forEach(function (n) {
-                var href = n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
-                box.appendChild(el('a', { 'class': 'cl-noteitem' + (n.fresh ? ' fresh' : ''), href: href }, [
-                    avatar(n.from, 34),
-                    el('div', {}, [el('div', { 'class': 'h' }, noteText(n)), n.text ? el('div', { 'class': 'x', text: n.text }) : null, el('div', { 'class': 'when', text: ago(n.at) })])
-                ]));
-            });
-            if (j.unseen) S.call('/lab/notes/seen', {}).then(function () { window.dispatchEvent(new CustomEvent('dk-notes', { detail: 0 })); }, function () {});
-        }, function (e) { box.innerHTML = ''; box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+        noteList(box, null, null);
     }
 
     // ---- [2026-12-17] a profile: /profile/NAME. The display name, @username and bio, two pinned
@@ -1612,7 +1714,8 @@
         var nm = el('h1', { 'class': 'cl-pname' });
         nm.innerHTML = nameHtml(pr);
         root.appendChild(el('div', { 'class': 'cl-phead' }, [
-            avatar(pr, 84),
+            // ([2026-12-17] your new picture waiting for a moderator: said under it, to you only)
+            pr.mine && pr.avPending ? el('div', { 'class': 'cl-avwait' }, [avatar(pr, 84), el('span', { text: 'New picture waiting for a moderator' })]) : avatar(pr, 84),
             el('div', {}, [nm, el('div', { 'class': 'cl-puser', text: '@' + pr.name + ' · ' + pr.programs + (pr.programs === 1 ? ' program' : ' programs') }), pr.bio ? rich(pr.bio, 'cl-bio') : (pr.mine ? el('p', { 'class': 'cl-empty', text: 'No bio yet.' }) : null)]),
             pr.mine ? el('div', { 'class': 'cl-row' }, [btn('Edit profile', '', function () { editProfile(pr); })]) : null
         ]));
@@ -1667,7 +1770,8 @@
         dialog('Edit your profile', function (box, close) {
             // the picture: checked by a moderator before anyone sees it
             var pic = el('div', { 'class': 'cl-row' });
-            var picNote = el('p', { 'class': 'cl-note', text: pr.avPending ? 'A new picture is waiting for a moderator to check it.' : 'Every picture is checked by a moderator before it shows. Keep it friendly: no real photos of yourself, nothing against the guidelines.' });
+            var staff = pr.role === 'dev' || pr.role === 'helper';
+            var picNote = el('p', { 'class': 'cl-note', text: pr.avPending ? 'Your new picture is waiting for a moderator to check it. Until then, everyone sees your old one.' : staff ? 'Yours shows right away (staff pictures aren’t checked). Keep it friendly.' : 'Every picture is checked by a moderator before it shows. Keep it friendly: no real photos of yourself, nothing against the guidelines.' });
             var file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', style: 'display:none' });
             var preview = avatar(pr, 64);
             file.addEventListener('change', function () {
@@ -1679,7 +1783,13 @@
                     preview = shown;
                     picNote.textContent = 'Sending…';
                     return S.call('/lab/avatar', { image: d }, 30000);
-                }).then(function (j) { pr.avPending = true; picNote.textContent = j.text; }, function (e) { picNote.textContent = errText(e); });
+                }).then(function (j) {
+                    picNote.textContent = j.text;
+                    if (j.av) { pr.av = j.av; pr.avPending = false; hoverCache = {}; if (config.me && config.me.id === pr.id) config.me.av = j.av; drawTop(); }
+                    else { pr.avPending = true; toast('Sent. Your picture is waiting for a moderator.'); }
+                    // (the profile behind the box shows it too)
+                    profilePage(pr.name);
+                }, function (e) { picNote.textContent = errText(e); });
                 file.value = '';
             });
             pic.appendChild(preview);
@@ -1798,7 +1908,7 @@
         if (window.DKNames) DKNames.find(box);
     }
     function subWrite(box, setSub) {
-        var w = writeBox('What’s new? Your subscribers get a notification.', 'Post update', function (text) {
+        var w = writeBox('What’s new? Paste a link to one of your Code Lab programs to show it here.', 'Post update', function (text) {
             return S.call('/lab/sub/post', { text: text }).then(function (j) { setSub(j.sub); toast('Posted. Your subscribers will get a notification.'); });
         });
         w.text.setAttribute('aria-label', 'Write an update');
