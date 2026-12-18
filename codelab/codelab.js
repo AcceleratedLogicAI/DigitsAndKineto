@@ -2334,10 +2334,13 @@
             var ends = el('input', { 'class': 'cl-input', type: 'datetime-local', value: k && k.ends ? local(k.ends) : '' });
             var closed = el('input', { type: 'checkbox' });
             closed.checked = !!(k && k.closed);
+            // a starter program (optional): its link or id; the server checks it
+            var prog = el('input', { 'class': 'cl-input', value: k && k.program ? k.program.id : '', placeholder: 'Link or id of a program (optional)' });
             var err = el('div', { 'class': 'cl-err' });
             box.appendChild(el('label', { text: 'Title' })); box.appendChild(t);
             box.appendChild(el('label', { text: 'Rules' })); box.appendChild(d);
             box.appendChild(el('label', { text: 'Entries close (optional)' })); box.appendChild(ends);
+            box.appendChild(el('label', { text: 'Starter program (optional)' })); box.appendChild(prog);
             if (k) box.appendChild(el('label', { 'class': 'cl-check' }, [closed, 'Closed now (no more entries)']));
             box.appendChild(err);
             var row = el('div', { 'class': 'cl-row' });
@@ -2348,6 +2351,8 @@
             row.appendChild(btn('Cancel', '', close));
             row.appendChild(btn(k ? 'Save' : 'Post contest', 'go', function () {
                 var body = { title: t.value, description: d.value, ends: ends.value ? new Date(ends.value).getTime() : 0 };
+                var pm = /[?&]p=([a-z0-9]+)/.exec(prog.value) || /^\s*([a-z0-9]+)\s*$/.exec(prog.value);
+                body.program = pm ? pm[1] : (prog.value.trim() ? prog.value.trim() : '');
                 if (k) { body.id = k.id; body.closed = closed.checked; }
                 S.call(k ? '/lab/contest/edit' : '/lab/contest/new', body).then(function (j) { close(); done(j.contest); }, function (e) { err.textContent = errText(e); });
             }));
@@ -2395,6 +2400,12 @@
         root.appendChild(el('h1', { 'class': 'cl-title', text: k.title }));
         root.appendChild(el('div', { 'class': 'cl-by' }, ['by ', nameLink(k.by), ' \u00B7 ', el('span', { 'class': 'cl-tag' + (k.open ? ' open' : ''), text: statusText(k) })]));
         if (k.description) root.appendChild(linked(k.description));
+        // the starter program: open it, or spin it off (the program page opens the Spin-off box)
+        if (k.program) {
+            var pc = card(k.program);
+            root.appendChild(el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Start from this program' }), el('div', { 'class': 'cl-grid' }, [pc]),
+                el('div', { 'class': 'cl-row' }, [k.open ? btn('Spin off to enter', 'go', function () { go('?p=' + k.program.id + '&spinoff=1'); }) : null, btn('Open it', 'small', function () { go('?p=' + k.program.id); })].filter(Boolean))]));
+        }
         var acts = el('div', { 'class': 'cl-row', style: 'margin:18px 0' });
         root.appendChild(acts);
         var again = function (c) { drawContest(c, staff); };
@@ -2491,7 +2502,14 @@
             root.innerHTML = '<p class="cl-wait">Loading the program…</p>';
             var id = q.get('p');
             S.call('/lab/program?id=' + encodeURIComponent(id), undefined, 30000).then(function (j) {
-                if (new URLSearchParams(location.search).get('p') === id) bench(j.program);
+                if (new URLSearchParams(location.search).get('p') === id) {
+                    bench(j.program);
+                    // from a contest's "Spin off to enter": open the Spin-off box
+                    if (q.get('spinoff') && signedIn()) setTimeout(function () {
+                        var b = Array.prototype.find.call(root.querySelectorAll('button'), function (x) { return x.textContent.trim() === 'Spin-off'; });
+                        if (b) b.click();
+                    }, 0);
+                }
             }, function (e) {
                 page.classList.remove('is-wide');
                 root.innerHTML = '';
