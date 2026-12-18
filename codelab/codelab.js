@@ -338,6 +338,18 @@
         }
         inline(s.slice(last), into);
     }
+    // [2026-12-18] the word "subscribe" in a comment is a link to the subpage of whoever wrote it
+    // (not in code or in a link already)
+    function subLinks(node, author) {
+        if (!author) return;
+        var texts = [], w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null);
+        while (w.nextNode()) { var par = w.currentNode.parentNode; if (par.closest && !par.closest('pre, code, a') && /\bsubscribe\b/i.test(w.currentNode.nodeValue)) texts.push(w.currentNode); }
+        texts.forEach(function (t) {
+            var frag = document.createDocumentFragment(), parts = t.nodeValue.split(/(\bsubscribe\b)/i);
+            parts.forEach(function (s, i) { frag.appendChild(i % 2 ? el('a', { href: profileUrl(author) + '#sub', 'class': 'cl-sublink', text: s }) : document.createTextNode(s)); });
+            t.parentNode.replaceChild(frag, t);
+        });
+    }
     var linkCards = {}, linkWant = {}, linkT = 0;
     function progLink(id) {
         var a = labLink('?p=' + id, [el('span', { 'class': 'pic' }), el('span', { 'class': 'b' }, [el('span', { 'class': 't', text: 'A Code Lab program' }), el('span', { 'class': 'm', text: 'Loading…' })]), svg('open')], { 'class': 'cl-plink', 'data-plink': id });
@@ -543,7 +555,7 @@
     var STANDARD = ['Math', 'Number', 'String', 'Array', 'Object', 'JSON', 'Date', 'parseInt', 'parseFloat', 'isNaN', 'Infinity', 'NaN', 'undefined', 'console', 'Boolean', 'RegExp', 'Error', 'Map', 'Set', 'Promise'];
     var BROWSER = ['document', 'window', 'alert', 'prompt', 'confirm', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'localStorage', 'navigator', 'location', 'Image', 'Audio', 'performance', 'addEventListener', 'getComputedStyle', 'innerWidth', 'innerHeight'];
     // (JSHint's warnings that aren't mistakes in a program like these)
-    var QUIET = ['W069', 'W083', 'W040', 'W089', 'W061', 'W079', 'W014', 'W082', 'W093', 'W086', 'W018'];
+    var QUIET = ['W069', 'W083', 'W040', 'W089', 'W061', 'W079', 'W014', 'W082', 'W093', 'W086', 'W018', 'W004']; // ([2026-12-18] W004: a var again: harmless, and Khan Academy says nothing)
     function dist(a, b) {
         var m = a.length, n = b.length, d = [], i, j;
         for (i = 0; i <= m; i++) d[i] = [i];
@@ -755,7 +767,7 @@
                 consoleBox.innerHTML = '';
                 lines = 0;
                 nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
-                var f = frame = el('iframe', { sandbox: 'allow-scripts', title: 'The program', referrerpolicy: 'no-referrer' });
+                var f = frame = el('iframe', { sandbox: 'allow-scripts allow-pointer-lock', title: 'The program', referrerpolicy: 'no-referrer' });
                 f.files = JSON.parse(JSON.stringify(files));
                 f.canvas = canvas || null;
                 f.at = Date.now();
@@ -1740,11 +1752,13 @@
     }
     function comments(box, p) {
         box.innerHTML = '';
-        var kind = 'tip', data = null, open = {};
+        var kind = 'tip', data = null, open = {}, order = 'top';
         var KINDS = [['tip', 'Tips & Thanks'], ['q', 'Questions']];
         var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
         var list = el('div', { 'class': 'cl-cms' }), foot = el('div');
-        box.appendChild(el('div', { 'class': 'cl-row space cl-cmtop' }, [tabs]));
+        // ([2026-12-18] Top (by votes, as it was) or Recent (newest first); pinned ones stay first)
+        var sorter = el('div', { 'class': 'cl-sorter' });
+        box.appendChild(el('div', { 'class': 'cl-row space cl-cmtop' }, [tabs, sorter]));
         // ([2026-12-17] the box for a new one at the top, under the tabs; the Comment button is
         // for replies)
         box.appendChild(foot);
@@ -1771,6 +1785,11 @@
             });
             list.innerHTML = '';
             var mine = data.comments.filter(function (c) { return c.kind === kind; });
+            if (order === 'recent') mine.sort(function (a, b) { return (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.at - a.at; });
+            sorter.innerHTML = '';
+            if (mine.length > 1) [['top', 'Top'], ['recent', 'Recent']].forEach(function (o) {
+                sorter.appendChild(el('button', { type: 'button', 'class': 'cl-sort' + (order === o[0] ? ' on' : ''), 'aria-pressed': String(order === o[0]), text: o[1], onclick: function () { order = o[0]; draw(); } }));
+            });
             if (!mine.length) list.appendChild(el('p', { 'class': 'cl-empty', text: kind === 'q' ? 'No questions yet.' : 'No tips or thanks yet.' }));
             mine.forEach(function (c) { list.appendChild(comment(c, false)); });
             if (window.DKNames) DKNames.find(list);
@@ -1802,6 +1821,7 @@
             up.onclick = function () { vote(1); };
             down.onclick = function () { vote(-1); };
             var txt = rich(c.text);
+            subLinks(txt, c.author); // ("subscribe": their subpage)
             var icons = el('div', { 'class': 'cl-cm-icons' }, [up, score, down]);
             if (!own && signedIn()) icons.appendChild(iconBtn('flag', 'Report this comment', function () { reportComment(c); }, 'flag'));
             // ... : edit and delete (yours), pin (the program's owner, not on a reply)
@@ -1924,12 +1944,10 @@
         box.appendChild(foot);
         function item(n) {
             var href = noteHref(n);
-            var a = el('a', { 'class': 'cl-noteitem' + (n.unread ? ' unread' : ''), href: href, onclick: function (e) {
+            // ([2026-12-18] a new tab, so the page you were on stays as it was)
+            var a = el('a', { 'class': 'cl-noteitem' + (n.unread ? ' unread' : ''), href: href, target: '_blank', rel: 'noopener', onclick: function () {
                 if (n.unread) { n.unread = false; a.classList.remove('unread'); S.call('/lab/notes/read', { id: n.id }).catch(function () {}); }
                 if (picked) picked();
-                if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab() || href.indexOf(CL + '?') !== 0) return;
-                e.preventDefault();
-                go(href.slice(CL.length));
             } }, [
                 avatar(n.from, 36),
                 el('div', { 'class': 'nb' }, [el('div', { 'class': 'h' }, noteText(n)), n.text ? el('div', { 'class': 'x', text: n.text }) : null, el('div', { 'class': 'when', text: ago(n.at) })]),

@@ -25,6 +25,9 @@
      into the running program: it keeps going, with its variables as they are. Any other
      change runs it again from the start.
 
+     [2026-12-18] Also Google Fonts (a stylesheet from fonts.googleapis.com, the fonts from
+     fonts.gstatic.com), and the cursor lock (allow-pointer-lock in the frame's sandbox).
+
      [2026-12-17] What a program can reach: nothing on the internet (no fetch, WebSockets,
      images, fonts or sounds from elsewhere; WebRTC taken away; a program that sends its
      frame to another site is stopped by Code Lab), except scripts from jsDelivr
@@ -32,7 +35,7 @@
      and GitHub Pages sites (*.github.io). Code Lab's own files come from jsDelivr too.
      localStorage: each program has its own (100 KB), kept by Code Lab under the program's
      id, never the website's storage. sessionStorage: its own too, gone when it stops. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://*.github.io; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://*.github.io; style-src 'unsafe-inline' https://fonts.googleapis.com; img-src data: blob:; media-src data: blob:; font-src data: https://fonts.gstatic.com; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <title>Code Lab runner</title>
 <style>
 html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; width: 100%; height: 100%; }
@@ -508,7 +511,7 @@ body.full.html { display: block; background: #fff; }
         html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, css + '</head>') : html.replace(boot, boot + css);
         html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, js + '</body>') : html + js;
         var f = document.createElement('iframe');
-        f.setAttribute('sandbox', 'allow-scripts');
+        f.setAttribute('sandbox', 'allow-scripts allow-pointer-lock'); // ([2026-12-18] cursor lock)
         f.title = 'Program';
         window.addEventListener('message', function (e) {
             if (e.source !== f.contentWindow) return;

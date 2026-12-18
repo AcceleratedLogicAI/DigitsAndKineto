@@ -281,7 +281,7 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-cm .txt code, .cl-bio code, .cl-desc code { font: 13px var(--font-mono); background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
 .cl-code { font: 12.5px/1.45 var(--font-mono); background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; overflow: auto; white-space: pre; margin: 6px 0; }
 .cl-open { margin-top: 8px; }
-.cl-open.on { background: var(--accent-soft); }
+.cl-open.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); } /* ([2026-12-18] was white text on a pale background in light mode) */
 .cl-thread { margin: 10px 0 0 22px; padding-left: 12px; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .cl-thread[hidden] { display: none; }
 .cl-cm.reply { background: var(--hover); padding: 10px 12px; border-radius: 8px; }
@@ -484,3 +484,7 @@ a.cl-doc:hover { border-color: var(--accent); }
 /* [2026-12-17] the comments' tabs, with Post a comment beside them */
 .cl-cmtop { align-items: center; flex-wrap: wrap; gap: 8px; }
 .cl-cmtop .cl-tabs { margin-bottom: 0; }
+.cl-sorter { display: flex; gap: 2px; }
+.cl-sort { appearance: none; border: 0; background: none; color: var(--text-2); font: 700 13px/1 var(--font-body); padding: 6px 10px; border-radius: 999px; cursor: pointer; }
+.cl-sort.on { color: var(--accent); background: var(--accent-soft); }
+.cl-sublink { color: var(--accent); }

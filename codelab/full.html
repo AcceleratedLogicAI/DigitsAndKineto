@@ -55,7 +55,7 @@
             if (frame) frame.remove();
             nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
             frame = document.createElement('iframe');
-            frame.setAttribute('sandbox', 'allow-scripts');
+            frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
             frame.setAttribute('referrerpolicy', 'no-referrer');
             frame.title = 'The program';
             // (a program that sends its frame to another page or site: stopped)
