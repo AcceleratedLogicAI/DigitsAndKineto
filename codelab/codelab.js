@@ -161,6 +161,8 @@
         if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0d1017');
         window.dispatchEvent(new CustomEvent('cl-theme', { detail: t }));
     }
+    // wrap long lines in the editor (a setting kept on this device; off until chosen)
+    function wrapPref() { try { return localStorage.getItem('dk-codelab-wrap') === '1'; } catch (e) { return false; } }
     function aceTheme() { return themeNow() === 'light' ? 'ace/theme/textmate' : 'ace/theme/tomorrow_night'; }
 
     // ---- [2026-12-17] Code Lab's own header (it's a site of its own, not the studio's pages):
@@ -1601,11 +1603,12 @@
         }
         loadAce().then(function (ace) {
             if (!edBox.isConnected) return;
-            editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 4, useSoftTabs: true, showPrintMargin: false, wrap: false });
+            editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 4, useSoftTabs: true, showPrintMargin: false, wrap: wrapPref() });
             FILES[format].forEach(function (k) {
                 var mode = k === 'js' ? 'javascript' : k;
                 sessions[k] = ace.createEditSession(files[k], 'ace/mode/' + mode);
                 sessions[k].setUseWorker(false); // (Error Guy checks it instead)
+                sessions[k].setUseWrapMode(wrapPref());
                 sessions[k].setNewLineMode('unix'); // ([2026-12-17] the same text everywhere, for live editing)
                 sessions[k].on('change', function (d) { if (live) live.local(k, d); });
                 sessions[k].on('change', changed);
@@ -1738,6 +1741,13 @@
         function settings(anchor) {
             popMenu(anchor, function (m, close) {
                 m.appendChild(el('label', { 'class': 'cl-mrow' }, [auto, ' Run as I type']));
+                var wrapBox = el('input', { type: 'checkbox' });
+                wrapBox.checked = wrapPref();
+                wrapBox.addEventListener('change', function () {
+                    try { localStorage.setItem('dk-codelab-wrap', wrapBox.checked ? '1' : '0'); } catch (e) {}
+                    FILES[format].forEach(function (k) { if (sessions[k]) sessions[k].setUseWrapMode(wrapBox.checked); });
+                });
+                m.appendChild(el('label', { 'class': 'cl-mrow' }, [wrapBox, ' Wrap long lines']));
                 if (format === 'pjs') {
                     var sel = function (k) {
                         var s = el('select', { 'class': 'cl-input small', 'aria-label': k === 'w' ? 'Canvas width' : 'Canvas height' }, SIZES.map(function (n) { return el('option', { value: String(n), text: String(n) }); }));
