@@ -1738,9 +1738,7 @@
         var KINDS = [['tip', 'Tips & Thanks'], ['q', 'Questions']];
         var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
         var list = el('div', { 'class': 'cl-cms' }), foot = el('div');
-        // ([2026-12-17] next to the tabs: a button down to the comment box, which is under them all)
-        var jump = el('div', { 'class': 'cl-cmjump' });
-        box.appendChild(el('div', { 'class': 'cl-row space cl-cmtop' }, [tabs, jump]));
+        box.appendChild(el('div', { 'class': 'cl-row space cl-cmtop' }, [tabs]));
         // ([2026-12-17] the box for a new one at the top, under the tabs; the Comment button is
         // for replies)
         box.appendChild(foot);
@@ -1767,15 +1765,6 @@
             });
             list.innerHTML = '';
             var mine = data.comments.filter(function (c) { return c.kind === kind; });
-            jump.innerHTML = '';
-            if (false) jump.appendChild(btn(kind === 'q' ? 'Ask a question' : 'Post a comment', 'small go', function () {
-                if (needSignIn('Sign in to comment.')) return;
-                var t = foot.querySelector('textarea') || foot;
-                var y = function () { var r = t.getBoundingClientRect(); return window.scrollY + r.top - Math.max(80, (window.innerHeight - r.height) / 2); };
-                try { window.scrollTo({ top: y(), behavior: 'smooth' }); } catch (e) { window.scrollTo(0, y()); }
-                // (a browser that didn't scroll smoothly: straight there)
-                setTimeout(function () { var r = t.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) window.scrollTo(0, y()); if (t.focus) t.focus({ preventScroll: true }); }, 700);
-            }, 'chat'));
             if (!mine.length) list.appendChild(el('p', { 'class': 'cl-empty', text: kind === 'q' ? 'No questions yet.' : 'No tips or thanks yet.' }));
             mine.forEach(function (c) { list.appendChild(comment(c, false)); });
             if (window.DKNames) DKNames.find(list);
@@ -1855,6 +1844,9 @@
             var toggle = btn(n ? n + (n === 1 ? (c.kind === 'q' ? ' answer' : ' comment') : (c.kind === 'q' ? ' answers' : ' comments')) : (c.kind === 'q' ? 'Answer' : 'Comment'), 'small cl-open', function () {
                 open[c.id] = !open[c.id];
                 fill();
+                // (opened: down to its reply box, and into it)
+                var rt = open[c.id] && thread.querySelector('textarea');
+                if (rt) { try { rt.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { rt.scrollIntoView(false); } rt.focus({ preventScroll: true }); }
             }, 'chat');
             function fill() {
                 thread.innerHTML = '';
