@@ -633,13 +633,16 @@ body.full.html { display: block; background: #fff; }
         if (d.full) document.body.className = 'full ' + format;
         store0 = d.store && typeof d.store === 'object' ? d.store : {};
         if (format !== 'html') keep(store0, function (o) { post('store', { data: o }); });
-        load(ACORN, function () {
+        // ([2026-12-18] Code Lab's pictures of the owner's own art decoded first, so a program's
+        // getImage in setup gets the picture and not a blank)
+        var mediaReady = window.DKMedia && window.DKMedia.ready ? Promise.race([window.DKMedia.ready, new Promise(function (r) { setTimeout(r, 1500); })]) : Promise.resolve();
+        mediaReady.then(function () { load(ACORN, function () {
             try {
                 if (d.format === 'pjs') runPjs(String(d.files.js || ''));
                 else if (d.format === 'p5') runP5(String(d.files.js || ''));
                 else if (d.format === 'html') runHtml(d.files);
             } catch (err) { report(err); }
-        });
+        }); });
     });
     up.postMessage({ type: 'ready' }, '*');
 })();
