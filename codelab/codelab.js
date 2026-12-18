@@ -1741,8 +1741,10 @@
         // ([2026-12-17] next to the tabs: a button down to the comment box, which is under them all)
         var jump = el('div', { 'class': 'cl-cmjump' });
         box.appendChild(el('div', { 'class': 'cl-row space cl-cmtop' }, [tabs, jump]));
-        box.appendChild(list);
+        // ([2026-12-17] the box for a new one at the top, under the tabs; the Comment button is
+        // for replies)
         box.appendChild(foot);
+        box.appendChild(list);
         // (from a notification: ?p=ID#c-COMMENT opens that comment's thread)
         var want = /^#c-([a-z0-9]{10})$/.exec(location.hash);
         function load() {
@@ -1766,7 +1768,7 @@
             list.innerHTML = '';
             var mine = data.comments.filter(function (c) { return c.kind === kind; });
             jump.innerHTML = '';
-            if (!data.locked && mine.length >= 2) jump.appendChild(btn(kind === 'q' ? 'Ask a question' : 'Post a comment', 'small go', function () {
+            if (false) jump.appendChild(btn(kind === 'q' ? 'Ask a question' : 'Post a comment', 'small go', function () {
                 if (needSignIn('Sign in to comment.')) return;
                 var t = foot.querySelector('textarea') || foot;
                 var y = function () { var r = t.getBoundingClientRect(); return window.scrollY + r.top - Math.max(80, (window.innerHeight - r.height) / 2); };
@@ -1777,14 +1779,14 @@
             if (!mine.length) list.appendChild(el('p', { 'class': 'cl-empty', text: kind === 'q' ? 'No questions yet.' : 'No tips or thanks yet.' }));
             mine.forEach(function (c) { list.appendChild(comment(c, false)); });
             if (window.DKNames) DKNames.find(list);
-            // at the bottom: a new one
+            // at the top: a new one
             foot.innerHTML = '';
             if (data.locked) foot.appendChild(el('p', { 'class': 'cl-note', text: 'Comments are locked: no new ones.' }));
             else if (!signedIn()) foot.appendChild(el('p', { 'class': 'cl-note' }, ['Sign in to comment. ', btn('Sign in', 'small', function () { needSignIn(); })]));
             else foot.appendChild(writeBox(kind === 'q' ? 'Ask a question about this program' : 'Say thanks, or give a tip', kind === 'q' ? 'Ask' : 'Post', function (text) {
                 return S.call('/lab/comment', { id: p.id, text: text, kind: kind }).then(load);
             }).box);
-            if (data.mine) foot.appendChild(el('div', { 'class': 'cl-row', style: 'margin-top:10px' }, [btn(data.locked ? 'Unlock comments' : 'Lock comments', 'small', function () {
+            if (data.mine) foot.appendChild(el('div', { 'class': 'cl-row', style: 'margin:10px 0' }, [btn(data.locked ? 'Unlock comments' : 'Lock comments', 'small', function () {
                 S.call('/lab/comments/lock', { id: p.id, lock: !data.locked }).then(load, function (e) { toast(errText(e), true); });
             })]));
         }
