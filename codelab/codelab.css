@@ -480,3 +480,7 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-themepv.dark .run { background: #1b2130; }
 
 .cl-box .cl-row > .cl-input { flex: 1; min-width: 0; }
+
+/* [2026-12-17] the comments' tabs, with Post a comment beside them */
+.cl-cmtop { align-items: center; flex-wrap: wrap; gap: 8px; }
+.cl-cmtop .cl-tabs { margin-bottom: 0; }

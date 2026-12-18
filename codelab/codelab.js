@@ -1737,7 +1737,9 @@
         var KINDS = [['tip', 'Tips & Thanks'], ['q', 'Questions']];
         var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
         var list = el('div', { 'class': 'cl-cms' }), foot = el('div');
-        box.appendChild(tabs);
+        // ([2026-12-17] next to the tabs: a button down to the comment box, which is under them all)
+        var jump = el('div', { 'class': 'cl-cmjump' });
+        box.appendChild(el('div', { 'class': 'cl-row space cl-cmtop' }, [tabs, jump]));
         box.appendChild(list);
         box.appendChild(foot);
         // (from a notification: ?p=ID#c-COMMENT opens that comment's thread)
@@ -1762,6 +1764,15 @@
             });
             list.innerHTML = '';
             var mine = data.comments.filter(function (c) { return c.kind === kind; });
+            jump.innerHTML = '';
+            if (!data.locked && mine.length >= 2) jump.appendChild(btn(kind === 'q' ? 'Ask a question' : 'Post a comment', 'small go', function () {
+                if (needSignIn('Sign in to comment.')) return;
+                var t = foot.querySelector('textarea') || foot;
+                var y = function () { var r = t.getBoundingClientRect(); return window.scrollY + r.top - Math.max(80, (window.innerHeight - r.height) / 2); };
+                try { window.scrollTo({ top: y(), behavior: 'smooth' }); } catch (e) { window.scrollTo(0, y()); }
+                // (a browser that didn't scroll smoothly: straight there)
+                setTimeout(function () { var r = t.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) window.scrollTo(0, y()); if (t.focus) t.focus({ preventScroll: true }); }, 700);
+            }, 'chat'));
             if (!mine.length) list.appendChild(el('p', { 'class': 'cl-empty', text: kind === 'q' ? 'No questions yet.' : 'No tips or thanks yet.' }));
             mine.forEach(function (c) { list.appendChild(comment(c, false)); });
             if (window.DKNames) DKNames.find(list);
