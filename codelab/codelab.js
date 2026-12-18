@@ -1844,10 +1844,19 @@
             var toggle = btn(n ? n + (n === 1 ? (c.kind === 'q' ? ' answer' : ' comment') : (c.kind === 'q' ? ' answers' : ' comments')) : (c.kind === 'q' ? 'Answer' : 'Comment'), 'small cl-open', function () {
                 open[c.id] = !open[c.id];
                 fill();
-                // (opened: down to its reply box, and into it)
+                if (!n) toBox(); // (no replies yet: this is the reply button)
+            }, 'chat');
+            // the thread open, then down to its reply box, and into it
+            function toBox() {
                 var rt = open[c.id] && thread.querySelector('textarea');
                 if (rt) { try { rt.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { rt.scrollIntoView(false); } rt.focus({ preventScroll: true }); }
-            }, 'chat');
+            }
+            // ([2026-12-17] replies already: Post a reply, right of the N comments button)
+            var replyBtn = n && !data.locked ? btn(c.kind === 'q' ? 'Post an answer' : 'Post a reply', 'small', function () {
+                if (needSignIn('Sign in to reply.')) return;
+                if (!open[c.id]) { open[c.id] = true; fill(); }
+                toBox();
+            }) : null;
             function fill() {
                 thread.innerHTML = '';
                 thread.hidden = !open[c.id];
@@ -1866,7 +1875,7 @@
                 if (window.DKNames) DKNames.find(thread);
             }
             fill();
-            node.appendChild(toggle);
+            node.appendChild(el('div', { 'class': 'cl-row' }, [toggle, replyBtn]));
             node.appendChild(thread);
             return node;
         }
