@@ -118,12 +118,25 @@ body.full.html { display: block; background: #fff; }
         return out;
     }
 
-    // ---- loop protection: a loop that runs for 2.5 seconds without the page drawing a frame
-    // is stopped (an endless loop would freeze Code Lab's page too). //forever loops: off ----
-    var lpStart = Date.now();
-    (function tick() { lpStart = Date.now(); requestAnimationFrame(tick); })();
+    // ---- loop protection: loops that keep the program busy for 2.5 seconds without a break
+    // (one run of its code: the start, one draw, one click...) are stopped (an endless loop
+    // would freeze Code Lab's page too). //forever loops: off ----
+    // [2026-12-17] Timed from the first loop of each run of the program's code to the end of
+    // that run (a promise's callback runs once the code has finished), not from the last frame
+    // drawn: a browser stops drawing frames in a hidden tab, or in a frame scrolled out of
+    // sight, so then every loop looked 2.5 seconds long.
+    // Also Khan Academy's LoopProtector, by name: a program that switches it off there
+    // (LoopProtector.prototype.leave = function () {}) switches ours off too.
+    function LoopProtector() {}
+    var lpLeave = LoopProtector.prototype.leave = function () {};
+    window.LoopProtector = LoopProtector;
+    var lpStart = 0, lpDone = Promise.resolve(), lpThen = Promise.prototype.then;
+    var lpEnd = function () { lpStart = 0; };
     window.__lp = function () {
-        if (Date.now() - lpStart > 2500) { lpStart = Date.now(); throw new Error('A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).'); }
+        if (LoopProtector.prototype.leave !== lpLeave) return;
+        var now = Date.now();
+        if (!lpStart) { lpStart = now; lpThen.call(lpDone, lpEnd); return; }
+        if (now - lpStart > 2500) { lpStart = 0; throw new Error('A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).'); }
     };
     function parse(src) {
         return window.acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: true, allowHashBang: true, locations: true });
@@ -146,13 +159,109 @@ body.full.html { display: block; background: #fff; }
         return src;
     }
     var LOOPS = { ForStatement: 1, ForInStatement: 1, ForOfStatement: 1, WhileStatement: 1, DoWhileStatement: 1 };
-    // __lp(); at the start of every loop's body, with { } or not
+    // [2026-12-17] ProcessingJS, Khan Academy's way with names: there, a name in a function is
+    // the function's own variable only from the line that declares it on (var line = ...).
+    // Above that line, and in functions written above it, it is still Processing's line() (or
+    // the program's own global), where JavaScript alone would make it the variable from the
+    // start of the function (undefined until then). Programs made on Khan Academy count on
+    // this, so those names become __ka.name: the program's names, then Processing's.
+    // has(name): whether the program's scope (__ka) has the name.
+    function kaNames(ast, has) {
+        var adds = [], scopes = [];
+        var scope = function (fn) { var s = { fn: fn, v: Object.create(null) }; scopes.push(s); return s; };
+        var fnScope = function () { for (var i = scopes.length - 1; i >= 0; i--) if (scopes[i].fn) return scopes[i]; return scopes[0]; };
+        var mine = function (k) { for (var i = scopes.length - 1; i >= 0; i--) if (scopes[i].v[k]) return true; return false; };
+        var name = function (k, s) { s.v[k] = true; };
+        // the names a pattern declares (var {a, b: [c]} = ...)
+        function names(pat, out) {
+            if (!pat) return out;
+            if (pat.type === 'Identifier') out.push(pat.name);
+            else if (pat.type === 'ObjectPattern') pat.properties.forEach(function (q) { names(q.type === 'RestElement' ? q.argument : q.value, out); });
+            else if (pat.type === 'ArrayPattern') pat.elements.forEach(function (q) { names(q, out); });
+            else if (pat.type === 'RestElement') names(pat.argument, out);
+            else if (pat.type === 'AssignmentPattern') names(pat.left, out);
+            return out;
+        }
+        // (a function declared in a block is the function's, as JavaScript has always done)
+        function hoist(list) { list.forEach(function (s) { if (s && s.type === 'FunctionDeclaration' && s.id) name(s.id.name, fnScope()); }); }
+        // in a pattern only what's worked out is code: defaults, [computed] keys, a.b targets,
+        // and (set: [a, b] = ...) the names set
+        function pattern(p, set) {
+            if (!p) return;
+            if (p.type === 'Identifier') { if (set) ref(p); }
+            else if (p.type === 'AssignmentPattern') { pattern(p.left, set); visit(p.right); }
+            else if (p.type === 'ObjectPattern') p.properties.forEach(function (q) {
+                if (q.type === 'RestElement') return pattern(q.argument, set);
+                if (q.computed) visit(q.key);
+                if (q.shorthand && set) {
+                    var id = q.value.type === 'AssignmentPattern' ? q.value.left : q.value;
+                    if (!mine(id.name) && has(id.name)) adds.push([id.start, id.name + ': __ka.']);
+                    if (q.value.type === 'AssignmentPattern') visit(q.value.right);
+                } else pattern(q.value, set);
+            });
+            else if (p.type === 'ArrayPattern') p.elements.forEach(function (q) { pattern(q, set); });
+            else if (p.type === 'RestElement') pattern(p.argument, set);
+            else visit(p);
+        }
+        function ref(n) { if (!mine(n.name) && has(n.name)) adds.push([n.start, '__ka.']); }
+        function visit(n) {
+            if (!n || typeof n.type !== 'string') return;
+            switch (n.type) {
+                case 'Identifier': ref(n); return;
+                case 'FunctionDeclaration': case 'FunctionExpression': case 'ArrowFunctionExpression':
+                    var s = scope(true);
+                    if (n.type === 'FunctionExpression' && n.id) name(n.id.name, s);
+                    n.params.forEach(function (q) { names(q, []).forEach(function (k) { name(k, s); }); });
+                    n.params.forEach(function (q) { pattern(q); });
+                    if (n.body.type === 'BlockStatement') { hoist(n.body.body); n.body.body.forEach(visit); } else visit(n.body);
+                    scopes.pop(); return;
+                case 'VariableDeclaration':
+                    n.declarations.forEach(function (d) {
+                        visit(d.init); pattern(d.id);
+                        var at = n.kind === 'var' ? fnScope() : scopes[scopes.length - 1];
+                        names(d.id, []).forEach(function (k) { name(k, at); });
+                    });
+                    return;
+                case 'ClassDeclaration': if (n.id) name(n.id.name, scopes[scopes.length - 1]); visit(n.superClass); visit(n.body); return;
+                case 'ClassExpression': scope(false); if (n.id) name(n.id.name, scopes[scopes.length - 1]); visit(n.superClass); visit(n.body); scopes.pop(); return;
+                case 'BlockStatement': scope(false); hoist(n.body); n.body.forEach(visit); scopes.pop(); return;
+                case 'ForStatement': scope(false); visit(n.init); visit(n.test); visit(n.update); visit(n.body); scopes.pop(); return;
+                case 'ForInStatement': case 'ForOfStatement':
+                    scope(false);
+                    if (n.left.type === 'VariableDeclaration') visit(n.left); else pattern(n.left, true);
+                    visit(n.right); visit(n.body); scopes.pop(); return;
+                case 'CatchClause': var c = scope(false); names(n.param, []).forEach(function (k) { name(k, c); }); pattern(n.param); visit(n.body); scopes.pop(); return;
+                case 'MemberExpression': visit(n.object); if (n.computed) visit(n.property); return;
+                case 'Property':
+                    if (n.computed) visit(n.key);
+                    if (n.shorthand && n.value.type === 'Identifier') { if (!mine(n.value.name) && has(n.value.name)) adds.push([n.value.start, n.value.name + ': __ka.']); }
+                    else visit(n.value);
+                    return;
+                case 'MethodDefinition': case 'PropertyDefinition': if (n.computed) visit(n.key); visit(n.value); return;
+                case 'AssignmentExpression': pattern(n.left, true); visit(n.right); return;
+                case 'LabeledStatement': visit(n.body); return;
+                case 'BreakStatement': case 'ContinueStatement': case 'MetaProperty': case 'Literal': return;
+            }
+            for (var k in n) {
+                if (k === 'loc') continue;
+                var v = n[k];
+                if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v.type === 'string') visit(v);
+            }
+        }
+        scope(true);
+        hoist(ast.body);
+        ast.body.forEach(visit);
+        return adds;
+    }
+    var kaHas = null; // (set by runPjs)
+    // __lp(); at the start of every loop's body, with { } or not; ProcessingJS: Khan Academy's names
     function guard(src) {
-        if (flags.forever) return src;
+        if (flags.forever && !(format === 'pjs' && kaHas)) return src;
         var ast;
         try { ast = parse(src); } catch (e) { return src; }
-        var adds = [];
-        walk(ast, function (n) {
+        // (Khan Academy's names first: where both go at one place, __lp(); comes before)
+        var adds = format === 'pjs' && kaHas ? kaNames(ast, kaHas) : [];
+        if (!flags.forever) walk(ast, function (n) {
             if (!LOOPS[n.type]) return;
             var b = n.body;
             if (b.type === 'BlockStatement') adds.push([b.start + 1, '__lp();']);
@@ -186,6 +295,7 @@ body.full.html { display: block; background: #fff; }
             if (n.type === 'FunctionDeclaration') { p.kind = 'fn'; p.decl = true; p.names = [n.id.name]; }
             else if (n.type === 'ExpressionStatement' && n.expression.type === 'AssignmentExpression' && n.expression.operator === '=' && n.expression.left.type === 'Identifier') {
                 p.names = [n.expression.left.name];
+                p.assign = true;
                 if (isFn(n.expression.right)) p.kind = 'fn';
             } else if (n.type === 'VariableDeclaration') {
                 if (!n.declarations.every(function (d) { return d.id.type === 'Identifier'; })) { p.bad = true; return p; }
@@ -299,6 +409,8 @@ body.full.html { display: block; background: #fff; }
         };
         p.playSound = function (s, volume) { if (M && s) M.play(s.name || String(s), volume); };
         p.Program = { restart: function () { post('restart'); } };
+        // (Khan Academy's: empties the console under the program)
+        p._clearLogs = function () { post('clearlogs'); };
     }
     function runPjs(code) {
         if (!readable(code)) return;
@@ -307,6 +419,7 @@ body.full.html { display: block; background: #fff; }
             var canvas = document.createElement('canvas');
             canvas.width = size.w; canvas.height = size.h;
             canvas.tabIndex = 0;
+            canvas.id = 'output-canvas'; // (Khan Academy's canvas has this id: programs find it by it)
             document.body.appendChild(canvas);
             try {
                 new Processing(canvas, function (p) {
@@ -321,15 +434,25 @@ body.full.html { display: block; background: #fff; }
                     post('names', { names: Object.keys(names).filter(function (k) { return k.charAt(0) !== '_'; }) });
                     // the program's own variables and functions (they outlive an edit)
                     var G = Object.create(null);
-                    // the program runs inside "with" this: its own names first, then Processing's
-                    // functions and values by name, as on Khan Academy
-                    var scope = new Proxy(G, {
-                        has: function (t, k) { return typeof k === 'string' && (k in G || (EVENTS.indexOf(k) < 0 && k in p)); },
-                        get: function (t, k) { if (k === Symbol.unscopables) return undefined; return k in G ? G[k] : p[k]; },
-                        set: function (t, k, v) { if (k in G || !(k in p)) G[k] = v; else p[k] = v; return true; }
-                    });
-                    var exec = function () { with (scope) { return eval(arguments[0]); } };
-                    var declare = function (list) { list.forEach(function (x) { x.names.forEach(function (n) { if (!(n in G) && !(x.bare && x.bare.indexOf(n) >= 0 && n in p)) G[n] = undefined; }); }); };
+                    // __ka: the program's names, its own first, then Processing's functions and
+                    // values, as on Khan Academy: kaNames makes each name the program uses
+                    // __ka.name, and here it gets a getter and a setter. ([2026-12-17] Before, the
+                    // program ran inside with (a Proxy): every name it used went through the
+                    // Proxy, and a program that draws pixel by pixel ran 10 times slower.)
+                    var E = Object.create(null), own = Object.prototype.hasOwnProperty;
+                    var exec = function () { var __ka = E; return eval(arguments[0]); };
+                    kaHas = function (k) {
+                        if (k === '__ka' || !(k in G || (EVENTS.indexOf(k) < 0 && k in p))) return false;
+                        if (!own.call(E, k)) Object.defineProperty(E, k, {
+                            get: function () { return k in G ? G[k] : p[k]; },
+                            set: function (v) { if (k in G || !(k in p)) G[k] = v; else p[k] = v; },
+                            configurable: true
+                        });
+                        return true;
+                    };
+                    // ([2026-12-17] line = pg.line; (no var) changes Processing's own line, as on
+                    // Khan Academy, rather than making a variable of the program's that hides it)
+                    var declare = function (list) { list.forEach(function (x) { x.names.forEach(function (n) { if (!(n in G) && !(x.bare && x.bare.indexOf(n) >= 0 && n in p) && !(x.assign && n in p && EVENTS.indexOf(n) < 0)) G[n] = undefined; }); }); };
                     LIVE = { pieces: ps, exec: exec, declare: declare };
                     declare(ps);
                     var run = program(code, ps, 'pjs');
@@ -373,8 +496,8 @@ body.full.html { display: block; background: #fff; }
             'function post(d){try{up.postMessage(d,"*")}catch(e){}}' +
             'addEventListener("error",function(ev){var e=ev.error,m=e&&e.stack&&/js-file\\.js:(\\d+)/.exec(e.stack),t=e&&e.message?e.message:String(ev.message);if(seen[t])return;seen[t]=1;post({type:"error",message:t,line:m?Number(m[1]):0,file:m?"js":"html"})});' +
             '["log","info","warn","error"].forEach(function(k){var w=console[k];console[k]=function(){post({type:"log",level:k,text:[].map.call(arguments,function(a){try{return typeof a==="object"?JSON.stringify(a):String(a)}catch(e){return String(a)}}).join(" ").slice(0,1000)});try{w.apply(console,arguments)}catch(e){}}});' +
-            'var s=Date.now();(function t(){s=Date.now();requestAnimationFrame(t)})();' +
-            'window.__lp=function(){if(Date.now()-s>2500){s=Date.now();throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
+            'var s=0,pd=Promise.resolve(),pt=Promise.prototype.then,pe=function(){s=0};' +
+            'window.__lp=function(){var n=Date.now();if(!s){s=n;pt.call(pd,pe);return}if(n-s>2500){s=0;throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
             'var shot=' + SHOT + ',pageShot=(' + String(pageShot) + ');addEventListener("message",function(e){if(e.source===up&&e.data&&e.data.type==="shot")pageShot(shot).then(function(u){post({type:"shot",url:u})})});' +
             '(' + KEEP + ')(' + JSON.stringify(store0).replace(/</g, '\\u003c') + ',function(o){post({type:"store",data:o})});' +
             '})();<\/script>';

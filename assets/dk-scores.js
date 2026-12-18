@@ -231,6 +231,8 @@
     var NEWS_URL = 'https://news.digitsandkineto.com';
     var EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     var SKIP_KEY = 'dk.scores.emailSkip'; // (this visit: the email box was skipped)
+    // [2026-12-17] "No, stop asking": the email box never again for that account, in this browser
+    var NEVER_KEY = 'dk.scores.emailNever.';
     function css() {
         if (document.getElementById('dk-scores-css')) return;
         var s = document.createElement('style');
@@ -459,13 +461,14 @@
                 lines.push(player.pass ? link('Back', function () { setView('me'); }) : link('Sign out', function () { signOut(); setView('login'); }));
             } else if (v === 'email') {
                 title.textContent = player.email ? 'Change your email' : 'Add your email';
-                lead.textContent = force && !player.email ? 'Add an email to your account (' + player.name + '), so you can reset your password if you ever forget it. No email? Press SKIP.' : 'For resetting the password of ' + player.name + ' if you forget it.';
+                lead.textContent = force && !player.email ? 'Add an email to your account (' + player.name + '), so you can reset your password if you ever forget it. Without one, your account isn\'t protected: forget your password and you can\'t reset it yourself. No email for now? Press SKIP, or "No, stop asking". You can add one later from your account.' : 'For resetting the password of ' + player.name + ' if you forget it.';
                 f.email = f.pass = true;
                 email.value = player.email || '';
                 if (!keepMsg) age.checked = false;
                 pass.setAttribute('autocomplete', 'current-password');
                 passL.textContent = 'Your password';
                 go.textContent = 'SAVE';
+                if (force && !player.email) lines.push(link('No, stop asking', function () { store.set(NEVER_KEY + player.name.toLowerCase(), '1'); skipEmail(); }));
                 lines.push(force && !player.email ? link('Sign out', function () { signOut(); setView('login'); ok('Signed out on this device.'); }) : link('Back', function () { setView('me'); }));
             } else if (v === 'rename') {
                 title.textContent = 'Change your username';
@@ -1099,7 +1102,10 @@
     };
     // [2026-12-07] accounts made before emails were asked for: add one first (a box that
     // stays until there is one, or the player signs out), on every page and in every game
-    function skipped() { try { return sessionStorage.getItem(SKIP_KEY) === '1'; } catch (e) { return false; } }
+    function skipped() {
+        if (player && store.get(NEVER_KEY + player.name.toLowerCase()) === '1') return true; // ("No, stop asking")
+        try { return sessionStorage.getItem(SKIP_KEY) === '1'; } catch (e) { return false; }
+    }
     function needEmail() {
         if (!player || player.email || !player.pass || !document.body || skipped()) return;
         if (box && box.force) return;

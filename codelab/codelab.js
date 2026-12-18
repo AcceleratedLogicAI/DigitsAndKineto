@@ -739,6 +739,7 @@
             if (d.type === 'live') { if (d.result === 'rerun') on.restart(); else on.live(d.result); return; }
             // (a thumbnail, only when one was asked for: a JPEG data: URL, nothing else)
             if (d.type === 'shot') { if (shotWait) { var u = String(d.url || ''); shotWait(/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u) && u.length < 90000 ? u : ''); } return; }
+            if (d.type === 'clearlogs') { consoleBox.innerHTML = ''; lines = 0; return; } // (_clearLogs())
             if (d.type === 'log') log(String(d.text || ''), d.level === 'error' ? 'err' : d.level === 'warn' ? 'warn' : '');
             else if (d.type === 'error') {
                 log((d.line ? (d.file === 'html' ? 'index.html' : format === 'html' ? 'script.js' : 'Line') + ' ' + d.line + ': ' : '') + String(d.message || 'Error'), 'err');
