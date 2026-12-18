@@ -197,6 +197,7 @@
         ['reports', 'Reports', 'dev'],
         ['bugs', 'Bugs', 'dev'], // [2026-12-12]
         ['codelab', 'Code Lab', 'dev'], // [2026-12-16] Code Lab's reports
+        ['chat', 'Chat', 'dev'], // [2026-12-18] Digits and Kineto's own live chat
         ['pi', 'Pi', 'dev'] // ([2026-12-09] Scores went: a score's Remove is in a player's dropdown, Wipe on the Pi tab)
     ];
     var bar, pane;
@@ -239,7 +240,73 @@
         pane.innerHTML = '';
         var pg = document.querySelector('.adm-page');
         if (pg) pg.classList.toggle('is-wide', name === 'runs'); // (the runs: as big as the window allows)
-        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, codelab: codelabTab, pi: piTab })[name]();
+        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, codelab: codelabTab, chat: chatTab, pi: piTab })[name]();
+    }
+
+    // ---------------- Chat: Digits and Kineto, live ----------------
+    // [2026-12-18] A small chat for the two of us (the Pi checks the role: dev only). Messages come
+    // as they're sent: the page asks "anything new?" and the Pi answers when there is (or after
+    // 20 seconds, and the page asks again). The last 500 messages are kept on the Pi.
+    function chatTab() {
+        var box = el('div', 'adm-chat');
+        var here = el('div', 'adm-chathere', 'Connecting…');
+        var logEl = el('div', 'adm-chatlog');
+        var form = el('form', 'adm-chatform');
+        var ta = el('textarea', 'adm-chatin');
+        ta.rows = 2; ta.maxLength = 1000; ta.placeholder = 'Message (Enter sends, Shift+Enter makes a new line)';
+        var send = el('button', 'adm-btn', 'Send');
+        send.type = 'submit';
+        var err = el('div', 'adm-chaterr');
+        form.appendChild(ta); form.appendChild(send);
+        box.appendChild(here); box.appendChild(logEl); box.appendChild(err); box.appendChild(form);
+        pane.appendChild(box);
+        var last = 0, seen = {}, day = '', alive = true;
+        var live = function () { return alive && tab === 'chat' && box.isConnected; };
+        function add(m) {
+            if (seen[m.id]) return;
+            seen[m.id] = 1;
+            var d = new Date(m.at), dk = d.toDateString();
+            if (dk !== day) { day = dk; logEl.appendChild(el('div', 'adm-chatday', esc(d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })))); }
+            var row = el('div', 'adm-chatmsg' + (m.name === me.name ? ' mine' : ''));
+            row.appendChild(el('div', 'adm-chatmeta', '<b>' + esc(m.name) + '</b> ' + esc(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))));
+            var tx = el('div', 'adm-chattext');
+            tx.textContent = m.text; // (as text: nothing in it runs)
+            row.appendChild(tx);
+            logEl.appendChild(row);
+        }
+        function take(j) {
+            var low = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
+            (j.messages || []).forEach(add);
+            if (j.last > last) last = j.last;
+            if (j.here) { var others = j.here.filter(function (n) { return n !== me.name; });
+            here.innerHTML = others.length ? '<span class="adm-chatdot"></span>' + esc(others.join(', ')) + ' is here' : 'Only you are here right now'; }
+            if (low || !logEl.childNodes.length) logEl.scrollTop = logEl.scrollHeight;
+        }
+        function poll(first) {
+            if (!live()) return;
+            S.call('/admin/chat/poll', { after: last, wait: first ? 0 : 20000 }, 40000).then(function (j) {
+                err.textContent = '';
+                take(j);
+                poll(false);
+            }, function (e) {
+                err.textContent = 'Reconnecting…';
+                if (live()) setTimeout(function () { poll(false); }, 3000);
+            });
+        }
+        form.onsubmit = function (ev) {
+            ev.preventDefault();
+            var t = ta.value.trim();
+            if (!t || send.disabled) return;
+            send.disabled = true;
+            S.call('/admin/chat/send', { text: t }).then(function (j) {
+                send.disabled = false; err.textContent = ''; ta.value = '';
+                take({ messages: [j.message], last: j.message.id, here: null });
+                ta.focus();
+            }, function (e) { send.disabled = false; err.textContent = (e && e.error) || 'That didn\u2019t send.'; });
+        };
+        ta.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); form.requestSubmit(); } });
+        poll(true);
+        timers.push(setTimeout(function () { ta.focus(); }, 50));
     }
 
     // ---------------- Runs: watch, approve, deny ----------------

@@ -2,6 +2,21 @@
    ADMIN PAGE: Digits and Kineto, and their helpers (admin.js)
    ========================================================================== */
 .adm-page { max-width: 1240px; }
+/* [2026-12-18] Chat */
+.adm-chat { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.adm-chathere { color: var(--text-2); font-size: 13px; display: flex; align-items: center; gap: 7px; }
+.adm-chatdot { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; display: inline-block; }
+.adm-chatlog { height: min(62vh, 560px); overflow-y: auto; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.adm-chatday { align-self: center; font-size: 12px; color: var(--text-2); margin: 6px 0 2px; }
+.adm-chatmsg { max-width: 85%; align-self: flex-start; }
+.adm-chatmsg.mine { align-self: flex-end; text-align: right; }
+.adm-chatmeta { font-size: 12px; color: var(--text-2); margin-bottom: 2px; }
+.adm-chatmeta b { color: var(--text-1, #fff); }
+.adm-chattext { display: inline-block; text-align: left; background: rgba(255, 255, 255, .08); border-radius: 12px; padding: 7px 11px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+.adm-chatmsg.mine .adm-chattext { background: rgba(80, 140, 255, .3); }
+.adm-chatform { display: flex; gap: 8px; align-items: flex-end; }
+.adm-chatin { flex: 1; resize: vertical; min-height: 44px; max-height: 160px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .25); color: inherit; padding: 8px 10px; font: inherit; }
+.adm-chaterr { color: #ff8a80; font-size: 13px; min-height: 0; }
 .adm-page.is-wide { max-width: none; width: min(100%, 1900px); }
 .adm-h1 { margin: 6px 0 14px; font: 400 clamp(30px, 5vw, 44px) var(--font-display); letter-spacing: 0.04em; color: #fff; -webkit-text-stroke: 1.5px #000; text-shadow: -3px 3px 0 var(--dk-red), 3px 3px 0 var(--dk-blue); }
 #adm { margin-top: 8px; }
