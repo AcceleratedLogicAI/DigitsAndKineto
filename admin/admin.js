@@ -1117,6 +1117,28 @@
         pane.appendChild(box);
         box.appendChild(el('p', 'adm-small', 'Reports from <b>Code Lab</b>. A program report keeps a copy of the program as it was when it was reported (Show the code). <b>Hide</b> takes it out of the lists and its owner can&rsquo;t show it again (Unhide here undoes that). <b>Delete</b> removes it for good, with its comments and votes. Nothing here bans anyone: for that, use the Players tab.'));
         var progs = el('div', ''), coms = el('div', ''), pics = el('div', '');
+        // [2026-12-18] accounts with no limit on how many programs they make (space is still limited)
+        var freeBox = el('div', '');
+        box.appendChild(el('h3', '', 'No program limit'));
+        box.appendChild(el('p', 'adm-small', 'Accounts here can make as many new programs as they like (normally 10 an hour and 30 a day). Their space is still limited.'));
+        box.appendChild(freeBox);
+        var showFree = function (j) {
+            freeBox.innerHTML = '';
+            (j.accounts || []).forEach(function (a) {
+                var row = el('div', 'adm-act');
+                row.appendChild(el('span', '', '<b>' + esc(a.name) + '</b> '));
+                row.appendChild(sureButton('Put the limit back', '', function () { adm('/lab/unlimited', { name: a.name, on: false }).then(showFree, function (e) { note(box, (e && e.error) || 'That didn\u2019t work.'); }); }));
+                freeBox.appendChild(row);
+            });
+            if (!(j.accounts || []).length) freeBox.appendChild(el('p', 'adm-empty', 'Nobody: everyone has the normal limit.'));
+            var f = el('form', 'adm-act'), inp = el('input', 'adm-input');
+            inp.placeholder = 'Username'; inp.maxLength = 20;
+            var go = el('button', 'adm-btn', 'Remove their limit'); go.type = 'submit';
+            f.appendChild(inp); f.appendChild(go);
+            f.onsubmit = function (ev) { ev.preventDefault(); if (!inp.value.trim()) return; adm('/lab/unlimited', { name: inp.value.trim(), on: true }).then(showFree, function (e) { note(box, (e && e.error) || 'That didn\u2019t work.'); }); };
+            freeBox.appendChild(f);
+        };
+        adm('/lab/unlimited').then(showFree, function () {});
         // [2026-12-17] profile pictures: none shows until it's approved here
         box.appendChild(el('h3', '', 'Profile pictures to check'));
         box.appendChild(pics);
