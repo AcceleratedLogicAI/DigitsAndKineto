@@ -431,3 +431,52 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-noteitem .dot { flex: none; align-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 :root { --note-unread: rgba(0, 0, 0, .28); --note-unread-hover: rgba(0, 0, 0, .36); }
 [data-theme="light"] { --note-unread: #eef1f5; --note-unread-hover: #e5e9ef; }
+
+/* [2026-12-17] votes you've given: up green, down red */
+.cl-icon.vup.on { color: var(--vote-up); background: var(--vote-up-soft); }
+.cl-icon.vdown.on { color: var(--vote-down); background: var(--vote-down-soft); }
+.cl-votes.on { background: var(--vote-up-fill); border-color: transparent; color: #fff; }
+:root { --vote-up: #3ddc84; --vote-up-soft: rgba(61, 220, 132, .14); --vote-up-fill: #1f9d55; --vote-down: #ff6b6b; --vote-down-soft: rgba(255, 107, 107, .14); }
+[data-theme="light"] { --vote-up: #00a60e; --vote-up-soft: #e3f6e5; --vote-up-fill: #00a60e; --vote-down: #d92916; --vote-down-soft: #fbe5e2; }
+
+/* [2026-12-17] live editing: who's here (each in their color), and their cursors in the code */
+.cl-rc0 { --rc: #ff6b6b; } .cl-rc1 { --rc: #4dabf7; } .cl-rc2 { --rc: #51cf66; } .cl-rc3 { --rc: #fcc419; } .cl-rc4 { --rc: #cc5de8; } .cl-rc5 { --rc: #ff922b; }
+.cl-livebar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--border); background: var(--surface-2, var(--surface)); font-size: 13px; }
+.cl-livebar[hidden] { display: none; }
+.cl-livedot { display: inline-flex; align-items: center; gap: 6px; font: 800 11px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--vote-up); }
+.cl-livedot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: cl-pulse 1.6s ease-in-out infinite; }
+@keyframes cl-pulse { 50% { opacity: .35; } }
+.cl-livebar .cl-note { margin: 0; }
+.cl-liveone { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 2px; border-radius: 999px; border: 2px solid var(--rc); font-weight: 700; font-size: 12.5px; }
+.cl-liveone .cl-av, .cl-liveone > div { width: 22px; height: 22px; }
+.ace_marker-layer .cl-rcur { position: absolute; border-left: 2px solid var(--rc); margin-left: -1px; z-index: 6; }
+.ace_marker-layer .cl-rline { position: absolute; background: var(--rc); opacity: .07; }
+.cl-collabs { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 14px; }
+.cl-collab { display: flex; align-items: center; gap: 10px; }
+.cl-collab .cl-btn { margin-left: auto; }
+
+/* [2026-12-17] the first visit: light or dark */
+.cl-themebox { width: min(560px, calc(100vw - 24px)); }
+.cl-themeopts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+@media (max-width: 520px) { .cl-themeopts { grid-template-columns: 1fr; } }
+.cl-themeopt { appearance: none; display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 10px; border: 2px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font: 13px/1.45 var(--font-body); cursor: pointer; }
+.cl-themeopt:hover, .cl-themeopt:focus-visible { border-color: var(--accent); }
+.cl-themeopt b { font-size: 16px; margin-top: 4px; }
+.cl-themeopt span { color: var(--text-2); }
+.cl-themepv { position: relative; height: 104px; border-radius: 9px; overflow: hidden; display: grid; grid-template-columns: 1.3fr 1fr; grid-template-rows: 16px repeat(3, 14px) 1fr; gap: 6px 10px; padding: 0 10px 10px; }
+.cl-themepv .bar { grid-column: 1 / -1; margin: 0 -10px; }
+.cl-themepv .code { grid-column: 1; border-radius: 3px; height: 8px; align-self: center; }
+.cl-themepv .code.s { width: 60%; }
+.cl-themepv .run { grid-column: 2; grid-row: 2 / 6; border-radius: 6px; }
+.cl-themepv.light { background: #fff; border: 1px solid #d6d8da; }
+.cl-themepv.light .bar { background: #fff; border-bottom: 1px solid #d6d8da; }
+.cl-themepv.light .code { background: #1865f2; opacity: .55; }
+.cl-themepv.light .code.s { background: #00a60e; }
+.cl-themepv.light .run { background: #f7f8fa; border: 1px solid #d6d8da; }
+.cl-themepv.dark { background: #0d1017; border: 1px solid #262c3a; }
+.cl-themepv.dark .bar { background: #151a24; }
+.cl-themepv.dark .code { background: #b294ff; }
+.cl-themepv.dark .code.s { background: #5ee0a0; }
+.cl-themepv.dark .run { background: #1b2130; }
+
+.cl-box .cl-row > .cl-input { flex: 1; min-width: 0; }

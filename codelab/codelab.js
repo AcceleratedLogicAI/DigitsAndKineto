@@ -995,6 +995,199 @@
         document.addEventListener('mousedown', function (e) { if (pop && !pop.contains(e.target) && !box.querySelector('.cl-editor').contains(e.target)) close(); });
     }
 
+    // ---- [2026-12-17] LIVE EDITING: a program's owner and the people they let edit it type in
+    // it together. The server keeps the text everyone shares (scores-lab.js, "live editing"):
+    // each change goes there as steps (insert or delete, by character), and comes back to the
+    // others. Changes made at the same time are merged the same way here and there
+    // (xf: the same code as dash-server/scores-ot.js: change both together) ----
+    var OTX = (function () {
+        function after(a, b, aWins) {
+            if (a.f !== b.f) return [a];
+            if (b.i !== undefined) {
+                var n = b.i.length;
+                if (a.i !== undefined) return [a.p < b.p || (a.p === b.p && aWins) ? a : { f: a.f, p: a.p + n, i: a.i }];
+                if (b.p <= a.p) return [{ f: a.f, p: a.p + n, d: a.d }];
+                if (b.p >= a.p + a.d) return [a];
+                var first = b.p - a.p;
+                return [{ f: a.f, p: a.p, d: first }, { f: a.f, p: a.p + n, d: a.d - first }];
+            }
+            var at = function (x) { return x <= b.p ? x : x >= b.p + b.d ? x - b.d : b.p; };
+            if (a.i !== undefined) return [{ f: a.f, p: at(a.p), i: a.i }];
+            var st = at(a.p), en = at(a.p + a.d);
+            return en > st ? [{ f: a.f, p: st, d: en - st }] : [];
+        }
+        function xf(A, B, aWins) {
+            if (!A.length || !B.length) return [A, B];
+            if (A.length > 1) { var x = xf([A[0]], B, aWins), y = xf(A.slice(1), x[1], aWins); return [x[0].concat(y[0]), y[1]]; }
+            if (B.length > 1) { var u = xf(A, [B[0]], aWins), v = xf(u[0], B.slice(1), aWins); return [v[0], u[1].concat(v[1])]; }
+            return [after(A[0], B[0], aWins), after(B[0], A[0], !aWins)];
+        }
+        return { xf: xf };
+    })();
+    var LIVE_COLORS = 6;
+    // o: { id, sessions, editor, Range, cursor(), people(list), saved(info), ended(text) }
+    function liveSession(o) {
+        var cid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36), seq = 0;
+        var rev = -1, pv = 0, pending = null, pendingSeq = 0, buffer = [], applying = false, stopped = false;
+        var flushT = 0, curT = 0, lastCur = '', savedV = 0, marks = [];
+        var meId = config.me ? config.me.id : 0;
+        // a change typed here: a step, sent soon (with the others typed meanwhile)
+        function local(k, d) {
+            if (applying || stopped || rev < 0) return;
+            var doc = o.sessions[k].getDocument(), text = d.lines.join(doc.getNewLineCharacter());
+            if (!text.length) return;
+            var at = doc.positionToIndex(d.start);
+            buffer.push(d.action === 'insert' ? { f: k, p: at, i: text } : { f: k, p: at, d: text.length });
+            if (!flushT) flushT = setTimeout(flush, 40);
+        }
+        function flush() {
+            flushT = 0;
+            if (stopped || pending || !buffer.length || rev < 0) return;
+            pending = buffer; buffer = []; pendingSeq = ++seq;
+            send({ id: o.id, rev: rev, cid: cid, seq: pendingSeq, ops: pending, cur: o.cursor() });
+        }
+        function send(body) {
+            S.call('/lab/live/op', body, 30000).then(function () {}, function (e) {
+                if (stopped) return;
+                if (e && e.noAccess) return end(errText(e));
+                if (e && (e.reset || e.tooBig)) return join(e.tooBig ? errText(e) : 'Your last change didn’t fit with the others’, so the code was reloaded from the live session.');
+                // (no answer: the same change again: the server takes it once)
+                setTimeout(function () { if (!stopped && pending && pendingSeq === body.seq) send(body); }, 2000);
+            });
+        }
+        // steps from someone else, into the editor
+        function put(steps) {
+            applying = true;
+            try {
+                steps.forEach(function (st) {
+                    var ses = o.sessions[st.f];
+                    if (!ses) return;
+                    var doc = ses.getDocument();
+                    if (st.i !== undefined) doc.insert(doc.indexToPosition(st.p), st.i);
+                    else doc.remove(o.Range.fromPoints(doc.indexToPosition(st.p), doc.indexToPosition(st.p + st.d)));
+                });
+            } finally { applying = false; }
+        }
+        // a change from the room, in order: ours (it arrived) or someone else's (merged with ours not there yet)
+        function got(e) {
+            if (e.rev <= rev) return;
+            if (e.cid === cid) { rev = e.rev; if (pending && e.seq === pendingSeq) { pending = null; flush(); } return; }
+            var steps = e.ops;
+            if (pending) { var a = OTX.xf(pending, steps, false); pending = a[0]; steps = a[1]; }
+            if (buffer.length) { var b = OTX.xf(buffer, steps, false); buffer = b[0]; steps = b[1]; }
+            put(steps);
+            rev = e.rev;
+        }
+        // (only the part that differs is replaced: the cursor stays where it was)
+        function setText(ses, text) {
+            var was = ses.getValue();
+            if (was === text) return;
+            var a = 0, b = 0;
+            while (a < was.length && a < text.length && was.charCodeAt(a) === text.charCodeAt(a)) a++;
+            while (b < was.length - a && b < text.length - a && was.charCodeAt(was.length - 1 - b) === text.charCodeAt(text.length - 1 - b)) b++;
+            var doc = ses.getDocument();
+            doc.replace(o.Range.fromPoints(doc.indexToPosition(a), doc.indexToPosition(was.length - b)), text.slice(a, text.length - b));
+        }
+        // the steps from the room's text to ours (one part replaced, per file)
+        function restoreSteps(files) {
+            var out = [];
+            Object.keys(files).forEach(function (k) {
+                if (!o.sessions[k]) return;
+                var was = files[k], text = o.sessions[k].getValue();
+                if (was === text) return;
+                var a = 0, b = 0;
+                while (a < was.length && a < text.length && was.charCodeAt(a) === text.charCodeAt(a)) a++;
+                while (b < was.length - a && b < text.length - a && was.charCodeAt(was.length - 1 - b) === text.charCodeAt(text.length - 1 - b)) b++;
+                if (was.length - b > a) out.push({ f: k, p: a, d: was.length - b - a });
+                if (text.length - b > a) out.push({ f: k, p: a, i: text.slice(a, text.length - b) });
+            });
+            return out;
+        }
+        function reset(j, msg) {
+            pending = null; buffer = [];
+            applying = true;
+            try { Object.keys(j.files || {}).forEach(function (k) { if (o.sessions[k]) setText(o.sessions[k], j.files[k]); }); } finally { applying = false; }
+            rev = j.rev;
+            if (msg) toast(msg, true);
+            people(j);
+        }
+        function people(j) {
+            pv = j.pv;
+            if (j.saved && j.saved.v > savedV) { if (savedV) o.saved(j.saved); savedV = j.saved.v; }
+            o.people(j.people || []);
+            drawCursors(j.people || []);
+        }
+        function drawCursors(list) {
+            marks.forEach(function (m) { m.s.removeMarker(m.id); });
+            marks = [];
+            list.forEach(function (x) {
+                if (x.id === meId || !x.cur || !o.sessions[x.cur.f]) return;
+                var ses = o.sessions[x.cur.f];
+                var c = x.cur.c, r = Math.min(x.cur.r, ses.getLength() - 1);
+                marks.push({ s: ses, id: ses.addMarker(new o.Range(r, c, r, c + 1), 'cl-rcur cl-rc' + (x.color % LIVE_COLORS), 'text', true) });
+                marks.push({ s: ses, id: ses.addMarker(new o.Range(r, 0, r, 1), 'cl-rline cl-rc' + (x.color % LIVE_COLORS), 'fullLine', false) });
+            });
+        }
+        var polling = false;
+        function poll() {
+            if (stopped || polling) return;
+            polling = true;
+            S.call('/lab/live?id=' + o.id + '&rev=' + rev + '&pv=' + pv, undefined, 40000).then(function (j) {
+                polling = false;
+                if (stopped) return;
+                if (j.reset) return join('Out of step with the others: the code was reloaded from the live session.');
+                else (j.ops || []).forEach(got);
+                people(j);
+                setTimeout(poll, 150); // (a moment first: changes made meanwhile come together)
+            }, function (e) {
+                polling = false;
+                if (stopped) return;
+                if (e && e.noAccess) return end(errText(e));
+                setTimeout(poll, 3000);
+            });
+        }
+        function join(msg) {
+            var was = rev >= 0;
+            S.call('/lab/live?id=' + o.id + '&join=1', undefined, 30000).then(function (j) {
+                if (stopped) return;
+                savedV = j.saved ? j.saved.v : 0;
+                // (back after the room went, and nobody's changed the new one: what we have goes
+                // in, so changes nobody saved aren't lost; if someone was first, theirs comes)
+                var put = was && j.fresh ? restoreSteps(j.files) : [];
+                if (put.length) {
+                    rev = j.rev; pending = put; buffer = []; pendingSeq = ++seq;
+                    people(j);
+                    S.call('/lab/live/op', { id: o.id, rev: rev, cid: cid, seq: pendingSeq, ops: put, restore: true }, 30000).catch(function (e) { if (!stopped) join(e && e.reset ? null : 'The live session restarted: the code was reloaded.'); });
+                } else reset(j, msg);
+                if (!polling) poll();
+            }, function (e) { if (!stopped) { if (e && e.noAccess) end(errText(e)); else setTimeout(function () { join(msg); }, 3000); } });
+        }
+        // where your cursor is, for the others (at most every quarter second)
+        function moved() {
+            if (stopped || curT) return;
+            curT = setTimeout(function () {
+                curT = 0;
+                var cu = o.cursor(), k = JSON.stringify(cu);
+                if (k === lastCur || stopped || rev < 0) return;
+                lastCur = k;
+                S.call('/lab/live/cursor', { id: o.id, cur: cu }).catch(function () {});
+            }, 250);
+        }
+        o.editor.on('changeSelection', moved);
+        o.editor.on('changeSession', moved);
+        function stop() {
+            stopped = true;
+            clearTimeout(flushT); clearTimeout(curT);
+            o.editor.off('changeSelection', moved);
+            o.editor.off('changeSession', moved);
+            marks.forEach(function (m) { m.s.removeMarker(m.id); });
+            marks = [];
+        }
+        function end(text) { stop(); o.ended(text); }
+        join();
+        return { local: local, stop: stop, busy: function () { return !!(pending || buffer.length); } };
+    }
+
     // ---- the workbench: a program (p) or a new one (fmt) ----
     function bench(p, fmt) {
         page.classList.add('is-wide');
@@ -1025,6 +1218,12 @@
             ]));
             if (p.parent) head.appendChild(el('div', { 'class': 'cl-credit' }, ['Spin-off of ', p.parent.gone ? el('b', { text: p.parent.title }) : link('?p=' + p.parent.id, p.parent.title), ' by ' + p.parent.name + (p.parent.gone ? ' (deleted)' : '')]));
             if (p.origin) head.appendChild(el('div', { 'class': 'cl-credit' }, ['Originally ', link('?p=' + p.origin.id, p.origin.title), ' by ' + p.origin.name]));
+            // ([2026-12-17] the people who edit it with its owner)
+            if (p.editors && p.editors.length) {
+                var wth = el('div', { 'class': 'cl-credit' }, ['Made together with ']);
+                p.editors.forEach(function (x, i) { if (i) wth.appendChild(document.createTextNode(i === p.editors.length - 1 ? ' and ' : ', ')); wth.appendChild(nameLink(x)); });
+                head.appendChild(wth);
+            }
             // [2026-12-17] the creator's subpage, if they have one: a button to it (or, on it,
             // what it is), and Subscribe
             if (subInfo && subInfo.s.program) head.appendChild(subChip(subInfo, subInfo.s.pid === p.id, function () { tab = 'updates'; drawBelow(); below.scrollIntoView({ behavior: 'smooth' }); }));
@@ -1138,6 +1337,8 @@
                 var mode = k === 'js' ? 'javascript' : k;
                 sessions[k] = ace.createEditSession(files[k], 'ace/mode/' + mode);
                 sessions[k].setUseWorker(false); // (Error Guy checks it instead)
+                sessions[k].setNewLineMode('unix'); // ([2026-12-17] the same text everywhere, for live editing)
+                sessions[k].on('change', function (d) { if (live) live.local(k, d); });
                 sessions[k].on('change', changed);
                 if (FILES[format].length > 1) tabs.appendChild(el('button', { type: 'button', 'class': 'cl-file', 'data-k': k, text: FILE_NAMES[k], onclick: function () { pick(k); } }));
             });
@@ -1149,8 +1350,92 @@
             pickFile = pick;
             pick(FILES[format][0], true); // (not focused: the page stays where it is)
             annotate();
-            helpers(ace, editor, edWrap, format, function () { return FILES[format].filter(function (k) { return sessions[k] === editor.getSession(); })[0]; });
+            helpers(ace, editor, edWrap, format, fileNow);
+            AceRange = ace.require('ace/range').Range;
+            startLive();
         }, function (e) { edBox.textContent = errText(e); });
+        function fileNow() { return FILES[format].filter(function (k) { return sessions[k] === editor.getSession(); })[0]; }
+
+        // ---- [2026-12-17] live editing, when the program has people editing it with its owner ----
+        var live = null, AceRange = null;
+        var liveBar = el('div', { 'class': 'cl-livebar', hidden: true });
+        edWrap.insertBefore(liveBar, edWrap.firstChild);
+        function editable() { return !!(p && (p.mine || p.collab)); }
+        function startLive() {
+            if (live || !editor || !AceRange || !editable() || !(p.editors && p.editors.length)) return;
+            live = liveSession({
+                id: p.id, sessions: sessions, editor: editor, Range: AceRange,
+                cursor: function () { var c = editor.getCursorPosition(); return { f: fileNow(), r: c.row, c: c.column }; },
+                people: drawLive,
+                saved: function (x) {
+                    if (config.me && x.by === config.me.name) return;
+                    p.v = x.v;
+                    saved = JSON.parse(JSON.stringify(files));
+                    dirty = isDirty();
+                    drawActions();
+                    toast(x.by + ' saved it.');
+                },
+                ended: function (text) { live = null; drawLive([]); p.collab = false; drawActions(); toast(text || 'Live editing ended.', true); }
+            });
+            liveBar.hidden = false;
+        }
+        function stopLive() { if (live) live.stop(); live = null; drawLive([]); }
+        function drawLive(list) {
+            liveBar.innerHTML = '';
+            if (!live) { liveBar.hidden = true; return; }
+            liveBar.hidden = false;
+            var meId = config.me ? config.me.id : 0;
+            liveBar.appendChild(el('span', { 'class': 'cl-livedot', text: 'Live' }));
+            liveBar.appendChild(el('span', { 'class': 'cl-note', text: list.length > 1 ? 'Editing together:' : 'Nobody else is here right now. Changes show for everyone as they’re typed.' }));
+            if (list.length > 1) list.forEach(function (x) {
+                liveBar.appendChild(el('span', { 'class': 'cl-liveone cl-rc' + (x.color % LIVE_COLORS), title: shownName(x) + (x.id === meId ? ' (you)' : '') }, [avatar(x, 22), el('span', { text: x.id === meId ? 'You' : shownName(x) })]));
+            });
+        }
+        // who edits it: the owner adds and takes off people
+        function setEditors(np) {
+            p.editors = np.editors; p.collab = np.collab;
+            drawHead();
+            if (p.editors && p.editors.length) startLive(); else stopLive();
+        }
+        function inviteBox() {
+            dialog('Edit together', function (box, close) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'People you add can change this program’s code with you, live: you see each other’s typing as it happens, and any of you can save. They can’t rename, hide or delete it, and it stays yours. Up to 5 people.' }));
+                var listBox = el('div', { 'class': 'cl-collabs' });
+                box.appendChild(listBox);
+                var err = el('div', { 'class': 'cl-err' });
+                function draw() {
+                    listBox.innerHTML = '';
+                    var ed = p.editors || [];
+                    if (!ed.length) listBox.appendChild(el('p', { 'class': 'cl-empty', text: 'Nobody yet.' }));
+                    ed.forEach(function (x) {
+                        listBox.appendChild(el('div', { 'class': 'cl-collab' }, [avatar(x, 28), nameLink(x), btn('Remove', 'small bad', function () {
+                            S.call('/lab/collab/remove', { id: p.id, uid: x.id }).then(function (j) { setEditors(j.program); draw(); }, function (e) { err.textContent = errText(e); });
+                        })]));
+                    });
+                    if (window.DKNames) DKNames.find(listBox);
+                }
+                var name = el('input', { 'class': 'cl-input', placeholder: 'Their username', maxlength: '30', 'aria-label': 'Username' });
+                var add = function () {
+                    var v = name.value.trim();
+                    if (!v) return;
+                    S.call('/lab/collab/invite', { id: p.id, name: v }).then(function (j) {
+                        name.value = ''; err.textContent = '';
+                        setEditors(j.program); draw();
+                        toast(j.already ? 'They can edit it already.' : 'Added. They got a notification, and can edit it now.');
+                    }, function (e) { err.textContent = errText(e); });
+                };
+                name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+                box.appendChild(el('label', { text: 'Add someone' }));
+                box.appendChild(el('div', { 'class': 'cl-row' }, [name, btn('Add', 'go', add, 'plus')]));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Done', '', close)]));
+                draw();
+            });
+        }
+        function leaveEditing() {
+            if (!confirm('Stop editing “' + p.title + '”? Only ' + p.author.name + ' can add you again.')) return;
+            S.call('/lab/collab/remove', { id: p.id }).then(function (j) { stopLive(); p.collab = false; p.editors = j.program.editors; drawHead(); drawActions(); toast('You don’t edit this program anymore.'); }, function (e) { toast(errText(e), true); });
+        }
         // (strict: it starts only if Error Guy has nothing to say, as after an edit)
         check().then(function (list) { if (list && !list.length) run(); });
 
@@ -1163,7 +1448,7 @@
             if (!p) toolbar.appendChild(btn('Publish', 'go', function () { publish(null); }, 'upload'));
             else {
                 toolbar.appendChild(btn('Spin-off', mine ? '' : 'go', function () { publish(p); }, 'fork'));
-                if (mine) {
+                if (editable()) {
                     // ([2026-12-17] with no changes it still saves: a new thumbnail, of the program as it is now)
                     var save = btn('Save', dirty ? 'go' : '', doSave, dirty ? 'save' : 'check');
                     save.title = dirty ? 'Save your changes' : 'Saved. Save again for a new thumbnail of the program as it is now';
@@ -1217,7 +1502,11 @@
                         if (subInfo && !confirm('Make this program your subpage instead of “' + subInfo.s.title + '”? Its subscribers and updates come along.')) return;
                         S.call('/lab/sub/new', { pid: p.id }).then(function (j) { hoverCache = {}; toast('This program is your subpage now: post updates in its Updates tab.'); subInfo = { pr: subInfo ? subInfo.pr : mePr, s: j.sub }; subInfo.pr.sub = j.sub; tab = 'updates'; drawHead(); drawBelow(); }, function (e) { toast(errText(e), true); });
                     }, '', 'news'));
+                    m.appendChild(menuItem('Edit together…', function () { close(); inviteBox(); }, '', 'user'));
                     m.appendChild(menuItem('Delete program', function () { close(); doDelete(); }, 'bad', 'trash'));
+                } else if (p && p.collab) {
+                    m.appendChild(el('hr'));
+                    m.appendChild(menuItem('Stop editing this program', function () { close(); leaveEditing(); }, 'bad', 'logout'));
                 } else if (p) {
                     m.appendChild(el('hr'));
                     m.appendChild(menuItem('Report program', function () { close(); doReport(); }, 'bad', 'flag'));
@@ -1398,12 +1687,13 @@
             });
         }
         // leaving with changes not saved
-        var unload = function (e) { if (dirty && (p ? p.mine : false)) { e.preventDefault(); e.returnValue = ''; } };
+        var unload = function (e) { if (dirty && editable()) { e.preventDefault(); e.returnValue = ''; } };
         window.addEventListener('beforeunload', unload);
         var onTheme = function () { if (editor) editor.setTheme(aceTheme()); };
         window.addEventListener('cl-theme', onTheme);
         leave = function () {
-            if (dirty && p && p.mine && !confirm('Leave without saving your changes?')) return false;
+            if (dirty && editable() && !confirm('Leave without saving your changes?' + (live ? ' (The others editing it still have them.)' : ''))) return false;
+            stopLive();
             window.removeEventListener('cl-theme', onTheme);
             R.stop();
             window.removeEventListener('beforeunload', unload);
@@ -1419,6 +1709,9 @@
             if (!p) { drawHead(); return; }
             S.call('/lab/program?id=' + p.id, undefined, 30000).then(function (j) {
                 p.mine = j.program.mine; p.voted = j.program.voted; p.votes = j.program.votes;
+                if (live && !j.program.mine && !j.program.collab) stopLive();
+                p.collab = j.program.collab; p.editors = j.program.editors;
+                startLive();
                 dirty = isDirty();
                 drawActions(); drawBelow();
                 loadSub();
@@ -1485,8 +1778,8 @@
         }
         function comment(c, isReply) {
             var own = !!c.mine;
-            var up = el('button', { type: 'button', 'class': 'cl-icon' + (c.myVote === 1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote up', 'aria-label': 'Vote up', disabled: own }, [svg('up')]);
-            var down = el('button', { type: 'button', 'class': 'cl-icon' + (c.myVote === -1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote down', 'aria-label': 'Vote down', disabled: own }, [svg('down')]);
+            var up = el('button', { type: 'button', 'class': 'cl-icon vup' + (c.myVote === 1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote up', 'aria-label': 'Vote up', disabled: own }, [svg('up')]);
+            var down = el('button', { type: 'button', 'class': 'cl-icon vdown' + (c.myVote === -1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote down', 'aria-label': 'Vote down', disabled: own }, [svg('down')]);
             var score = el('b', { 'class': 'cl-score', text: String(c.score) });
             var vote = function (v) {
                 if (needSignIn('Sign in to vote.')) return;
@@ -1593,6 +1886,7 @@
         var from = shownName(n.from);
         if (n.kind === 'av') return ['Your profile picture'];
         if (n.kind === 'sub') return [from + ' posted an update on ', el('b', { text: n.sub })];
+        if (n.kind === 'collab') return [from + ' let you edit ', el('b', { text: n.title || 'a program' }), ' with them'];
         var on = [' on ', el('b', { text: n.title || 'a program' })];
         if (n.kind === 'comment') return [from + (n.q ? ' asked a question' : ' commented')].concat(on);
         if (n.kind === 'reply') return [from + (n.q ? ' answered your question' : ' replied to your comment')].concat(on);
@@ -2186,6 +2480,27 @@
     drawTop();
     drawFoot();
     begin();
+    // [2026-12-17] the first time: light or dark? (Asked once on each device; the sun / moon in
+    // the header switches it any time)
+    (function () {
+        var had = null;
+        try { had = localStorage.getItem('dk-codelab-theme'); } catch (e) { return; }
+        if (had) return;
+        var choice = function (t, title, text) {
+            var pv = el('div', { 'class': 'cl-themepv ' + t }, [el('i', { 'class': 'bar' }), el('i', { 'class': 'code' }), el('i', { 'class': 'code s' }), el('i', { 'class': 'code' }), el('i', { 'class': 'run' })]);
+            return el('button', { type: 'button', 'class': 'cl-themeopt', onclick: function () { setTheme(t); drawTop(); closeIt(); } }, [pv, el('b', { text: title }), el('span', { text: text })]);
+        };
+        var closeIt = dialog('Light or dark?', function (box, close) {
+            box.classList.add('cl-themebox');
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'Pick how Code Lab looks. You can switch any time with the sun and moon at the top.' }));
+            box.appendChild(el('div', { 'class': 'cl-themeopts' }, [
+                choice('light', 'Light', 'Looks like Khan Academy’s programming pages: white and familiar, if that’s where you learned.'),
+                choice('dark', 'Dark', 'Made for coding: easier on your eyes for a long time, and the code’s colors stand out more.')
+            ]));
+        });
+        // (closed without picking: dark, and not asked again)
+        var keep = setInterval(function () { if (!document.querySelector('.cl-themebox')) { clearInterval(keep); try { if (!localStorage.getItem('dk-codelab-theme')) localStorage.setItem('dk-codelab-theme', themeNow()); } catch (e) {} } }, 500);
+    })();
     // signing in or out: who "me" is changes (the program's buttons with it)
     var who = S.player ? S.player.name : null;
     S.on(function (pl) {
