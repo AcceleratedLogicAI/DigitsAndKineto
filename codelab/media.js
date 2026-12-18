@@ -86,9 +86,9 @@
             [[18, 52, 5], [34, 150, 4], [8, 120, 3], [48, 30, 3.5]].forEach(function (s) { circle(g, s[0] + 6, s[1], s[2], 'rgba(200,160,255,.7)', true); });
             rrect(g, 56, 38, 128, 128, 32, '#1f1fb5');
             glint(g, 88, 56, 22, 8, -0.5);
-            circle(g, 92, 92, 20, '#fff', 4); circle(g, 148, 92, 20, '#fff', 4);
-            circle(g, 97, 92, 11, '#e8101a', true); circle(g, 153, 92, 11, '#e8101a', true);
-            circle(g, 93, 87, 3.5, '#fff', true); circle(g, 149, 87, 3.5, '#fff', true);
+            circle(g, 100, 92, 22, '#fff', 4); circle(g, 158, 92, 22, '#fff', 4);
+            circle(g, 105, 92, 12, '#e8101a', true); circle(g, 163, 92, 12, '#e8101a', true);
+            circle(g, 101, 87, 3.5, '#fff', true); circle(g, 159, 87, 3.5, '#fff', true);
         }],
         ['characters/parkour-master', 240, 200, 'The Parkour Master, the pink diamond with a cape', function (g) { master(g); }],
         ['characters/larry', 200, 200, 'Larry, the stitched-up monster from Maze Man 2', function (g) { larry(g); }],
@@ -106,11 +106,12 @@
             g.beginPath(); g.moveTo(76, 132); g.bezierCurveTo(88, 120, 112, 120, 124, 132); pen(g, 6); g.stroke();
         }],
         ['characters/zapp', 200, 200, 'Zapp, a spark-topped crawler (DASH Parkour)', function (g) {
-                        rrect(g, 24, 70, 152, 92, 38, '#c4c8d2');
+            [[62, 164], [104, 168], [140, 164]].forEach(function (l, i) { ink(g, seg([l[0], 148, l[0] - 4, l[1] + 12]), '#d8c200', 13); });
+            rrect(g, 24, 70, 152, 92, 38, '#c4c8d2');
             glint(g, 64, 86, 26, 6, -0.1);
             poly(g, [92, 80, 124, 80, 106, 154, 74, 154], '#ff6a1f', true, 4);
             [[132, 108], [158, 108]].forEach(function (e) { circle(g, e[0], e[1], 12, '#ffe600', 4); circle(g, e[0] + 1, e[1] + 2, 4.5, OUT, true); g.beginPath(); g.arc(e[0], e[1], 12, PI * 1.05, PI * 1.95); g.closePath(); g.fillStyle = '#ff4a1a'; g.fill(); pen(g, 3.5); g.stroke(); });
-            [56, 100, 144].forEach(function (x) { ink(g, seg([x, 150, x, 178]), '#ffee22', 14); });
+            [[48, 140], [90, 144], [128, 140]].forEach(function (l) { ink(g, seg([l[0], 138, l[0] + 4, l[1] + 40]), '#ffee22', 13); });
             oval(g, 100, 66, 56, 9, '#ffee22');
             poly(g, [92, 62, 112, 10, 128, 62], '#ffee22', LW, 3);
             poly(g, [118, 62, 150, 22, 140, 62], '#ffee22', LW, 3);
@@ -124,7 +125,7 @@
             glint(g, 68, 56, 20, 7, -0.7);
             oval(g, 78, 94, 7, 17, '#ffe600'); oval(g, 122, 94, 7, 17, '#ffe600');
         }],
-        ['characters/bat', 220, 116, 'A bat, from Wumpus Hunt', function (g) {
+        ['characters/bat', 220, 140, 'A bat, from Wumpus Hunt', function (g) {
             var wing = function (s) {
                 return pf(function (g) {
                     g.moveTo(110 + s * 10, 62);
@@ -139,6 +140,17 @@
             circle(g, 100, 46, 6.5, '#fff', 3); circle(g, 120, 46, 6.5, '#fff', 3);
             circle(g, 101, 47, 3, '#e8384f', true); circle(g, 121, 47, 3, '#e8384f', true);
             poly(g, [105, 58, 115, 58, 110, 68], '#fff', 3, 1);
+        }],
+        // [2026-12-18] Error Guy / Error Buddy, who tells you what's wrong in the editor
+        ['characters/error-guy', 200, 200, 'Error Guy, the red buddy with a spark on top who finds your mistakes', function (g) {
+            poly(g, [84, 44, 97, 6, 106, 31, 125, 3, 122, 47], '#ffd166', LW, 3);
+            circle(g, 100, 119, 75, '#fd3a40');
+            glint(g, 62, 84, 22, 7, -0.6);
+            oval(g, 72, 106, 23, 27, '#fff'); oval(g, 128, 106, 23, 27, '#fff');
+            circle(g, 78, 112, 11, '#1b1b2f', true); circle(g, 134, 112, 11, '#1b1b2f', true);
+            circle(g, 75, 107, 3, '#fff', true); circle(g, 131, 107, 3, '#fff', true);
+            ink(g, seg([47, 78, 84, 66]), OUT, 9, true); ink(g, seg([153, 78, 116, 66]), OUT, 9, true);
+            oval(g, 100, 159, 16, 13, OUT, 0, true);
         }],
         ['characters/ghost', 200, 200, 'The ghost from Path of Light', function (g) { ghost(g); }],
         // shapes and things to collect
@@ -202,7 +214,7 @@
             shape(g, '#ff9f43', [po(84, 60, 78, 46), pp([140, 60, 192, 18, 192, 102], 8)]);
             oval(g, 80, 80, 50, 20, '#ffd9a8', 0, true);
             ink(g, function (g) { g.moveTo(112, 24); g.quadraticCurveTo(124, 6, 140, 18); }, '#ff7a2e', 8, 3);
-            g.beginPath(); g.moveTo(66, 36); g.quadraticCurveTo(54, 60, 66, 84); pen(g, 4); g.stroke();
+            g.beginPath(); g.moveTo(40, 40); g.quadraticCurveTo(30, 60, 40, 80); pen(g, 4); g.stroke();
             circle(g, 46, 52, 11, '#fff', 3.5); circle(g, 44, 53, 5, OUT, true);
         }],
         ['animals/bird', 200, 200, 'A bird', function (g) {
@@ -340,14 +352,12 @@
     }
     // the Parkour Master (DASH Parkour's pink costume)
     function master(g) {
-        var s = 184, cx = 120, cy = 86;
+        var s = 160, cx = 120, cy = 92;
         g.save(); g.translate(cx, cy);
-        shape(g, '#2c2aab', [pf(function (g) { g.moveTo(-s / 3, -s / 12); g.lineTo(s / 3, -s / 12); g.lineTo(s / 2.2, s * 0.5); g.quadraticCurveTo(s / 4, s * 0.44, 0, s * 0.5); g.quadraticCurveTo(-s / 4, s * 0.56, -s / 2.2, s * 0.5); })]);
+        shape(g, '#2c2aab', [pf(function (g) { g.moveTo(-s / 3, -s / 12); g.lineTo(s / 3, -s / 12); g.lineTo(s / 2.1, s * 0.6); g.quadraticCurveTo(s / 4, s * 0.52, 0, s * 0.6); g.quadraticCurveTo(-s / 4, s * 0.68, -s / 2.1, s * 0.6); })]);
         var hand = function (sx) {
-            g.save(); g.translate(-sx * s * 0.2, 0);
             shape(g, '#fd93ff', [pp([sx * s / 1.68, -s / 13.3, sx * s / 1.45, s / 33, sx * s / 1.68, s / 8, sx * s / 2, s / 40], 3)], 4);
             shape(g, '#2c2aab', [pf(function (g) { g.moveTo(sx * s / 2, s / 40); g.lineTo(sx * s / 1.68, -s / 13.3); g.lineTo(sx * s / 1.46, s / 40); g.bezierCurveTo(sx * s / 1.54, s / 66, sx * s / 1.72, s / 200, sx * s / 2, s / 40); })], 4);
-            g.restore();
         };
         hand(-1); hand(1);
         poly(g, [0, -s / 2.67, -s / 2.85, -s / 100, 0, s / 3.07, s / 2.85, -s / 40], '#fd93ff', LW, 7);
@@ -457,7 +467,7 @@
             g.quadraticCurveTo(158, 190, 142, 168); g.quadraticCurveTo(121, 148, 100, 168); g.quadraticCurveTo(79, 188, 58, 168); g.quadraticCurveTo(42, 148, 26, 168);
         })]);
         g.save(); g.beginPath(); pf(function (g) { g.moveTo(26, 100); g.bezierCurveTo(26, 40, 62, 14, 100, 14); g.bezierCurveTo(138, 14, 174, 40, 174, 100); g.lineTo(174, 168); g.lineTo(26, 168); })(g); g.clip();
-        var gs = g.createLinearGradient(90, 0, 176, 0); gs.addColorStop(0, 'rgba(140,150,220,0)'); gs.addColorStop(1, 'rgba(140,150,220,.4)'); g.fillStyle = gs; g.fillRect(0, 0, 200, 200); g.restore();
+        g.fillStyle = 'rgba(140,150,220,.28)'; g.fillRect(132, 0, 80, 200); g.restore();
         glint(g, 64, 44, 18, 7, -0.7);
         oval(g, 76, 86, 8, 15, OUT, 0, true); oval(g, 124, 86, 8, 15, OUT, 0, true);
         oval(g, 100, 124, 8, 11, OUT, 0, true);
@@ -466,7 +476,7 @@
 
     // a Khan Academy name, or any other, to one of ours: a word in it first, then its folder
     var WORDS = [['grass', 'tiles/grass'], ['stone', 'tiles/stone'], ['rock', 'nature/rock'], ['water', 'tiles/water'], ['dirt', 'tiles/dirt'], ['brick', 'tiles/brick'], ['wall', 'tiles/brick'], ['wood', 'tiles/dirt'], ['plain', 'tiles/grass'],
-        ['larry', 'characters/larry'], ['wumpus', 'characters/wumpus'], ['hunter', 'characters/wumpus-hunter'], ['ech0', 'characters/echo'], ['echo', 'characters/echo'], ['master', 'characters/parkour-master'], ['parkour', 'characters/parkour-master'],
+        ['error', 'characters/error-guy'], ['buddy', 'characters/error-guy'], ['larry', 'characters/larry'], ['wumpus', 'characters/wumpus'], ['hunter', 'characters/wumpus-hunter'], ['ech0', 'characters/echo'], ['echo', 'characters/echo'], ['master', 'characters/parkour-master'], ['parkour', 'characters/parkour-master'],
         ['dash', 'characters/dash'], ['guard', 'characters/guard'], ['zapp', 'characters/zapp'], ['boing', 'characters/boing'], ['ghost', 'characters/ghost'],
         ['star', 'items/star'], ['heart', 'items/heart'], ['coin', 'items/coin'], ['gem', 'items/gem'], ['key', 'items/key'], ['chest', 'items/chest'],
         ['tree', 'nature/tree'], ['seed', 'nature/sprout'], ['sprout', 'nature/sprout'], ['leaf', 'nature/sprout'], ['plant', 'nature/sprout'], ['flower', 'nature/flower'], ['cloud', 'nature/cloud'], ['sun', 'nature/sun'], ['moon', 'space/moon'], ['planet', 'space/planet'], ['rocket', 'space/rocket'], ['ship', 'space/rocket'], ['ufo', 'space/ufo'],

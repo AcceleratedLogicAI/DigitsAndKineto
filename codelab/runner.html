@@ -431,6 +431,14 @@ body.full.html { display: block; background: #fff; }
                     if (!p.externals || !p.externals.context) p.externals = { canvas: canvas, context: canvas.getContext('2d'), sketch: p.externals && p.externals.sketch };
                     p.frameRate(60);
                     ka(p);
+                    // [2026-12-18] noSmooth() makes ProcessingJS set image-rendering: optimizeSpeed on the
+                    // canvas, so a canvas shown at another size than it was drawn at (full tab, small
+                    // frame) is scaled without smoothing and every stroke looks jagged. Khan Academy
+                    // shows it 1:1, where that does nothing. Only the page's scaling is kept smooth.
+                    ['smooth', 'noSmooth'].forEach(function (k) {
+                        var was = p[k];
+                        p[k] = function () { var r = was.apply(this, arguments); canvas.style.setProperty('image-rendering', 'auto', 'important'); return r; };
+                    });
                     var names = {};
                     for (var k in p) names[k] = 1;
                     Object.getOwnPropertyNames(p).concat(KA).forEach(function (k) { names[k] = 1; });

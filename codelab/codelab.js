@@ -309,12 +309,25 @@
     function inline(s, into) {
         var re = /`([^`\n]+)`|(?<![\w*])\*([^*\n]+)\*(?![\w*])|(?<![\w_])_([^_\n]+)_(?![\w_])/g, last = 0, m;
         while ((m = re.exec(s))) {
-            if (m.index > last) into.appendChild(document.createTextNode(s.slice(last, m.index)));
+            if (m.index > last) text(s.slice(last, m.index));
             into.appendChild(m[1] != null ? el('code', { text: m[1] }) : m[2] != null ? el('b', { text: m[2] }) : el('u', { text: m[3] }));
             last = re.lastIndex;
         }
-        into.appendChild(document.createTextNode(s.slice(last)));
+        text(s.slice(last));
+        // (plain text, with :name: as the emoji)
+        function text(t) {
+            var at = 0, e, rx = /:([a-z0-9_+]{2,20}):/g;
+            while ((e = rx.exec(t))) {
+                if (!EMOJI[e[1]]) continue;
+                if (e.index > at) into.appendChild(document.createTextNode(t.slice(at, e.index)));
+                into.appendChild(el('span', { 'class': 'cl-emoji', title: ':' + e[1] + ':', text: EMOJI[e[1]] }));
+                at = rx.lastIndex;
+            }
+            if (at < t.length) into.appendChild(document.createTextNode(t.slice(at)));
+        }
     }
+    // [2026-12-18] :name: in comments, descriptions and bios
+    var EMOJI = { smile: '\u{1F604}', grin: '\u{1F601}', joy: '\u{1F602}', lol: '\u{1F602}', laughing: '\u{1F606}', wink: '\u{1F609}', blush: '\u{1F60A}', heart_eyes: '\u{1F60D}', sunglasses: '\u{1F60E}', cool: '\u{1F60E}', thinking: '\u{1F914}', neutral: '\u{1F610}', sweat_smile: '\u{1F605}', cry: '\u{1F622}', sob: '\u{1F62D}', angry: '\u{1F620}', scream: '\u{1F631}', sleeping: '\u{1F634}', skull: '\u{1F480}', ghost: '\u{1F47B}', robot: '\u{1F916}', alien: '\u{1F47D}', poop: '\u{1F4A9}', clap: '\u{1F44F}', wave: '\u{1F44B}', thumbsup: '\u{1F44D}', '+1': '\u{1F44D}', thumbsdown: '\u{1F44E}', '-1': '\u{1F44E}', ok_hand: '\u{1F44C}', pray: '\u{1F64F}', muscle: '\u{1F4AA}', eyes: '\u{1F440}', heart: '\u2764\uFE0F', broken_heart: '\u{1F494}', star: '\u2B50', sparkles: '\u2728', fire: '\u{1F525}', boom: '\u{1F4A5}', zap: '\u26A1', rocket: '\u{1F680}', tada: '\u{1F389}', trophy: '\u{1F3C6}', medal: '\u{1F3C5}', crown: '\u{1F451}', gem: '\u{1F48E}', bulb: '\u{1F4A1}', computer: '\u{1F4BB}', keyboard: '\u2328\uFE0F', bug: '\u{1F41B}', cat: '\u{1F431}', dog: '\u{1F436}', pizza: '\u{1F355}', cake: '\u{1F370}', cookie: '\u{1F36A}', coffee: '\u2615', rainbow: '\u{1F308}', sun: '\u2600\uFE0F', moon: '\u{1F319}', snowflake: '\u2744\uFE0F', check: '\u2705', x: '\u274C', warning: '\u26A0\uFE0F', question: '\u2753', hundred: '\u{1F4AF}', '100': '\u{1F4AF}' };
     function rich(text, cls) {
         var box = el('div', { 'class': cls || 'txt' });
         var parts = String(text).split('```');
@@ -331,9 +344,12 @@
         var last = 0, m;
         PROG_LINK.lastIndex = 0;
         while ((m = PROG_LINK.exec(s))) {
+            // ([2026-12-18] !link: the program's picture, which opens it, instead of its card)
+            var pic = m.index > last && s.charAt(m.index - 1) === '!';
             // (the line break around a card is the card's own)
-            inline(s.slice(last, m.index).replace(/\n$/, ''), into);
-            into.appendChild(progLink(m[1]));
+            inline(s.slice(last, pic ? m.index - 1 : m.index).replace(pic ? /$^/ : /\n$/, ''), into);
+            into.appendChild(pic ? progImage(m[1]) : progLink(m[1]));
+            if (pic) { last = m.index + m[0].length; continue; }
             last = m.index + m[0].length;
             if (s.charAt(last) === '\n') last++;
         }
@@ -358,6 +374,13 @@
         else { (linkWant[id] = linkWant[id] || []).push(a); if (!linkT) linkT = setTimeout(loadLinks, 30); }
         return a;
     }
+    function progImage(id) {
+        var a = labLink('?p=' + id, [], { 'class': 'cl-thumblink' });
+        a.isImg = true;
+        if (linkCards[id] !== undefined) fillLink(a, linkCards[id]);
+        else { (linkWant[id] = linkWant[id] || []).push(a); if (!linkT) linkT = setTimeout(loadLinks, 30); }
+        return a;
+    }
     function loadLinks() {
         linkT = 0;
         var want = linkWant, ids = Object.keys(want);
@@ -369,6 +392,12 @@
         })(ids.slice(i, i + 20));
     }
     function fillLink(a, p) {
+        if (a.isImg) {
+            a.innerHTML = '';
+            if (p && p.thumb) { a.title = p.title; a.appendChild(el('img', { src: thumbUrl(p), alt: p.title, loading: 'lazy' })); }
+            else a.textContent = p ? p.title : 'A Code Lab program';
+            return;
+        }
         var pic = a.querySelector('.pic'), t = a.querySelector('.t'), m = a.querySelector('.m');
         if (!p) { a.classList.add('gone'); t.textContent = p === false ? 'A Code Lab program' : 'This program is gone'; m.textContent = p === false ? 'Open it' : 'It was deleted or hidden'; return; }
         pic.innerHTML = '';
