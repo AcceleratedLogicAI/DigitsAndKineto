@@ -380,9 +380,8 @@ a.cl-doc:hover { border-color: var(--accent); }
 
 /* [2026-12-17] in the editor: the number slider, and the picture / sound picker */
 .cl-pop { position: absolute; z-index: 30; background: var(--menu); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 10px; font: 13px var(--font-body); }
-.cl-slide { display: flex; align-items: center; gap: 10px; }
-.cl-slide input { width: 220px; accent-color: var(--accent); }
-.cl-slide b { font: 700 13px var(--font-mono); min-width: 48px; }
+.cl-scrub { position: absolute; z-index: 30; display: flex; padding: 2px 3px; color: var(--accent); cursor: ew-resize; touch-action: none; user-select: none; line-height: 0; }
+.cl-scrub:hover, .cl-scrub.on { color: var(--text); }
 .cl-pick { width: min(430px, calc(100% - 8px)); max-height: 320px; overflow: auto; padding: 10px; }
 .cl-pick-head { font-weight: 800; margin-bottom: 4px; }
 .cl-pick-group { font: 800 11px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin: 10px 0 5px; }

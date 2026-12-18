@@ -861,19 +861,43 @@
             own = false;
             return a + text.length;
         }
+        // (just two small arrows over the number: drag them left or right to change it)
         function slider(row, start, text) {
             var v = parseFloat(text), dec = (text.split('.')[1] || '').length, step = Math.pow(10, -dec);
-            var reach = Math.max(Math.abs(v), dec ? 1 : 50), end = start + text.length;
-            var range = el('input', { type: 'range', min: String(v - reach), max: String(v + reach), step: String(step), value: String(v), 'aria-label': 'Change the number' });
-            var shown = el('b', { text: text });
-            range.addEventListener('input', function () {
-                var t = Number(range.value).toFixed(dec);
-                if (t === '-0' || /^-0\.0*$/.test(t)) t = t.slice(1);
-                end = replace(row, start, end, t);
-                shown.textContent = t;
+            var end = start + text.length;
+            var node = el('div', { 'class': 'cl-scrub', title: 'Drag left or right', 'aria-label': 'Drag left or right to change the number' });
+            node.innerHTML = '<svg viewBox="0 0 22 10" width="22" height="10" aria-hidden="true"><path d="M5 1L1 5l4 4M17 1l4 4-4 4M1 5h20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            box.appendChild(node);
+            pop = node;
+            function place() {
+                var c = editor.renderer.textToScreenCoordinates(row, start), b = box.getBoundingClientRect();
+                var w = editor.renderer.characterWidth * (end - start);
+                node.style.left = (c.pageX - b.left + w / 2 - node.offsetWidth / 2) + 'px';
+                node.style.top = Math.max(0, c.pageY - b.top - node.offsetHeight - 1) + 'px';
+            }
+            place();
+            var x0 = 0, v0 = v, dragging = false;
+            node.addEventListener('mousedown', function (e) { e.preventDefault(); }); // (the editor keeps the focus)
+            node.addEventListener('pointerdown', function (e) {
+                e.preventDefault();
+                dragging = true; x0 = e.clientX; v0 = v;
+                node.classList.add('on');
+                try { node.setPointerCapture(e.pointerId); } catch (err) {}
             });
-            var node = el('div', { 'class': 'cl-pop cl-slide' }, [range, shown]);
-            put(node, row, start);
+            node.addEventListener('pointermove', function (e) {
+                if (!dragging) return;
+                // (an integer: 1 for every 2 pixels; a decimal: its last digit, the same)
+                var nv = v0 + Math.round((e.clientX - x0) / 2) * step;
+                var t = nv.toFixed(dec);
+                if (/^-0(\.0*)?$/.test(t)) t = t.slice(1);
+                if (Number(t) === v) return;
+                v = Number(t);
+                end = replace(row, start, end, t);
+                place();
+            });
+            var stop = function () { dragging = false; node.classList.remove('on'); };
+            node.addEventListener('pointerup', stop);
+            node.addEventListener('pointercancel', stop);
         }
         function picker(kind, row, a, b, now, closed) {
             var M = window.DKMedia;
