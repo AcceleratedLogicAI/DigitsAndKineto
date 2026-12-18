@@ -205,7 +205,8 @@
             labLink('', [el('span', { 'class': 'mark' }, [svg('code')]), 'Code Lab'], { 'class': 'cl-brand', 'aria-label': 'Code Lab: browse programs' }),
             el('nav', { 'class': 'cl-nav', 'aria-label': 'Code Lab' }, [
                 labLink('', ['Browse'], { 'class': navOn === 'browse' ? 'on' : null, 'aria-current': navOn === 'browse' ? 'page' : null }),
-                labLink('?contests=1', ['Contests'], { 'class': navOn === 'contests' ? 'on' : null, 'aria-current': navOn === 'contests' ? 'page' : null })
+                labLink('?contests=1', ['Contests'], { 'class': navOn === 'contests' ? 'on' : null, 'aria-current': navOn === 'contests' ? 'page' : null }),
+                labLink('?docs=1', ['Docs'], { 'class': navOn === 'docs' ? 'on' : null, 'aria-current': navOn === 'docs' ? 'page' : null })
             ]),
             right
         ]));
@@ -865,7 +866,7 @@
         }).catch(function () { docsReady = null; return null; });
         return docsReady;
     }
-    function docs(box, format) {
+    function docsOld(box, format) {
         box.appendChild(el('h2', { text: FMT[format] + ' documentation' }));
         var find = el('input', { 'class': 'cl-input cl-docfind', type: 'search', placeholder: 'Find a function (ellipse, fill...)', 'aria-label': 'Find in the documentation' });
         var list = el('div', { 'class': 'cl-docs' }, [el('p', { 'class': 'cl-wait', text: 'Loading…' })]);
@@ -891,6 +892,232 @@
             find.addEventListener('input', draw);
             draw();
         });
+    }
+
+    // ---- [2026-12-18] documentation, from the server: a list of entries (a function or an idea),
+    // blank until someone's program is approved as its docs. Pages: ?docs=1 (the list), ?doc=ID
+    // (an entry: its docs, how to write them), and ?new=pjs&doc=ID (the editor, with the template) ----
+    var LIBNAME = { pjs: 'ProcessingJS', p5: 'p5.js', html: 'HTML and CSS' };
+    // what the editor starts with for an entry (title, description with the parameters, commented examples)
+    function docTemplate(e) {
+        var n = e.name, jsCall = /^[A-Za-z_$][\w$]*$/.test(n) ? n : 'name';
+        var files;
+        if (e.lib === 'pjs') files = { js: '// Documentation: ' + n + '\n// ' + (e.about || 'Say in one line what it does.') + '\n//\n// Usage examples (take away the // to try one):\n//   ' + jsCall + '(a, b);\n//   ' + jsCall + '(a, b, c);\n\nbackground(255, 255, 255);\n\n// Your demo goes here: show ' + n + ' working, with a comment on each line.\n' };
+        else if (e.lib === 'p5') files = { js: '// Documentation: ' + n + '\n// ' + (e.about || 'Say in one line what it does.') + '\n//\n// Usage examples (take away the // to try one):\n//   ' + jsCall + '(a, b);\n//   ' + jsCall + '(a, b, c);\n\nfunction setup() {\n  createCanvas(400, 400);\n}\n\nfunction draw() {\n  background(240);\n  // Your demo goes here: show ' + n + ' working, with a comment on each line.\n}\n' };
+        else files = { html: '<!DOCTYPE html>\n<html>\n<head>\n    <meta charset="utf-8">\n    <title>Documentation: ' + n.replace(/[<>&]/g, '') + '</title>\n</head>\n<body>\n    <!-- Usage example: show ' + n.replace(/[<>&-]/g, '') + ' working here, with a comment on each part. -->\n</body>\n</html>\n', css: '/* Documentation: ' + n.replace(/\*\//g, '') + '\n   ' + (e.about || 'Say in one line what it does.').replace(/\*\//g, '') + '\n   Usage examples: write them as comments, then a demo below. */\n', js: '// (optional) code for your demo\n' };
+        return {
+            doc: e.id, format: e.lib, files: files,
+            title: ('Documentation: ' + n).slice(0, 80),
+            description: (n + (e.about ? ': ' + e.about : '') + '\n\nParameters:\n- (name): what it is, and what kind of value (number, color, text...)\n- (name): ...\n\nReturns: (what it gives back, or "nothing")\n\nExamples: see the comments in the code.').slice(0, 2000)
+        };
+    }
+    function docTile(x) {
+        var inner = [el('code', { text: x.name }), el('span', { text: x.about || (x.doc ? 'Documented' : 'Blank: write it!') })];
+        var cls = 'cl-doc ' + (x.doc ? 'done' : 'blank') + (x.mine === 'pending' ? ' wait' : '');
+        return el('a', { 'class': cls, href: CL + '?doc=' + encodeURIComponent(x.id), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go('?doc=' + encodeURIComponent(x.id)); } },
+            inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]));
+    }
+    // the entries in groups by category, with a find box and a filter (blank / documented)
+    function docList(box, entries, opts) {
+        var find = el('input', { 'class': 'cl-input cl-docfind', type: 'search', placeholder: 'Find a function (ellipse, fill...)', 'aria-label': 'Find in the documentation', value: '' });
+        var show = el('select', { 'class': 'cl-input cl-docshow', 'aria-label': 'Show' }, [el('option', { value: 'all', text: 'All entries' }), el('option', { value: 'blank', text: 'Blank ones' }), el('option', { value: 'done', text: 'Documented ones' })]);
+        var list = el('div', { 'class': 'cl-docs' });
+        box.appendChild(el('div', { 'class': 'cl-docbar' }, [find, show]));
+        box.appendChild(list);
+        var draw = function () {
+            var q = find.value.trim().toLowerCase(), f = show.value, cats = [], by = {};
+            entries.forEach(function (x) {
+                if (q && x.name.toLowerCase().indexOf(q) < 0 && (x.about || '').toLowerCase().indexOf(q) < 0) return;
+                if (f === 'blank' && x.doc) return;
+                if (f === 'done' && !x.doc) return;
+                if (!by[x.cat]) { by[x.cat] = []; cats.push(x.cat); }
+                by[x.cat].push(x);
+            });
+            list.innerHTML = '';
+            cats.forEach(function (c) { list.appendChild(el('section', { 'class': 'cl-doccat' }, [el('h3', { text: c }), el('div', { 'class': 'cl-docitems' }, by[c].map(docTile))])); });
+            if (!cats.length) list.appendChild(el('p', { 'class': 'cl-empty', text: q ? 'Nothing called that yet.' : 'Nothing here.' }));
+        };
+        find.addEventListener('input', draw);
+        show.addEventListener('change', draw);
+        draw();
+    }
+    // the Documentation tab under a program: that language's entries (docs.txt if the server can't be reached)
+    function docs(box, format) {
+        box.appendChild(el('h2', { text: LIBNAME[format] + ' documentation' }));
+        var wrap = el('div', {}, [el('p', { 'class': 'cl-wait', text: 'Loading…' })]);
+        box.appendChild(wrap);
+        S.call('/lab/docs?lib=' + format).then(function (j) {
+            wrap.innerHTML = '';
+            wrap.appendChild(el('p', { 'class': 'cl-note' }, ['Every entry is a Code Lab program that explains it. Blank ones are waiting for someone to write them. ', link('?docs=1&lib=' + format, 'See all the documentation')]));
+            docList(wrap, j.entries, {});
+        }, function () { wrap.innerHTML = ''; docsOld(wrap, format); });
+    }
+    function docsPage(q) {
+        page.classList.remove('is-wide');
+        var lib = LIBNAME[q.get('lib')] ? q.get('lib') : 'pjs';
+        document.title = 'Documentation \u00B7 Code Lab';
+        root.innerHTML = '';
+        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Documentation' }));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: 'Each entry is explained by a Code Lab program. A blank entry is waiting for you: press it, then \u201CWrite this\u201D, and a moderator checks it before it shows as the docs.' }));
+        var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
+        Object.keys(LIBNAME).forEach(function (k) { tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(lib === k), 'class': 'cl-tab' + (lib === k ? ' on' : ''), text: LIBNAME[k], onclick: function () { go('?docs=1&lib=' + k); } })); });
+        root.appendChild(tabs);
+        var top = el('div', { 'class': 'cl-docstaff' });
+        var box = el('div', {}, [el('p', { 'class': 'cl-wait', text: 'Loading…' })]);
+        root.appendChild(top);
+        root.appendChild(box);
+        S.call('/lab/docs?lib=' + lib).then(function (j) {
+            box.innerHTML = '';
+            var n = j.entries.length, d = j.entries.filter(function (x) { return x.doc; }).length;
+            box.appendChild(el('p', { 'class': 'cl-note', text: d + ' of ' + n + ' documented' + (n - d ? ', ' + (n - d) + ' blank' : '') + '.' }));
+            if (j.staff) {
+                top.appendChild(btn('Add an entry', 'go small', function () { entryDialog(null, lib, function (e) { go('?doc=' + encodeURIComponent(e.id)); }); }));
+                if (j.pending) top.appendChild(el('span', { 'class': 'cl-tag warn', text: j.pending + ' waiting for a check, in all languages' }));
+            }
+            docList(box, j.entries, {});
+            if (j.staff && j.pending) queueBox(root);
+        }, function (e) { box.innerHTML = ''; box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); docsOld(box, lib); });
+    }
+    // everything waiting for a check (staff), each with Approve and Turn down
+    function queueBox(parent) {
+        var sec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Waiting for a check' }), el('p', { 'class': 'cl-wait', text: 'Loading\u2026' })]);
+        parent.appendChild(sec);
+        S.call('/lab/docs/pending').then(function (j) {
+            sec.innerHTML = '';
+            sec.appendChild(el('h2', { text: 'Waiting for a check (' + j.pending.length + ')' }));
+            if (!j.pending.length) sec.appendChild(el('p', { 'class': 'cl-empty', text: 'Nothing waiting.' }));
+            j.pending.forEach(function (s) { sec.appendChild(subRow(s, function () { sec.remove(); queueBox(parent); }, true)); });
+        }, function (e) { sec.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+    }
+    // one submission: who, which program (opens in a new tab), and for staff the two buttons
+    function subRow(s, again, showEntry) {
+        var row = el('div', { 'class': 'cl-subrow' });
+        row.appendChild(el('div', { 'class': 'cl-subinfo' }, [
+            showEntry ? el('b', {}, [link('?doc=' + encodeURIComponent(s.entry), s.entryName || s.entry)]) : null,
+            el('span', {}, [' from ', nameLink(s.author), ' \u00B7 ' + ago(s.at) + ' \u00B7 ' + s.state]),
+            s.program ? el('a', { 'class': 'cl-link', href: CL + '?p=' + s.program.id, target: '_blank', rel: 'noopener', text: ' \u201C' + s.program.title + '\u201D (opens in a new tab)' }) : el('span', { text: ' (the program is hidden or gone)' }),
+            s.note ? el('span', { 'class': 'cl-note', text: ' \u2014 ' + s.note }) : null
+        ]));
+        if (s.state === 'pending' && again) {
+            row.appendChild(el('div', { 'class': 'cl-row' }, [
+                btn('Approve', 'go small', function () { noteDialog('Approve it', 'A note for them (optional)', 'Approve', function (note, done, fail) { S.call('/lab/docs/decide', { sid: s.id, approve: true, note: note }).then(function () { done(); toast('Approved: it\u2019s the docs now.'); again(); }, fail); }); }),
+                btn('Turn down', 'small', function () { noteDialog('Turn it down', 'Why, and what to fix (they see this)', 'Turn down', function (note, done, fail) { S.call('/lab/docs/decide', { sid: s.id, approve: false, note: note }).then(function () { done(); toast('Turned down.'); again(); }, fail); }); })
+            ]));
+        }
+        return row;
+    }
+    function noteDialog(title, label, okLabel, fn) {
+        dialog(title, function (box, close) {
+            var t = el('textarea', { 'class': 'cl-text', maxlength: '300' }), err = el('div', { 'class': 'cl-err' });
+            box.appendChild(el('label', { text: label }));
+            box.appendChild(t);
+            box.appendChild(err);
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn(okLabel, 'go', function () { fn(t.value, close, function (e) { err.textContent = errText(e); }); })]));
+        });
+    }
+    // add (e null) or change an entry: staff
+    function entryDialog(e, lib, done) {
+        dialog(e ? 'Change the entry' : 'Add an entry', function (box, close) {
+            var l = el('select', { 'class': 'cl-input' }, Object.keys(LIBNAME).map(function (k) { return el('option', { value: k, text: LIBNAME[k] }); }));
+            l.value = lib || 'pjs';
+            var n = el('input', { 'class': 'cl-input', maxlength: '40', value: e ? e.name : '', placeholder: 'ellipse, PVector, border-radius\u2026' });
+            var c = el('input', { 'class': 'cl-input', maxlength: '40', value: e ? e.cat : '', placeholder: 'Drawing shapes' });
+            var a = el('input', { 'class': 'cl-input', maxlength: '120', value: e ? e.about : '', placeholder: 'A short line: what it does (optional)' });
+            var err = el('div', { 'class': 'cl-err' });
+            if (!e) { box.appendChild(el('label', { text: 'Language' })); box.appendChild(l); }
+            box.appendChild(el('label', { text: 'Name' })); box.appendChild(n);
+            box.appendChild(el('label', { text: 'Category (it goes with the others of that name)' })); box.appendChild(c);
+            box.appendChild(el('label', { text: 'Short line' })); box.appendChild(a);
+            box.appendChild(err);
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn(e ? 'Save' : 'Add', 'go', function () {
+                var body = { name: n.value, cat: c.value, about: a.value };
+                if (e) body.id = e.id; else body.lib = l.value;
+                S.call(e ? '/lab/docs/entry/edit' : '/lab/docs/entry/new', body).then(function (j) { close(); done(j.entry); }, function (x) { err.textContent = errText(x); });
+            })]));
+        });
+    }
+    // send one of your programs as an entry's docs
+    function sendDialog(e, done) {
+        if (!config.me) return needSignIn('Sign in to send documentation.');
+        S.call('/lab/by?id=' + config.me.id).then(function (j) {
+            var mine = j.programs.filter(function (x) { return !x.hidden && x.format === e.lib; });
+            dialog('Send a program for \u201C' + e.name + '\u201D', function (box, close) {
+                if (!mine.length) {
+                    box.appendChild(el('p', { 'class': 'cl-note', text: 'You have no ' + LIBNAME[e.lib] + ' programs in the lists yet. Press \u201CWrite this\u201D to make one, or show a hidden one, then come back.' }));
+                    box.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', '', close)]));
+                    return;
+                }
+                var sel = el('select', { 'class': 'cl-input' }, mine.map(function (x) { return el('option', { value: x.id, text: x.title }); }));
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(el('label', { text: 'Your program' }));
+                box.appendChild(sel);
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'A moderator checks it before it shows as the documentation. Sending another one swaps the one that\u2019s waiting.' }));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Send it', 'go', function () {
+                    S.call('/lab/docs/submit', { entry: e.id, pid: sel.value }).then(function (r) { close(); toast(r.state === 'approved' ? 'It\u2019s the documentation now.' : 'Sent: a moderator will check it.'); done(r.entry); }, function (x) { err.textContent = errText(x); });
+                })]));
+            });
+        }, function (x) { toast(errText(x), true); });
+    }
+    function docPage(id) {
+        page.classList.remove('is-wide');
+        root.innerHTML = '<p class="cl-wait">Loading\u2026</p>';
+        S.call('/lab/docs/entry?id=' + encodeURIComponent(id)).then(function (j) { drawDoc(j.entry, j.staff); }, function (e) {
+            root.innerHTML = '';
+            root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
+            root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
+            root.appendChild(backLink('?docs=1', 'Documentation'));
+        });
+    }
+    function drawDoc(e, staff) {
+        root.innerHTML = '';
+        document.title = e.name + ' \u00B7 Documentation \u00B7 Code Lab';
+        var again = function (n) { drawDoc(n, staff); };
+        root.appendChild(el('p', {}, [backLink('?docs=1&lib=' + e.lib, LIBNAME[e.lib] + ' documentation')]));
+        root.appendChild(el('h1', { 'class': 'cl-title' }, [el('code', { text: e.name })]));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: (e.cat ? e.cat + ' \u00B7 ' : '') + LIBNAME[e.lib] + (e.about ? ' \u00B7 ' + e.about : '') }));
+        var sec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'The documentation' })]);
+        root.appendChild(sec);
+        if (e.doc) {
+            sec.appendChild(el('div', { 'class': 'cl-grid cl-docgrid' }, [card(e.doc)]));
+            sec.appendChild(el('p', { 'class': 'cl-note' }, ['Written by ', nameLink(e.doc.author), '. ', el('a', { 'class': 'cl-link', href: CL + '?p=' + e.doc.id, text: 'Open it to read the code and run the examples' }), '.']));
+        } else sec.appendChild(el('p', { 'class': 'cl-empty', text: 'Blank: nobody has written this one yet.' }));
+        var how = el('section', { 'class': 'cl-sec' }, [el('h2', { text: e.doc ? 'Write a better one' : 'Write it' })]);
+        root.appendChild(how);
+        how.appendChild(el('p', { text: 'Make a Code Lab program that explains ' + e.name + ': what it does, each parameter, and a few commented examples. \u201CWrite this\u201D opens the editor with a template (the title is \u201CDocumentation: ' + e.name + '\u201D, the description lists the parameters). When you publish it, it\u2019s sent to the moderators; when one approves it, it shows here.' }));
+        how.appendChild(el('div', { 'class': 'cl-row' }, [
+            btn('Write this', 'go', function () { go('?new=' + e.lib + '&doc=' + encodeURIComponent(e.id)); }, 'code'),
+            btn('Send a program I already made', '', function () { sendDialog(e, again); })
+        ]));
+        if (e.mine && e.mine.length) {
+            var mine = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Yours' })]);
+            root.appendChild(mine);
+            e.mine.forEach(function (s) {
+                var r = subRow(s, null, false);
+                if (s.state === 'pending') r.appendChild(btn('Take it back', 'small', function () { S.call('/lab/docs/withdraw', { sid: s.id }).then(function (j) { again(j.entry); }, function (x) { toast(errText(x), true); }); }));
+                mine.appendChild(r);
+            });
+        }
+        if (staff) {
+            var st = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Moderators' })]);
+            root.appendChild(st);
+            (e.queue || []).forEach(function (s) { st.appendChild(subRow(s, function () { docPage(e.id); }, false)); });
+            if (!(e.queue || []).length) st.appendChild(el('p', { 'class': 'cl-note', text: 'Nothing waiting for this entry.' }));
+            st.appendChild(el('div', { 'class': 'cl-row' }, [
+                btn('Change the entry', 'small', function () { entryDialog(e, e.lib, function (n) { docPage(n.id); }); }),
+                e.doc ? btn('Make it blank again', 'small', function () { if (confirm('Take away the documentation for ' + e.name + '? The program stays; the entry goes blank.')) S.call('/lab/docs/clear', { entry: e.id }).then(function (j) { again(j.entry); }, function (x) { toast(errText(x), true); }); }) : null,
+                btn('Delete the entry', 'small bad', function () { if (confirm('Delete the entry \u201C' + e.name + '\u201D and what\u2019s waiting for it?')) S.call('/lab/docs/entry/delete', { id: e.id }).then(function () { go('?docs=1&lib=' + e.lib); }, function (x) { toast(errText(x), true); }); })
+            ]));
+        }
+    }
+    // the editor with an entry's template: ?new=pjs&doc=ID
+    function docTemplatePage(fmt, id) {
+        root.innerHTML = '<p class="cl-wait">Loading\u2026</p>';
+        S.call('/lab/docs/entry?id=' + encodeURIComponent(id)).then(function (j) {
+            var t = docTemplate(j.entry);
+            if (t.format !== fmt) return go('?new=' + t.format + '&doc=' + encodeURIComponent(id));
+            bench(null, fmt, t);
+        }, function (e) { toast(errText(e), true); bench(null, fmt); });
     }
 
     // ---- [2026-12-17] helpers in the editor, as on Khan Academy: click a number for a slider
@@ -1202,12 +1429,12 @@
     }
 
     // ---- the workbench: a program (p) or a new one (fmt) ----
-    function bench(p, fmt) {
+    function bench(p, fmt, tpl) {
         page.classList.add('is-wide');
         root.innerHTML = '';
         var format = p ? p.format : fmt;
         var saved = p ? p.files : null;
-        var start = p ? p.files : (draft(fmt) || START[fmt]);
+        var start = p ? p.files : tpl ? tpl.files : (draft(fmt) || START[fmt]);
         var files = {};
         FILES[format].forEach(function (k) { files[k] = String(start[k] || ''); });
         // (a ProcessingJS program's canvas: 400, 500 or 600 wide and high)
@@ -1332,7 +1559,7 @@
                 if (format === 'html' || !R.update(files)) run();
             });
         }
-        function keepDraft() { if (!p) { try { localStorage.setItem(DRAFT(format), JSON.stringify(Object.assign({ canvas: canvas }, files))); } catch (e) {} } }
+        function keepDraft() { if (!p && !tpl) { try { localStorage.setItem(DRAFT(format), JSON.stringify(Object.assign({ canvas: canvas }, files))); } catch (e) {} } }
         function isDirty() { return !saved || FILES[format].some(function (k) { return files[k] !== saved[k]; }) || (p && format === 'pjs' && !sameCanvas(canvas, p.canvas)); }
         var timer = null;
         function changed() {
@@ -1657,8 +1884,9 @@
             if (needSignIn(of ? 'Sign in to make a spin-off.' : 'Sign in to publish your program.')) return;
             if (bytes(files) > MAX) return toast('That program is too big: a program’s code can be up to 1 MB.', true);
             dialog(of ? 'Spin-off of “' + of.title + '”' : 'Publish your program', function (box, close) {
-                var t = el('input', { 'class': 'cl-input', maxlength: String(config.titleMax), value: of ? ('Spin-off of ' + of.title).slice(0, config.titleMax) : '', placeholder: 'My program' });
+                var t = el('input', { 'class': 'cl-input', maxlength: String(config.titleMax), value: of ? ('Spin-off of ' + of.title).slice(0, config.titleMax) : tpl ? tpl.title : '', placeholder: 'My program' });
                 var d = el('textarea', { 'class': 'cl-text', maxlength: String(config.descMax), placeholder: 'What it is, how to use it (optional)' });
+                if (tpl && !of) d.value = tpl.description;
                 var hid = el('input', { type: 'checkbox' });
                 var mit = el('input', { type: 'checkbox' });
                 var err = el('div', { 'class': 'cl-err' });
@@ -1673,8 +1901,12 @@
                         return S.call(of ? '/lab/spinoff' : '/lab/create', body, 60000);
                     }).then(function (j) {
                         close();
-                        if (!of) try { localStorage.removeItem(DRAFT(format)); } catch (e) {}
+                        if (!of && !tpl) try { localStorage.removeItem(DRAFT(format)); } catch (e) {}
                         dirty = false;
+                        // ([2026-12-18] written from an entry's template: sent to the moderators)
+                        if (tpl && !of) {
+                            return S.call('/lab/docs/submit', { entry: tpl.doc, pid: j.program.id }).then(function (r) { toast(r.state === 'approved' ? 'Published, and it\u2019s the documentation now!' : 'Published, and sent to the moderators to check.'); go('?doc=' + encodeURIComponent(tpl.doc)); }, function (e) { toast('Published, but it couldn\u2019t be sent for the docs: ' + errText(e), true); go('?p=' + j.program.id); });
+                        }
                         toast(of ? 'Your spin-off is saved.' : 'Published!');
                         go('?p=' + j.program.id);
                     }, function (e) { go2.disabled = false; err.textContent = errText(e); });
@@ -1704,7 +1936,7 @@
         window.addEventListener('beforeunload', unload);
         // ([2026-12-17] left anyway (Leave site, or leaving in Code Lab): a new program's unsaved
         // code goes with it, so it isn't back on the next visit asking again)
-        var discard = function () { if (!p) try { localStorage.removeItem(DRAFT(format)); } catch (e) {} };
+        var discard = function () { if (!p && !tpl) try { localStorage.removeItem(DRAFT(format)); } catch (e) {} };
         window.addEventListener('pagehide', discard);
         var onTheme = function () { if (editor) editor.setTheme(aceTheme()); };
         window.addEventListener('cl-theme', onTheme);
@@ -1927,6 +2159,7 @@
         var from = shownName(n.from);
         if (n.kind === 'av') return ['Your profile picture'];
         if (n.kind === 'sub') return [from + ' posted an update on ', el('b', { text: n.sub })];
+        if (n.kind === 'docs') return [n.text || 'Your documentation was checked.'];
         if (n.kind === 'collab') return [from + ' let you edit ', el('b', { text: n.title || 'a program' }), ' with them'];
         var on = [' on ', el('b', { text: n.title || 'a program' })];
         if (n.kind === 'comment') return [from + (n.q ? ' asked a question' : ' commented')].concat(on);
@@ -1934,7 +2167,7 @@
         return [from + ' replied in a thread you’re in'].concat(on);
     }
     function noteHref(n) {
-        return n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
+        return n.kind === 'docs' && !n.pid ? CL + '?docs=1' : n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
     }
     // [2026-12-17] the notifications into box, 20 at a time, the next ones as the end comes into
     // view (scroller: what scrolls, null for the page). Not clicked yet: darker, with a dot.
@@ -2492,7 +2725,7 @@
         hideHover();
         var prof = profileName();
         var q0 = new URLSearchParams(location.search);
-        markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
+        markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : (q0.get('docs') || q0.get('doc')) && !q0.get('new') ? 'docs' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
         if (prof !== null) return profilePage(prof);
         if (!onLab()) return; // (the site's 404 page, not a profile: nothing for Code Lab to do)
         var q = new URLSearchParams(location.search);
@@ -2517,7 +2750,9 @@
                 root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
                 root.appendChild(backLink('', 'Browse programs'));
             });
-        } else if (q.get('new') && FMT[q.get('new')]) bench(null, q.get('new'));
+        } else if (q.get('new') && FMT[q.get('new')]) { if (q.get('doc')) docTemplatePage(q.get('new'), q.get('doc')); else bench(null, q.get('new')); }
+        else if (q.get('doc')) docPage(q.get('doc'));
+        else if (q.get('docs')) docsPage(q);
         else if (q.get('contest')) contestPage(q.get('contest'));
         else if (q.get('contests')) contestsPage();
         else if (q.get('notes')) notesPage();

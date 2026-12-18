@@ -1,4 +1,9 @@
 # DK CODE LAB DOCUMENTATION
+# [2026-12-18] The Docs page (Code Lab's Docs tab) now lists the entries from the server, which
+# first read its list from this file (dash-server/lab-docs-seed.json, made from it). To add one
+# for good, a moderator can press "Add an entry" on the Docs page: no push needed. This file
+# stays as the fallback when the server can't be reached.
+#
 # This file is the Documentation tab under every program. To add a page for something:
 #   1. Make a Code Lab program that shows how to use it (say, ellipse).
 #   2. Copy its id: the 12 letters and numbers after ?p= in its address.
@@ -75,6 +80,8 @@ dist = | How far apart two points are
 constrain = | Keep a number between two
 map = | One range to another
 sin = | Waves and circles (degrees)
+PVector = | A point or a direction, with x and y
+lerp = | A number part of the way between two
 
 ## p5 Getting started
 setup = | Runs once at the start

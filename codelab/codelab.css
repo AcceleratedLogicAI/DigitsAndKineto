@@ -262,6 +262,18 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-doc code { font: 700 13.5px var(--font-mono); color: var(--accent); }
 .cl-doc span { font-size: 12px; color: var(--text-2); }
 .cl-doc.soon { opacity: .5; }
+.cl-docbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.cl-docbar .cl-docfind { margin-bottom: 0; flex: 1 1 220px; }
+.cl-docshow { width: auto; }
+.cl-doc.done { border-color: var(--accent); }
+.cl-doc.blank { border-style: dashed; }
+.cl-doc.wait { border-style: dotted; }
+.cl-docmark { font: 700 11px var(--font-body, inherit); color: var(--accent); }
+.cl-docmark.wait { color: var(--text-2); }
+.cl-docstaff { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
+.cl-docgrid { max-width: 260px; }
+.cl-subrow { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.cl-subinfo { flex: 1 1 320px; }
 
 /* comments, like Khan Academy's */
 .cl-cms { display: flex; flex-direction: column; gap: 10px; }
