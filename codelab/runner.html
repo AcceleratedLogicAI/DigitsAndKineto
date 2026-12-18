@@ -45,6 +45,7 @@ body.full.html { display: block; background: #fff; }
 </style>
 </head>
 <body>
+<!--DK-MEDIA: codelab.js and full.html put media.js here (Code Lab's own pictures and sounds)-->
 <script>
 (function () {
     // (not strict: Khan Academy's programs need "with", see runPjs)
@@ -274,9 +275,29 @@ body.full.html { display: block; background: #fff; }
         p.println = p.print = p.debug = function () { post('log', { text: [].map.call(arguments, String).join(' ').slice(0, 1000) }); };
         Object.defineProperty(p, 'mouseIsPressed', { get: function () { return !!p.__mousePressed; }, configurable: true });
         Object.defineProperty(p, 'keyIsPressed', { get: function () { return !!p.__keyPressed; }, configurable: true });
-        p.getImage = function () { once('img', 'Khan Academy’s images aren’t in Code Lab yet: getImage gives a blank image.'); return p.createImage(1, 1, p.ARGB); };
-        p.getSound = function () { once('snd', 'Khan Academy’s sounds aren’t in Code Lab yet.'); return {}; };
-        p.playSound = function () {};
+        // [2026-12-17] Code Lab's own pictures and sounds (media.js); a name it doesn't have (one
+        // of Khan Academy's) gives the closest of ours, and says so once
+        var M = window.DKMedia;
+        p.getImage = function (name) {
+            if (!M) { once('img', 'Code Lab’s pictures didn’t load: getImage gives a blank image.'); return p.createImage(1, 1, p.ARGB); }
+            name = String(name);
+            var got = M.imageName(name);
+            if (got !== name) once('img:' + name, 'getImage("' + name + '"): Code Lab has its own pictures, so this is "' + got + '". Click inside the quotes in the code to pick one.');
+            var c = M.canvas(got), im = null;
+            try { im = new p.PImage(c); } catch (e) {}
+            if (!im || !im.width) {
+                im = p.createImage(c.width, c.height, p.ARGB);
+                try { im.fromImageData(c.getContext('2d').getImageData(0, 0, c.width, c.height)); } catch (e) {}
+            }
+            return im;
+        };
+        p.getSound = function (name) {
+            name = String(name);
+            var got = M ? M.soundName(name) : name;
+            if (M && got !== name) once('snd:' + name, 'getSound("' + name + '"): Code Lab has its own sounds, so this is "' + got + '". Click inside the quotes in the code to pick one.');
+            return { name: got, audio: { play: function () { if (M) M.play(got); } } };
+        };
+        p.playSound = function (s, volume) { if (M && s) M.play(s.name || String(s), volume); };
         p.Program = { restart: function () { post('restart'); } };
     }
     function runPjs(code) {

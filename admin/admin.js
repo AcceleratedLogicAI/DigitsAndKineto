@@ -47,7 +47,7 @@
     var PARTY = 'https://party.digitsandkineto.com';
     try { PARTY = localStorage.getItem('dk.party.api') || PARTY; } catch (e) {}
     var qs = new URLSearchParams(location.search);
-    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '' };
+    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '', labavatars: qs.get('labavatars') || '' };
 
     var me = null;       // { name, role }
     var tab = '';
@@ -226,7 +226,7 @@
         host.appendChild(bar);
         pane = el('div', 'adm-pane');
         host.appendChild(pane);
-        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport) && me.role === 'dev' ? 'codelab' : 'runs');
+        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport || want.labavatars) && me.role === 'dev' ? 'codelab' : 'runs');
     }
     function show(name) {
         stopTimers();
@@ -1049,7 +1049,34 @@
         var box = el('div', 'adm-box');
         pane.appendChild(box);
         box.appendChild(el('p', 'adm-small', 'Reports from <b>Code Lab</b>. A program report keeps a copy of the program as it was when it was reported (Show the code). <b>Hide</b> takes it out of the lists and its owner can&rsquo;t show it again (Unhide here undoes that). <b>Delete</b> removes it for good, with its comments and votes. Nothing here bans anyone: for that, use the Players tab.'));
-        var progs = el('div', ''), coms = el('div', '');
+        var progs = el('div', ''), coms = el('div', ''), pics = el('div', '');
+        // [2026-12-17] profile pictures: none shows until it's approved here
+        box.appendChild(el('h3', '', 'Profile pictures to check'));
+        box.appendChild(pics);
+        var loadPics = function () {
+            adm('/lab/avatars').then(function (j) {
+                pics.innerHTML = '';
+                if (!j.avatars.length) pics.appendChild(el('p', 'adm-empty', 'None waiting.'));
+                j.avatars.forEach(function (v) {
+                    var card = el('div', 'adm-reset');
+                    var img = document.createElement('img');
+                    img.src = v.image; img.alt = 'Profile picture from ' + v.name; img.width = 128; img.height = 128;
+                    img.style.cssText = 'border-radius:50%;display:block;margin:4px 0 8px;object-fit:cover';
+                    card.appendChild(el('h3', '', esc(v.name) + (v.had ? ' <span class="adm-tag">replacing one</span>' : '')));
+                    card.appendChild(img);
+                    card.appendChild(el('p', 'adm-small', 'Sent ' + esc(when(v.at))));
+                    var act = el('div', 'adm-act');
+                    var decide = function (action) { return function () { adm('/lab/avatar', { id: v.id, action: action }).then(function (k) { note(box, k.text); loadPics(); }, function (e) { note(box, errText(e), true); }); }; };
+                    act.appendChild(sureButton('Approve', '', decide('approve')));
+                    act.appendChild(sureButton('Reject', 'no', decide('reject')));
+                    card.appendChild(act);
+                    pics.appendChild(card);
+                });
+                if (want.labavatars) { pics.scrollIntoView({ block: 'start' }); want.labavatars = ''; }
+            }, function (e) { note(box, errText(e), true); });
+        };
+        loadPics();
+        timers.push(setInterval(function () { if (tab === 'codelab' && !document.hidden) loadPics(); }, 30000));
         box.appendChild(el('h3', '', 'Programs'));
         box.appendChild(progs);
         box.appendChild(el('h3', '', 'Comments'));

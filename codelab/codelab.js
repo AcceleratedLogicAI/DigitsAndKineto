@@ -73,6 +73,7 @@
         pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
         pin: '<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
         logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+        play: '<path d="M6 3l14 9-14 9V3z"/>',
         search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
         eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
         hide: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.39-1.61M2 2l20 20"/>'
@@ -258,6 +259,8 @@
     }
     var AV = ['#fd3a40', '#2c8aff', '#1fb57a', '#f5a623', '#9b59ff', '#ff6fb5', '#16b3c9', '#e8703a', '#6c7cff', '#c0d72f'];
     function avatar(a, size) {
+        // [2026-12-17] a profile picture (once a moderator approved it), or a coloured circle
+        if (a.av && a.id) return el('img', { 'class': 'cl-av', src: S.api + '/api/lab/avatar?id=' + encodeURIComponent(a.id) + '&v=' + a.av, alt: '', 'aria-hidden': 'true', loading: 'lazy', style: size ? 'width:' + size + 'px;height:' + size + 'px' : null });
         var n = Number(a.id) || 0;
         if (!n) for (var i = 0; i < String(a.name).length; i++) n = (n * 31 + String(a.name).charCodeAt(i)) % 100003;
         return el('span', { 'class': 'cl-av', 'aria-hidden': 'true', style: 'background:' + AV[(n * 7) % AV.length] + (size ? ';width:' + size + 'px;height:' + size + 'px' : '') });
@@ -647,8 +650,16 @@
     // so it has the same opaque origin as with src=, and no download each run
     var runnerHtml = null;
     function getRunner() {
-        if (!runnerHtml) runnerHtml = fetch(CL + 'runner.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).catch(function () { runnerHtml = null; throw { error: 'The program runner couldn’t load (offline?).' }; });
+        if (!runnerHtml) runnerHtml = Promise.all([
+            fetch(CL + 'runner.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }),
+            fetch(CL + 'media.js', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }, function () { return ''; })
+        ]).then(function (x) { return withMedia(x[0], x[1]); }).catch(function () { runnerHtml = null; throw { error: 'The program runner couldn’t load (offline?).' }; });
         return runnerHtml;
+    }
+    // [2026-12-17] media.js (Code Lab's own pictures and sounds) goes into the runner's page
+    function withMedia(html, media) {
+        // (a function, not a string: the text has $ in it, which replace() would read)
+        return media ? html.replace('<!--DK-MEDIA', function () { return '<script>' + media.replace(/<\/script/gi, function () { return '<\\/script'; }) + '</script><!--'; }) : html;
     }
     // on: { restart(), names(list), error(d), live(result), frame(iframe) }
     // ---- [2026-12-17] each program's own localStorage: program-store.js (full.html uses it too) ----
@@ -827,6 +838,97 @@
         });
     }
 
+    // ---- [2026-12-17] helpers in the editor, as on Khan Academy: click a number for a slider
+    // that changes it (the program changes with it, as you type); click inside the quotes of
+    // getImage("...") or getSound("...") (ProcessingJS) for a picker of Code Lab's own pictures
+    // and sounds (media.js) ----
+    function helpers(ace, editor, box, format, fileNow) {
+        var Range = ace.require('ace/range').Range;
+        var pop = null, own = false;
+        function close() { if (pop) { pop.remove(); pop = null; } }
+        function put(node, row, col) {
+            pop = node;
+            box.appendChild(node);
+            var c = editor.renderer.textToScreenCoordinates(row, col), b = box.getBoundingClientRect();
+            var top = c.pageY - b.top + editor.renderer.lineHeight + 4;
+            if (top + node.offsetHeight > box.clientHeight - 4) top = Math.max(4, c.pageY - b.top - node.offsetHeight - 4);
+            node.style.left = Math.max(4, Math.min(c.pageX - b.left - 20, box.clientWidth - node.offsetWidth - 4)) + 'px';
+            node.style.top = top + 'px';
+        }
+        function replace(row, a, b, text) {
+            own = true;
+            editor.getSession().replace(new Range(row, a, row, b), text);
+            own = false;
+            return a + text.length;
+        }
+        function slider(row, start, text) {
+            var v = parseFloat(text), dec = (text.split('.')[1] || '').length, step = Math.pow(10, -dec);
+            var reach = Math.max(Math.abs(v), dec ? 1 : 50), end = start + text.length;
+            var range = el('input', { type: 'range', min: String(v - reach), max: String(v + reach), step: String(step), value: String(v), 'aria-label': 'Change the number' });
+            var shown = el('b', { text: text });
+            range.addEventListener('input', function () {
+                var t = Number(range.value).toFixed(dec);
+                if (t === '-0' || /^-0\.0*$/.test(t)) t = t.slice(1);
+                end = replace(row, start, end, t);
+                shown.textContent = t;
+            });
+            var node = el('div', { 'class': 'cl-pop cl-slide' }, [range, shown]);
+            put(node, row, start);
+        }
+        function picker(kind, row, a, b, now, closed) {
+            var M = window.DKMedia;
+            if (!M) return;
+            var node = el('div', { 'class': 'cl-pop cl-pick', role: 'dialog', 'aria-label': kind === 'img' ? 'Pick a picture' : 'Pick a sound' });
+            var choose = function (name) { replace(row, a, b, name + (closed ? '' : '"')); close(); editor.focus(); };
+            node.appendChild(el('div', { 'class': 'cl-pick-head', text: kind === 'img' ? 'Pick a picture' : 'Pick a sound (press play to hear it)' }));
+            var list = kind === 'img' ? M.images : M.sounds, group = '';
+            var grid = null;
+            list.forEach(function (x) {
+                var g = x.name.split('/')[0];
+                if (g !== group) { group = g; node.appendChild(el('div', { 'class': 'cl-pick-group', text: g })); grid = el('div', { 'class': kind === 'img' ? 'cl-pick-grid' : 'cl-pick-list' }); node.appendChild(grid); }
+                if (kind === 'img') {
+                    var c = M.canvas(x.name), t = el('canvas', { width: '56', height: '56' });
+                    var k = Math.min(56 / c.width, 56 / c.height), tg = t.getContext('2d');
+                    tg.drawImage(c, (56 - c.width * k) / 2, (56 - c.height * k) / 2, c.width * k, c.height * k);
+                    grid.appendChild(el('button', { type: 'button', 'class': 'cl-pick-item' + (x.name === now ? ' on' : ''), title: x.about + ' (' + x.w + ' × ' + x.h + ')', onclick: function () { choose(x.name); } }, [t, el('span', { text: x.name.split('/')[1] })]));
+                } else grid.appendChild(el('div', { 'class': 'cl-pick-snd' + (x.name === now ? ' on' : '') }, [
+                    iconBtn('play', 'Play ' + x.about, function () { M.play(x.name); }),
+                    el('button', { type: 'button', 'class': 'cl-pick-name', title: x.about, onclick: function () { choose(x.name); } }, [x.name])
+                ]));
+            });
+            put(node, row, a);
+        }
+        editor.on('click', function () {
+            setTimeout(function () {
+                close();
+                var k = fileNow();
+                if (k !== 'js') return;
+                var pos = editor.getCursorPosition(), line = editor.getSession().getLine(pos.row);
+                if (!editor.getSelection().isEmpty()) return;
+                // inside getImage("...") or getSound("...")
+                if (format === 'pjs') {
+                    var re = /\b(getImage|getSound)\s*\(\s*(["'])([^"'\n]*)(["']?)/g, m;
+                    while ((m = re.exec(line))) {
+                        var qa = m.index + m[0].indexOf(m[2]) + 1, qb = qa + m[3].length;
+                        if (pos.column >= qa && pos.column <= qb) return picker(m[1] === 'getImage' ? 'img' : 'snd', pos.row, qa, qb, m[3], !!m[4]);
+                    }
+                }
+                // on a number (not in a comment or a string: Ace's tokens say)
+                var isNum = function (t) { return t && /numeric/.test(t.type) && /^\d*\.?\d+$/.test(t.value) ? t : null; };
+                var tok = isNum(editor.getSession().getTokenAt(pos.row, pos.column)) || isNum(editor.getSession().getTokenAt(pos.row, pos.column + 1));
+                if (!tok) return;
+                var start = tok.start, text = tok.value;
+                if (line.charAt(start - 1) === '-' && !/[\w)\]]\s*$/.test(line.slice(0, start - 1))) { start--; text = '-' + text; }
+                slider(pos.row, start, text);
+            }, 0);
+        });
+        editor.on('change', function () { if (!own) close(); });
+        editor.on('changeSession', close);
+        editor.on('blur', function () { setTimeout(function () { if (pop && !pop.contains(document.activeElement)) close(); }, 150); });
+        box.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop) { close(); editor.focus(); } });
+        document.addEventListener('mousedown', function (e) { if (pop && !pop.contains(e.target) && !box.querySelector('.cl-editor').contains(e.target)) close(); });
+    }
+
     // ---- the workbench: a program (p) or a new one (fmt) ----
     function bench(p, fmt) {
         page.classList.add('is-wide');
@@ -981,6 +1083,7 @@
             pickFile = pick;
             pick(FILES[format][0], true); // (not focused: the page stays where it is)
             annotate();
+            helpers(ace, editor, edWrap, format, function () { return FILES[format].filter(function (k) { return sessions[k] === editor.getSession(); })[0]; });
         }, function (e) { edBox.textContent = errText(e); });
         // (strict: it starts only if Error Guy has nothing to say, as after an edit)
         check().then(function (list) { if (list && !list.length) run(); });
@@ -1092,7 +1195,7 @@
             }
             if (!p) {
                 box.appendChild(el('p', { 'class': 'cl-note', text: 'Error Guy checks your code as you type, and the program waits until he’s happy. To turn him off, put //ignore errors at the top of the code. Loops that run over 2.5 seconds get stopped; to allow them, put //forever loops at the top.' }));
-                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). Khan Academy’s images and sounds (getImage, getSound) aren’t here yet.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). getImage("...") and getSound("...") use Code Lab’s own pictures and sounds: click inside the quotes to pick one. Click a number in the code for a slider.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
                 return;
             }
             if (p.description) box.appendChild(rich(p.description, 'cl-desc'));
@@ -1421,6 +1524,7 @@
     // you wrote in, and posts on subpages you subscribe to ----
     function noteText(n) {
         var from = shownName(n.from);
+        if (n.kind === 'av') return ['Your profile picture'];
         if (n.kind === 'sub') return [from + ' posted an update on ', el('b', { text: n.sub })];
         var on = [' on ', el('b', { text: n.title || 'a program' })];
         if (n.kind === 'comment') return [from + (n.q ? ' asked a question' : ' commented')].concat(on);
@@ -1442,7 +1546,7 @@
             box.innerHTML = '';
             if (!j.notes.length) box.appendChild(el('p', { 'class': 'cl-empty', text: 'Nothing yet. When someone comments on your programs or replies to you, it shows here.' }));
             j.notes.forEach(function (n) {
-                var href = n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
+                var href = n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
                 box.appendChild(el('a', { 'class': 'cl-noteitem' + (n.fresh ? ' fresh' : ''), href: href }, [
                     avatar(n.from, 34),
                     el('div', {}, [el('div', { 'class': 'h' }, noteText(n)), n.text ? el('div', { 'class': 'x', text: n.text }) : null, el('div', { 'class': 'when', text: ago(n.at) })])
@@ -1508,8 +1612,61 @@
         listInto(all, function (pg) { return '/lab/by?id=' + pr.id + '&page=' + pg; }, 'No programs yet.');
         if (location.hash === '#sub' && sub) sub.scrollIntoView();
     }
+    // [2026-12-17] a picture from the device, as a 256 x 256 JPEG (the middle square of it), small
+    // enough to send (60 KB at most)
+    function squareJpeg(file) {
+        return new Promise(function (ok, no) {
+            if (!/^image\//.test(file.type)) return no({ error: 'That isn’t a picture.' });
+            if (file.size > 15 * 1024 * 1024) return no({ error: 'That picture is too big (15 MB at most).' });
+            var url = URL.createObjectURL(file), img = new Image();
+            img.onload = function () {
+                URL.revokeObjectURL(url);
+                var side = Math.min(img.naturalWidth, img.naturalHeight);
+                if (!side) return no({ error: 'That picture couldn’t be read.' });
+                var c = document.createElement('canvas');
+                c.width = c.height = 256;
+                var g = c.getContext('2d');
+                g.fillStyle = '#fff';
+                g.fillRect(0, 0, 256, 256);
+                g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+                for (var q = 0.88; q > 0.3; q -= 0.12) {
+                    var d = c.toDataURL('image/jpeg', q);
+                    if (d.length * 0.75 < 58 * 1024) return ok(d);
+                }
+                no({ error: 'That picture couldn’t be made small enough. Try another one.' });
+            };
+            img.onerror = function () { URL.revokeObjectURL(url); no({ error: 'That picture couldn’t be read.' }); };
+            img.src = url;
+        });
+    }
     function editProfile(pr) {
         dialog('Edit your profile', function (box, close) {
+            // the picture: checked by a moderator before anyone sees it
+            var pic = el('div', { 'class': 'cl-row' });
+            var picNote = el('p', { 'class': 'cl-note', text: pr.avPending ? 'A new picture is waiting for a moderator to check it.' : 'Every picture is checked by a moderator before it shows. Keep it friendly: no real photos of yourself, nothing against the guidelines.' });
+            var file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', style: 'display:none' });
+            var preview = avatar(pr, 64);
+            file.addEventListener('change', function () {
+                var fl = file.files && file.files[0];
+                if (!fl) return;
+                squareJpeg(fl).then(function (d) {
+                    var shown = el('img', { 'class': 'cl-av', src: d, alt: '', style: 'width:64px;height:64px' });
+                    preview.replaceWith(shown);
+                    preview = shown;
+                    picNote.textContent = 'Sending…';
+                    return S.call('/lab/avatar', { image: d }, 30000);
+                }).then(function (j) { pr.avPending = true; picNote.textContent = j.text; }, function (e) { picNote.textContent = errText(e); });
+                file.value = '';
+            });
+            pic.appendChild(preview);
+            pic.appendChild(btn(pr.av ? 'Change picture' : 'Upload a picture', 'small', function () { file.click(); }, 'upload'));
+            if (pr.av || pr.avPending) pic.appendChild(btn('Remove', 'small bad', function () {
+                S.call('/lab/avatar', { remove: true }).then(function () { close(); hoverCache = {}; toast('Your picture is removed.'); profilePage(pr.name); }, function (e) { toast(errText(e), true); });
+            }));
+            pic.appendChild(file);
+            box.appendChild(el('label', { text: 'Profile picture' }));
+            box.appendChild(pic);
+            box.appendChild(picNote);
             var d = el('input', { 'class': 'cl-input', maxlength: '30', value: pr.display || '', placeholder: pr.name });
             var b = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'A little about you and what you like to make' });
             b.value = pr.bio || '';

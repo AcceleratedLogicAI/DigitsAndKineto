@@ -293,7 +293,7 @@ a.cl-doc:hover { border-color: var(--accent); }
 /* names: a link to the profile, a coloured circle, and a card on hover */
 .cl-name { color: var(--text); text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
 .cl-name:hover .nm:not(.alive) { text-decoration: underline; }
-.cl-av { display: inline-block; flex: none; width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .18); }
+.cl-av { display: inline-block; flex: none; width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--hover); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .18); }
 .cl-hover { position: absolute; z-index: 2200; width: 280px; background: var(--menu); border: 1px solid var(--border-strong); border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow); font-size: 13.5px; }
 .cl-hover .top { display: flex; gap: 10px; align-items: center; }
 .cl-hover .n { font-weight: 800; font-size: 15px; display: flex; gap: 6px; align-items: center; }
@@ -377,3 +377,21 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-foot-in { max-width: 1600px; margin: 0 auto; padding: 18px clamp(14px, 3vw, 32px) 28px; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
 .cl-foot a { color: var(--text-2); text-decoration: none; }
 .cl-foot a:hover { color: var(--text); text-decoration: underline; }
+
+/* [2026-12-17] in the editor: the number slider, and the picture / sound picker */
+.cl-pop { position: absolute; z-index: 30; background: var(--menu); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 10px; font: 13px var(--font-body); }
+.cl-slide { display: flex; align-items: center; gap: 10px; }
+.cl-slide input { width: 220px; accent-color: var(--accent); }
+.cl-slide b { font: 700 13px var(--font-mono); min-width: 48px; }
+.cl-pick { width: min(430px, calc(100% - 8px)); max-height: 320px; overflow: auto; padding: 10px; }
+.cl-pick-head { font-weight: 800; margin-bottom: 4px; }
+.cl-pick-group { font: 800 11px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin: 10px 0 5px; }
+.cl-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.cl-pick-item { appearance: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--code-bg); color: var(--text-2); font: 600 11px var(--font-body); cursor: pointer; }
+.cl-pick-item:hover, .cl-pick-item.on { border-color: var(--accent); color: var(--text); }
+.cl-pick-item canvas { width: 56px; height: 56px; }
+.cl-pick-list { display: flex; flex-direction: column; gap: 2px; }
+.cl-pick-snd { display: flex; align-items: center; gap: 4px; border-radius: 7px; }
+.cl-pick-snd.on { background: var(--accent-soft); }
+.cl-pick-name { appearance: none; flex: 1; text-align: left; border: 0; background: transparent; color: var(--text); font: 600 13px var(--font-mono); padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.cl-pick-name:hover { background: var(--hover); }

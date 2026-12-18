@@ -40,13 +40,14 @@ textAlign = | Left, center or right
 textFont = | Another font
 
 ## pjs Images
+getImage = | Load one of Code Lab's pictures (click inside the quotes to pick)
 image = | Draw an image
 get = | Take part of the canvas as an image
 mask = | Cut an image out with another
 
 ## pjs Sound
 playSound = | Play a sound
-getSound = | Load a sound
+getSound = | Load one of Code Lab's sounds (click inside the quotes to pick)
 
 ## pjs Transforms
 translate = | Move where (0, 0) is

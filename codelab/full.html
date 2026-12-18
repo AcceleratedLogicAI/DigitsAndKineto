@@ -69,7 +69,11 @@
             document.body.appendChild(frame);
             frame.focus();
         }
-        fetch('runner.html', { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (t) { html = t; run(); }, function () {
+        // ([2026-12-17] with media.js, Code Lab's own pictures and sounds, in it: as codelab.js does)
+        Promise.all([fetch('runner.html', { cache: 'no-cache' }).then(function (r) { return r.text(); }), fetch('media.js', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }, function () { return ''; })]).then(function (x) {
+            html = x[1] ? x[0].replace('<!--DK-MEDIA', function () { return '<script>' + x[1].replace(/<\/script/gi, function () { return '<\\/script'; }) + '<\/script><!--'; }) : x[0];
+            run();
+        }, function () {
             document.body.innerHTML = '<p class="msg">The program runner couldn’t load (offline?).</p>';
         });
         document.getElementById('restart').onclick = function () { if (html) run(); };
