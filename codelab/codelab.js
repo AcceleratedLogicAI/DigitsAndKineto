@@ -46,9 +46,49 @@
         return e;
     }
     function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-    function btn(label, cls, fn) { return el('button', { type: 'button', 'class': 'cl-btn ' + (cls || ''), onclick: fn, text: label }); }
+    // [2026-12-17] icons: lines drawn in SVG, in the text's colour (no emoji: they look different
+    // on every device). Paths after Lucide (ISC license).
+    var ICONS = {
+        gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+        open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+        trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+        flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>',
+        up: '<path d="m18 15-6-6-6 6"/>',
+        down: '<path d="m6 9 6 6 6-6"/>',
+        chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+        more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+        restart: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+        back: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+        bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+        moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+        fork: '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3"/>',
+        save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
+        check: '<path d="M20 6 9 17l-5-5"/>',
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        news: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2M18 14h-8M15 18h-5M10 6h8v4h-8z"/>',
+        upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+        pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+        pin: '<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+        logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+        search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+        eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+        hide: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.39-1.61M2 2l20 20"/>'
+    };
+    function svg(name) {
+        var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        s.setAttribute('viewBox', '0 0 24 24');
+        s.setAttribute('class', 'cl-svg');
+        s.setAttribute('aria-hidden', 'true');
+        s.setAttribute('focusable', 'false');
+        s.innerHTML = ICONS[name] || '';
+        return s;
+    }
+    function btn(label, cls, fn, icon) { return el('button', { type: 'button', 'class': 'cl-btn ' + (cls || ''), onclick: fn }, [icon ? svg(icon) : null, label]); }
     // a button that's only an icon (its name for screen readers and on hover)
-    function iconBtn(icon, label, fn, cls) { return el('button', { type: 'button', 'class': 'cl-icon ' + (cls || ''), title: label, 'aria-label': label, onclick: fn, text: icon }); }
+    function iconBtn(icon, label, fn, cls) { return el('button', { type: 'button', 'class': 'cl-icon ' + (cls || ''), title: label, 'aria-label': label, onclick: fn }, [svg(icon)]); }
     function ago(t) {
         var s = Math.max(0, (Date.now() - t) / 1000);
         if (s < 60) return 'just now';
@@ -101,14 +141,94 @@
         menuOpen = { anchor: anchor, close: close };
         return close;
     }
-    function menuItem(label, fn, cls) { return el('button', { type: 'button', role: 'menuitem', 'class': 'cl-mi ' + (cls || ''), text: label, onclick: fn }); }
+    function menuItem(label, fn, cls, icon) { return el('button', { type: 'button', role: 'menuitem', 'class': 'cl-mi ' + (cls || ''), onclick: fn }, [icon ? svg(icon) : null, label]); }
+    function menuLink(label, href, icon, extra) { return el('a', { role: 'menuitem', 'class': 'cl-mi', href: href }, [icon ? svg(icon) : null, label, extra || null]); }
     function signedIn() { return !!(S && S.player); }
     function needSignIn(why) {
         if (signedIn()) return false;
-        toast(why || 'Sign in to your D&K account first.');
+        toast(why || 'Sign in first.');
         if (S && S.openNameBox) S.openNameBox({ note: why });
         return true;
     }
+    // ---- [2026-12-17] the theme, dark or light: the page's <head> sets it before anything
+    // shows (from localStorage dk-codelab-theme); the sun / moon in the header switches it ----
+    function themeNow() { return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'; }
+    function setTheme(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        try { localStorage.setItem('dk-codelab-theme', t); } catch (e) {}
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0d1017');
+        window.dispatchEvent(new CustomEvent('cl-theme', { detail: t }));
+    }
+    function aceTheme() { return themeNow() === 'light' ? 'ace/theme/textmate' : 'ace/theme/tomorrow_night'; }
+
+    // ---- [2026-12-17] Code Lab's own header (it's a site of its own, not the studio's pages):
+    // Code Lab, Browse and Contests; New program, the theme, notifications and your name; and
+    // one button back to Digits & Kineto, at the far right. And a small foot. ----
+    var topBox = document.getElementById('cl-top'), footBox = document.getElementById('cl-foot');
+    var noteCount = 0, navOn = '';
+    function labLink(q, kids, attrs) {
+        var a = el('a', Object.assign({ href: CL + q, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } }, attrs || {}), kids);
+        return a;
+    }
+    function meNow() { return config.me || (S && S.player ? { name: S.player.name } : null); }
+    function drawTop() {
+        if (!topBox) return;
+        topBox.className = 'cl-top';
+        topBox.innerHTML = '';
+        var right = el('div', { 'class': 'cl-top-r' });
+        right.appendChild(el('button', { type: 'button', 'class': 'cl-btn go cl-new-btn', 'aria-label': 'New program', title: 'New program', onclick: newProgram }, [svg('plus'), el('span', { 'class': 'lbl', text: 'New program' })]));
+        var light = themeNow() === 'light';
+        right.appendChild(iconBtn(light ? 'moon' : 'sun', light ? 'Switch to dark mode' : 'Switch to light mode', function () { setTheme(light ? 'dark' : 'light'); drawTop(); }));
+        var me = signedIn() ? meNow() : null;
+        if (me) {
+            var n = noteCount > 99 ? '99+' : String(noteCount);
+            right.appendChild(labLink('?notes=1', [svg('bell'), noteCount ? el('span', { 'class': 'cl-badge', text: n }) : null], { 'class': 'cl-icon', title: 'Notifications', 'aria-label': noteCount ? n + ' new notifications' : 'Notifications' }));
+            var meBtn = el('button', { type: 'button', 'class': 'cl-me', 'aria-haspopup': 'true', title: me.name, onclick: function () {
+                popMenu(meBtn, function (m, close) {
+                    m.appendChild(el('div', { 'class': 'cl-mhead' }, [avatar(me, 34), el('div', {}, [el('div', { text: me.name, style: 'font-weight:800;overflow:hidden;text-overflow:ellipsis' }), el('div', { 'class': 'u', text: 'Signed in' })])]));
+                    m.appendChild(el('hr'));
+                    m.appendChild(menuLink('My profile', profileUrl(me.name), 'user'));
+                    m.appendChild(menuLink('My subpage', profileUrl(me.name) + '#sub', 'news'));
+                    var nl = labLink('?notes=1', [svg('bell'), 'Notifications', noteCount ? el('b', { text: n }) : null], { role: 'menuitem', 'class': 'cl-mi' });
+                    nl.addEventListener('click', close);
+                    m.appendChild(nl);
+                    m.appendChild(el('hr'));
+                    m.appendChild(menuItem('Sign out', function () { close(); if (S.signOut) S.signOut(); else if (S.openNameBox) S.openNameBox(); }, '', 'logout'));
+                });
+            } }, [avatar(me, 28), el('span', { 'class': 'nmx', text: me.name }), svg('down')]);
+            right.appendChild(meBtn);
+        } else right.appendChild(btn('Sign in', '', function () { if (S && S.openNameBox) S.openNameBox(); }));
+        right.appendChild(el('a', { 'class': 'cl-home', href: SITE, title: 'Digits & Kineto', 'aria-label': 'Digits & Kineto home page' }, [el('img', { src: SITE + 'logo.svg', alt: '', width: '24', height: '24' })]));
+        topBox.appendChild(el('div', { 'class': 'cl-top-in' }, [
+            labLink('', [el('span', { 'class': 'mark' }, [svg('code')]), 'Code Lab'], { 'class': 'cl-brand', 'aria-label': 'Code Lab: browse programs' }),
+            el('nav', { 'class': 'cl-nav', 'aria-label': 'Code Lab' }, [
+                labLink('', ['Browse'], { 'class': navOn === 'browse' ? 'on' : null, 'aria-current': navOn === 'browse' ? 'page' : null }),
+                labLink('?contests=1', ['Contests'], { 'class': navOn === 'contests' ? 'on' : null, 'aria-current': navOn === 'contests' ? 'page' : null })
+            ]),
+            right
+        ]));
+    }
+    function markNav(k) { if (navOn !== k) { navOn = k; drawTop(); } }
+    function drawFoot() {
+        if (!footBox) return;
+        footBox.className = 'cl-foot';
+        footBox.innerHTML = '';
+        footBox.appendChild(el('div', { 'class': 'cl-foot-in' }, [
+            el('span', { text: 'Code Lab' }),
+            el('a', { href: '#', text: 'Guidelines', onclick: function (e) { e.preventDefault(); dialog('Guidelines', function (b, c) { guidelines(b); b.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', 'go', c)])); }); } }),
+            el('a', { href: 'https://opensource.org/licenses/MIT', target: '_blank', rel: 'noopener', text: 'Programs are under the MIT license' })
+        ]));
+    }
+    // the number of new notifications, now and then
+    function pollNotes() {
+        if (!signedIn() || document.hidden) return;
+        S.call('/lab/notes/count').then(function (j) { var n = Number(j && j.unseen) || 0; if (n !== noteCount) { noteCount = n; drawTop(); } }, function () {});
+    }
+    window.addEventListener('dk-notes', function (e) { noteCount = Number(e.detail) || 0; drawTop(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) pollNotes(); });
+    setInterval(pollNotes, 90000);
+
     // another Code Lab page (on Code Lab's own page without loading it again)
     function go(q) {
         if (!onLab()) { location.href = CL + q; return; }
@@ -120,6 +240,7 @@
     function link(q, text, cls) {
         return el('a', { href: CL + q, 'class': cls || 'cl-link', text: text, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } });
     }
+    function backLink(q, text) { var a = link(q, text, 'cl-link cl-back-link'); a.insertBefore(svg('back'), a.firstChild); return a; }
     function bytes(files) { var n = 0; Object.keys(files).forEach(function (k) { n += new Blob([files[k]]).size; }); return n; }
     function kb(n) { return n < 1024 ? n + ' bytes' : n < 1024 * 1024 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB' : (n / 1048576).toFixed(2) + ' MB'; }
 
@@ -215,25 +336,48 @@
             ])]),
             el('div', { 'class': 'body' }, [
                 el('a', { 'class': 't', href: href, onclick: open, text: p.title }),
-                el('div', { 'class': 'm' }, [nameLink(p.author), el('span', { 'class': 'v', title: p.votes + ' votes', text: '▲ ' + p.votes })])
+                el('div', { 'class': 'm' }, [nameLink(p.author), el('span', { 'class': 'v', title: p.votes + ' votes' }, [svg('up'), String(p.votes)])])
             ])
         ]);
     }
-    // a list that loads more on request: path gives the address for a page
+    // a list of programs: path gives the address for a page. [2026-12-17] The next page loads by
+    // itself as you scroll near the bottom (no More button; a browser without
+    // IntersectionObserver gets one)
     function listInto(box, path, empty) {
-        var grid = el('div', { 'class': 'cl-grid' }), more = btn('More', 'cl-more', function () { load(n + 1); });
-        var n = 0;
+        var grid = el('div', { 'class': 'cl-grid' }), foot = el('div', { 'class': 'cl-more-wait' });
+        var n = -1, busy = false, more = true, io = null;
         box.appendChild(grid);
-        function load(pg) {
-            more.disabled = true;
+        box.appendChild(foot);
+        // (still near the bottom after a page came in: the next one)
+        function near() { return foot.isConnected && foot.offsetParent !== null && foot.getBoundingClientRect().top < window.innerHeight + 600; }
+        function load() {
+            if (busy || !more) return;
+            if (!foot.isConnected && n >= 0) { if (io) io.disconnect(); return; }
+            busy = true;
+            foot.textContent = 'Loading…';
+            var pg = n + 1;
             S.call(path(pg)).then(function (j) {
+                busy = false;
                 n = pg;
-                if (!pg && !j.programs.length) box.replaceChild(el('p', { 'class': 'cl-empty', text: empty }), grid);
+                more = !!j.more;
+                foot.textContent = '';
+                if (!pg && !j.programs.length) grid.replaceWith(el('p', { 'class': 'cl-empty', text: empty }));
                 j.programs.forEach(function (p) { grid.appendChild(card(p)); });
-                if (j.more) { more.disabled = false; if (!more.parentNode) box.appendChild(more); } else more.remove();
-            }, function (e) { box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+                if (!more) { if (io) io.disconnect(); foot.remove(); }
+                else if (!io) foot.appendChild(btn('Load more', 'small', load));
+                else if (near()) load();
+            }, function (e) {
+                busy = false;
+                foot.textContent = '';
+                foot.appendChild(el('span', { text: errText(e) + ' ' }));
+                foot.appendChild(btn('Try again', 'small', load));
+            });
         }
-        load(0);
+        if (window.IntersectionObserver) {
+            io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) load(); }, { rootMargin: '0px 0px 600px 0px' });
+            io.observe(foot);
+        }
+        load();
     }
     // [2026-12-17] one New program button: which language, in a box
     var CHOICES = [
@@ -251,27 +395,30 @@
     }
     function browse(q) {
         page.classList.remove('is-wide');
-        var sort = q.get('sort') || 'hot', find = q.get('q') || '';
+        var sort = q.get('sort') || 'hot', find = q.get('q') || '', by = q.get('in') === 'author';
         root.innerHTML = '';
-        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Code Lab' }));
+        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Programs' }));
         root.appendChild(el('p', { 'class': 'cl-lede', text: 'Write programs right in your browser, share them, and spin off each other’s. Everything here is under the MIT license, so anyone can learn from it and build on it.' }));
-        root.appendChild(el('div', { 'class': 'cl-row cl-new' }, [
-            btn('+ New program', 'go big', newProgram),
-            config.me ? el('a', { 'class': 'cl-btn', href: profileUrl(config.me.name), text: 'My profile' }) : null
-        ]));
-        var input = el('input', { 'class': 'cl-input', type: 'search', placeholder: 'Search programs', maxlength: '60', 'aria-label': 'Search programs', value: find });
+        // [2026-12-17] search titles, or creators (their username or display name)
+        var input = el('input', { 'class': 'cl-input', type: 'search', placeholder: by ? 'Search creators' : 'Search programs', maxlength: '60', 'aria-label': 'Search', value: find });
+        var where = el('select', { 'class': 'cl-input', 'aria-label': 'Search in' }, [el('option', { value: 'title', text: 'Titles' }), el('option', { value: 'author', text: 'Creators' })]);
+        where.value = by ? 'author' : 'title';
+        where.addEventListener('change', function () { input.placeholder = where.value === 'author' ? 'Search creators' : 'Search programs'; if (input.value.trim()) input.form.requestSubmit(); });
+        root.appendChild(el('form', { 'class': 'cl-find', role: 'search', onsubmit: function (e) {
+            e.preventDefault();
+            var v = input.value.trim();
+            go(v ? '?q=' + encodeURIComponent(v) + (where.value === 'author' ? '&in=author' : '') : '?sort=' + sort);
+        } }, [input, where, el('button', { type: 'submit', 'class': 'cl-btn go' }, [svg('search'), 'Search'])]));
         var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
-        [['hot', 'Hot'], ['recent', 'Recent'], ['votes', 'Votes']].forEach(function (t) {
+        [['hot', 'Hot'], ['recent', 'Recent'], ['votes', 'Top voted']].forEach(function (t) {
             tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(!find && sort === t[0]), 'class': 'cl-tab' + (!find && sort === t[0] ? ' on' : ''), text: t[1], onclick: function () { go('?sort=' + t[0]); } }));
         });
-        tabs.appendChild(el('button', { type: 'button', 'class': 'cl-tab', text: 'Contests', onclick: function () { go('?contests=1'); } }));
-        tabs.appendChild(el('form', { 'class': 'cl-search', onsubmit: function (e) { e.preventDefault(); var v = input.value.trim(); go(v ? '?q=' + encodeURIComponent(v) : '?sort=' + sort); } }, [input, btn('Search')]));
         root.appendChild(tabs);
         var box = el('div');
         root.appendChild(box);
         if (find) {
-            box.appendChild(el('p', { 'class': 'cl-note', text: 'Programs matching “' + find + '”' }));
-            listInto(box, function (pg) { return '/lab/search?q=' + encodeURIComponent(find) + '&page=' + pg; }, 'Nothing matches that yet.');
+            box.appendChild(el('p', { 'class': 'cl-note' }, [(by ? 'Programs by creators matching “' : 'Programs matching “') + find + '” · ', link('?sort=' + sort, 'Clear')]));
+            listInto(box, function (pg) { return '/lab/search?q=' + encodeURIComponent(find) + (by ? '&in=author' : '') + '&page=' + pg; }, 'Nothing matches that yet.');
         } else listInto(box, function (pg) { return '/lab/list?sort=' + encodeURIComponent(sort) + '&page=' + pg; }, 'No programs yet. Make the first one!');
     }
     // (an old ?by= link: that person's profile)
@@ -399,7 +546,15 @@
         var data = window.JSHINT.data() || {};
         var mine = (data.globals || []).concat((data.functions || []).map(function (f) { return f.name; }));
         var all = Object.keys(predef).concat(mine, fmt === 'html' ? BROWSER : [], STANDARD);
-        return (window.JSHINT.errors || []).filter(Boolean).map(function (e) { return { file: file, line: e.line, col: e.character, text: friendly(e, all), code: e.code }; });
+        // ([2026-12-17] a loop's var again, as in two for (var i = 0; ...) loops: fine, it's the
+        // same variable (and Khan Academy allows it), so not said)
+        var src = code.split('\n');
+        var loopVar = function (e) {
+            if (e.code !== 'W004') return false;
+            var ln = src[e.line - 1] || '';
+            return new RegExp('\\bfor\\s*\\(\\s*var\\s+' + String(e.a).replace(/[$]/g, '\\$&') + '\\b').test(ln);
+        };
+        return (window.JSHINT.errors || []).filter(function (e) { return e && !loopVar(e); }).map(function (e) { return { file: file, line: e.line, col: e.character, text: friendly(e, all), code: e.code }; });
     }
     function lineAt(src, i) { var n = 1; for (var k = 0; k < i; k++) if (src.charCodeAt(k) === 10) n++; return n; }
     // HTML: every tag closed, in the right order
@@ -607,6 +762,7 @@
         warn: 'Programs or comments that fall into any of the following categories are subject to being hidden. Major infractions may result in a ban.',
         parts: [
             ['Offensive', ['Discriminatory or offensive language', 'Sexual or violent/gory content', 'Anything that could be reasonably deemed inappropriate for an educational environment.']],
+            ['Controversial topics', ['Code Lab is for coding, not for arguing. Keep politics out: no programs or comments about political parties, politicians, elections or political causes.', 'No preaching or pushing religion, and no putting down anyone’s beliefs. A passing mention (a holiday card, say) is fine; a program or comment that’s about religion isn’t.', 'Other heated debates that don’t belong in a coding community (wars in the news, culture-war topics) are off limits too.', 'Report anything like this with the reason “Politics or religion”.']],
             ['Plagiarism', ['All programs published on DK Code Lab are under the MIT license. This means you can use other people’s code, but you must attribute them. State what parts of the code are written by them, and their name and link to the original program in the top comments.', 'If you are copying substantial portions of someone else’s code, or editing it, do so by making a spin-off.']],
             ['AI Usage', ['DK Code Lab is meant for people to share their creations, not the creations of a machine.', 'All AI Usage must be clearly stated in the top comments, mentioning what it helped with and the model used.', 'Don’t: “Credit to AI for some debugging”', 'Do: “Credit to Anthropic’s Claude Haiku 4.5 for fixing a rendering bug from lines 120-144”', 'Any uncredited AI usage will be treated like plagiarism.']],
             ['Disallowed functionality', ['Programs should not be built with the sole purpose of slowing down one’s computer', 'Do not attempt to bypass sandbox restrictions.', 'Programs should not automatically open links.', 'Programs should not port games they do not own.']],
@@ -686,13 +842,12 @@
 
         // the top: title, author, credit
         var head = el('div', { 'class': 'cl-head' });
-        root.appendChild(el('p', { style: 'margin:0 0 10px' }, [link('', '← Code Lab')]));
         root.appendChild(head);
         function drawHead() {
             head.innerHTML = '';
             if (!p) {
                 head.appendChild(el('h1', { 'class': 'cl-title', text: 'New ' + FMT[format] + ' program' }));
-                head.appendChild(el('div', { 'class': 'cl-by', text: signedIn() ? 'Not saved yet: press Publish to save it to your account.' : 'Not saved yet. Sign in to your D&K account to publish it.' }));
+                head.appendChild(el('div', { 'class': 'cl-by', text: signedIn() ? 'Not saved yet: press Publish to save it to your account.' : 'Not saved yet. Sign in to publish it.' }));
                 return;
             }
             head.appendChild(el('h1', { 'class': 'cl-title', text: p.title }));
@@ -702,7 +857,23 @@
             ]));
             if (p.parent) head.appendChild(el('div', { 'class': 'cl-credit' }, ['Spin-off of ', p.parent.gone ? el('b', { text: p.parent.title }) : link('?p=' + p.parent.id, p.parent.title), ' by ' + p.parent.name + (p.parent.gone ? ' (deleted)' : '')]));
             if (p.origin) head.appendChild(el('div', { 'class': 'cl-credit' }, ['Originally ', link('?p=' + p.origin.id, p.origin.title), ' by ' + p.origin.name]));
+            // [2026-12-17] the creator's subpage, if they have one: a button to it (or, on it,
+            // what it is), and Subscribe
+            if (subInfo && subInfo.s.program) head.appendChild(subChip(subInfo, subInfo.s.pid === p.id, function () { tab = 'updates'; drawBelow(); below.scrollIntoView({ behavior: 'smooth' }); }));
         }
+        var subInfo = null;
+        function loadSub() {
+            if (!p) return;
+            profileOf(p.author.name).then(function (pr) {
+                if (!head.isConnected) return;
+                subInfo = pr && pr.sub ? { pr: pr, s: pr.sub } : null;
+                if (subInfo && subInfo.s.pid === p.id && location.hash === '#updates') tab = 'updates';
+                drawHead();
+                drawBelow();
+                if (tab === 'updates' && location.hash === '#updates') below.scrollIntoView();
+            });
+        }
+        function isSubpage() { return !!(p && subInfo && subInfo.s.pid === p.id && subInfo.s.program); }
         drawHead();
 
         // the editor and the program side by side
@@ -794,7 +965,7 @@
         }
         loadAce().then(function (ace) {
             if (!edBox.isConnected) return;
-            editor = ace.edit(edBox, { theme: 'ace/theme/tomorrow_night', fontSize: 14, tabSize: 4, useSoftTabs: true, showPrintMargin: false, wrap: false });
+            editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 4, useSoftTabs: true, showPrintMargin: false, wrap: false });
             FILES[format].forEach(function (k) {
                 var mode = k === 'js' ? 'javascript' : k;
                 sessions[k] = ace.createEditSession(files[k], 'ace/mode/' + mode);
@@ -819,21 +990,21 @@
         function drawActions() {
             toolbar.innerHTML = '';
             var mine = p && p.mine;
-            toolbar.appendChild(btn('↻ Restart', 'restart', function () { run(); }));
-            if (!p) toolbar.appendChild(btn('Publish', 'go', function () { publish(null); }));
+            toolbar.appendChild(btn('Restart', 'restart', function () { run(); }, 'restart'));
+            if (!p) toolbar.appendChild(btn('Publish', 'go', function () { publish(null); }, 'upload'));
             else {
-                toolbar.appendChild(btn('Spin-off', mine ? '' : 'go', function () { publish(p); }));
+                toolbar.appendChild(btn('Spin-off', mine ? '' : 'go', function () { publish(p); }, 'fork'));
                 if (mine) {
-                    var save = btn(dirty ? 'Save' : 'Saved', dirty ? 'go' : '', doSave);
+                    var save = btn(dirty ? 'Save' : 'Saved', dirty ? 'go' : '', doSave, dirty ? 'save' : 'check');
                     save.disabled = !dirty;
                     toolbar.appendChild(save);
                 }
             }
             var right = el('div', { 'class': 'cl-tools-r' });
-            if (p) right.appendChild(mine ? el('span', { 'class': 'cl-votes', title: 'Votes (you can’t vote for your own program)', text: '▲ ' + p.votes })
-                : el('button', { type: 'button', 'class': 'cl-votes' + (p.voted ? ' on' : ''), title: p.voted ? 'Take your vote back' : 'Vote for this program', 'aria-pressed': String(!!p.voted), onclick: doVote, text: '▲ ' + p.votes }));
-            if (format !== 'pjs') right.appendChild(iconBtn('⛶', 'Open it in a full tab', fullTab));
-            var gear = iconBtn('⚙', 'Settings', function () { settings(gear); });
+            if (p) right.appendChild(mine ? el('span', { 'class': 'cl-votes', title: 'Votes (you can’t vote for your own program)' }, [svg('up'), String(p.votes)])
+                : el('button', { type: 'button', 'class': 'cl-votes' + (p.voted ? ' on' : ''), title: p.voted ? 'Take your vote back' : 'Vote for this program', 'aria-pressed': String(!!p.voted), onclick: doVote }, [svg('up'), String(p.votes)]));
+            if (format !== 'pjs') right.appendChild(iconBtn('open', 'Open it in a full tab', fullTab));
+            var gear = iconBtn('gear', 'Settings', function () { settings(gear); });
             right.appendChild(gear);
             toolbar.appendChild(right);
         }
@@ -867,12 +1038,19 @@
                 ]));
                 if (p && p.mine) {
                     m.appendChild(el('hr'));
-                    m.appendChild(menuItem('Edit title & description', function () { close(); editDetails(); }));
-                    if (!p.modHidden) m.appendChild(menuItem(p.hidden ? 'Show in lists' : 'Hide from lists', function () { close(); doHide(); }));
-                    m.appendChild(menuItem('Delete program', function () { close(); doDelete(); }, 'bad'));
+                    m.appendChild(menuItem('Edit title & description', function () { close(); editDetails(); }, '', 'pencil'));
+                    if (!p.modHidden) m.appendChild(menuItem(p.hidden ? 'Show in lists' : 'Hide from lists', function () { close(); doHide(); }, '', p.hidden ? 'eye' : 'hide'));
+                    var mePr = { id: p.author.id, name: p.author.name, sub: subInfo ? subInfo.s : null };
+                    if (isSubpage()) m.appendChild(menuItem('Stop being my subpage', function () { close(); endSub(subInfo.s, function () { subInfo = null; drawHead(); drawBelow(); }); }, '', 'news'));
+                    else m.appendChild(menuItem('Make this my subpage', function () {
+                        close();
+                        if (subInfo && !confirm('Make this program your subpage instead of “' + subInfo.s.title + '”? Its subscribers and updates come along.')) return;
+                        S.call('/lab/sub/new', { pid: p.id }).then(function (j) { hoverCache = {}; toast('This program is your subpage now: post updates in its Updates tab.'); subInfo = { pr: subInfo ? subInfo.pr : mePr, s: j.sub }; subInfo.pr.sub = j.sub; tab = 'updates'; drawHead(); drawBelow(); }, function (e) { toast(errText(e), true); });
+                    }, '', 'news'));
+                    m.appendChild(menuItem('Delete program', function () { close(); doDelete(); }, 'bad', 'trash'));
                 } else if (p) {
                     m.appendChild(el('hr'));
-                    m.appendChild(menuItem('⚑ Report program', function () { close(); doReport(); }, 'bad'));
+                    m.appendChild(menuItem('Report program', function () { close(); doReport(); }, 'bad', 'flag'));
                 }
             }, 'cl-settings');
         }
@@ -887,7 +1065,10 @@
         var tab = 'about';
         function drawBelow() {
             below.innerHTML = '';
-            var list = [['about', 'About'], ['docs', 'Documentation'], ['rules', 'Guidelines']];
+            var list = [['about', 'About']];
+            if (isSubpage()) list.push(['updates', 'Updates (' + subInfo.s.posts.length + ')']);
+            else if (tab === 'updates') tab = 'about';
+            list.push(['docs', 'Documentation'], ['rules', 'Guidelines']);
             if (p) list.push(['spin', 'Spin-offs (' + p.spinoffs + ')']);
             below.appendChild(el('div', { 'class': 'cl-tabs cl-ptabs', role: 'tablist' }, list.map(function (t) {
                 return el('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === t[0]), 'class': 'cl-tab' + (tab === t[0] ? ' on' : ''), text: t[1], onclick: function () { tab = t[0]; drawBelow(); } });
@@ -896,6 +1077,14 @@
             below.appendChild(box);
             if (tab === 'docs') return docs(box, format);
             if (tab === 'rules') return guidelines(box);
+            if (tab === 'updates') {
+                var setSub = function (ns) { subInfo.pr.sub = ns; subInfo.s = ns; drawHead(); drawBelow(); };
+                box.appendChild(el('h2', { text: 'Updates' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: subInfo.s.mine ? 'This program is your subpage. Each update you post here reaches your ' + subsText(subInfo.s.subs) + ' as a notification.' : 'This program is ' + shownName(subInfo.pr) + '’s subpage. Subscribe to get a notification when they post an update.' }));
+                if (subInfo.s.mine) subWrite(box, setSub);
+                subUpdates(box, subInfo.pr, subInfo.s, setSub);
+                return;
+            }
             if (tab === 'spin') {
                 if (p.spinoffs) listInto(box, function (pg) { return '/lab/spinoffs?id=' + p.id + '&page=' + pg; }, 'No spin-offs yet.');
                 else box.appendChild(el('p', { 'class': 'cl-empty', text: 'No spin-offs yet. Change the code and press Spin-off to make your own version.' }));
@@ -903,11 +1092,11 @@
             }
             if (!p) {
                 box.appendChild(el('p', { 'class': 'cl-note', text: 'Error Guy checks your code as you type, and the program waits until he’s happy. To turn him off, put //ignore errors at the top of the code. Loops that run over 2.5 seconds get stopped; to allow them, put //forever loops at the top.' }));
-                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in ⚙ Settings. Khan Academy’s images and sounds (getImage, getSound) aren’t here yet.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). Khan Academy’s images and sounds (getImage, getSound) aren’t here yet.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
                 return;
             }
             if (p.description) box.appendChild(rich(p.description, 'cl-desc'));
-            else if (p.mine) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No description yet: add one in ⚙ Settings.' }));
+            else if (p.mine) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No description yet: add one in Settings (the gear under the program).' }));
             var cs = el('section', { 'class': 'cl-sec' });
             box.appendChild(cs);
             comments(cs, p);
@@ -961,7 +1150,7 @@
             if (needSignIn('Sign in to report a program.')) return;
             dialog('Report this program', function (box, close) {
                 var sel = el('select', { 'class': 'cl-input' }, [el('option', { value: '', text: 'Pick a reason' })].concat(Object.keys(config.reasons).map(function (k) { return el('option', { value: k, text: config.reasons[k] }); })));
-                var note = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'Anything Digits and Kineto should know (a link to the original, for example)' });
+                var note = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'Anything the moderators should know (a link to the original, for example)' });
                 var err = el('div', { 'class': 'cl-err' });
                 box.appendChild(el('label', { text: 'Reason' }));
                 box.appendChild(sel);
@@ -1041,8 +1230,11 @@
         // leaving with changes not saved
         var unload = function (e) { if (dirty && (p ? p.mine : false)) { e.preventDefault(); e.returnValue = ''; } };
         window.addEventListener('beforeunload', unload);
+        var onTheme = function () { if (editor) editor.setTheme(aceTheme()); };
+        window.addEventListener('cl-theme', onTheme);
         leave = function () {
             if (dirty && p && p.mine && !confirm('Leave without saving your changes?')) return false;
+            window.removeEventListener('cl-theme', onTheme);
             R.stop();
             window.removeEventListener('beforeunload', unload);
             if (editor) editor.destroy();
@@ -1051,6 +1243,7 @@
             return true;
         };
         if (p) useProgram(p);
+        loadSub();
         // signed in or out: the same code stays in the editor, only the buttons change
         onWho = function () {
             if (!p) { drawHead(); return; }
@@ -1058,6 +1251,7 @@
                 p.mine = j.program.mine; p.voted = j.program.voted; p.votes = j.program.votes;
                 dirty = isDirty();
                 drawActions(); drawBelow();
+                loadSub();
             }, function () {});
         };
     }
@@ -1111,7 +1305,7 @@
             // at the bottom: a new one
             foot.innerHTML = '';
             if (data.locked) foot.appendChild(el('p', { 'class': 'cl-note', text: 'Comments are locked: no new ones.' }));
-            else if (!signedIn()) foot.appendChild(el('p', { 'class': 'cl-note' }, ['Sign in to your D&K account to comment. ', btn('Sign in', 'small', function () { needSignIn(); })]));
+            else if (!signedIn()) foot.appendChild(el('p', { 'class': 'cl-note' }, ['Sign in to comment. ', btn('Sign in', 'small', function () { needSignIn(); })]));
             else foot.appendChild(writeBox(kind === 'q' ? 'Ask a question about this program' : 'Say thanks, or give a tip', kind === 'q' ? 'Ask' : 'Post', function (text) {
                 return S.call('/lab/comment', { id: p.id, text: text, kind: kind }).then(load);
             }).box);
@@ -1121,8 +1315,8 @@
         }
         function comment(c, isReply) {
             var own = !!c.mine;
-            var up = el('button', { type: 'button', 'class': 'cl-icon' + (c.myVote === 1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote up', 'aria-label': 'Vote up', disabled: own, text: '▲' });
-            var down = el('button', { type: 'button', 'class': 'cl-icon' + (c.myVote === -1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote down', 'aria-label': 'Vote down', disabled: own, text: '▼' });
+            var up = el('button', { type: 'button', 'class': 'cl-icon' + (c.myVote === 1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote up', 'aria-label': 'Vote up', disabled: own }, [svg('up')]);
+            var down = el('button', { type: 'button', 'class': 'cl-icon' + (c.myVote === -1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote down', 'aria-label': 'Vote down', disabled: own }, [svg('down')]);
             var score = el('b', { 'class': 'cl-score', text: String(c.score) });
             var vote = function (v) {
                 if (needSignIn('Sign in to vote.')) return;
@@ -1137,10 +1331,10 @@
             down.onclick = function () { vote(-1); };
             var txt = rich(c.text);
             var icons = el('div', { 'class': 'cl-cm-icons' }, [up, score, down]);
-            if (!own && signedIn()) icons.appendChild(iconBtn('⚑', 'Report this comment', function () { reportComment(c); }, 'flag'));
+            if (!own && signedIn()) icons.appendChild(iconBtn('flag', 'Report this comment', function () { reportComment(c); }, 'flag'));
             // ... : edit and delete (yours), pin (the program's owner, not on a reply)
             if (own || (data.mine && !isReply)) {
-                var more = iconBtn('⋯', 'More', function () {
+                var more = iconBtn('more', 'More', function () {
                     popMenu(more, function (m, close) {
                         if (own) {
                             m.appendChild(menuItem('Edit', function () {
@@ -1149,17 +1343,17 @@
                                 w.text.value = c.text;
                                 txt.replaceWith(w.box);
                                 w.text.focus();
-                            }));
+                            }, '', 'pencil'));
                             m.appendChild(menuItem('Delete', function () {
                                 close();
                                 if (!confirm(isReply ? 'Delete your reply?' : 'Delete your comment? Its replies go out of sight with it.')) return;
                                 S.call('/lab/comment/delete', { id: p.id, cid: c.id }).then(load, function (e) { toast(errText(e), true); });
-                            }, 'bad'));
+                            }, 'bad', 'trash'));
                         }
                         if (data.mine && !isReply) m.appendChild(menuItem(c.pin ? 'Unpin' : 'Pin to the top', function () {
                             close();
                             S.call('/lab/comment/pin', { id: p.id, cid: c.id, pin: !c.pin }).then(load, function (e) { toast(errText(e), true); });
-                        }));
+                        }, '', 'pin'));
                     });
                 });
                 icons.appendChild(more);
@@ -1181,10 +1375,10 @@
             // the replies: hidden under the Comment button
             var n = (c.replies || []).length;
             var thread = el('div', { 'class': 'cl-thread' });
-            var toggle = btn(n ? '💬 ' + n + (n === 1 ? (c.kind === 'q' ? ' answer' : ' comment') : (c.kind === 'q' ? ' answers' : ' comments')) : (c.kind === 'q' ? '💬 Answer' : '💬 Comment'), 'small cl-open', function () {
+            var toggle = btn(n ? n + (n === 1 ? (c.kind === 'q' ? ' answer' : ' comment') : (c.kind === 'q' ? ' answers' : ' comments')) : (c.kind === 'q' ? 'Answer' : 'Comment'), 'small cl-open', function () {
                 open[c.id] = !open[c.id];
                 fill();
-            });
+            }, 'chat');
             function fill() {
                 thread.innerHTML = '';
                 thread.hidden = !open[c.id];
@@ -1227,7 +1421,7 @@
     // you wrote in, and posts on subpages you subscribe to ----
     function noteText(n) {
         var from = shownName(n.from);
-        if (n.kind === 'sub') return [from + ' posted on ', el('b', { text: n.sub })];
+        if (n.kind === 'sub') return [from + ' posted an update on ', el('b', { text: n.sub })];
         var on = [' on ', el('b', { text: n.title || 'a program' })];
         if (n.kind === 'comment') return [from + (n.q ? ' asked a question' : ' commented')].concat(on);
         if (n.kind === 'reply') return [from + (n.q ? ' answered your question' : ' replied to your comment')].concat(on);
@@ -1237,10 +1431,9 @@
         page.classList.remove('is-wide');
         root.innerHTML = '';
         document.title = 'Notifications · Code Lab';
-        root.appendChild(el('p', {}, [link('', '← Code Lab')]));
         root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Notifications' }));
         if (!signedIn()) {
-            root.appendChild(el('p', { 'class': 'cl-lede' }, ['Sign in to your D&K account to see your notifications. ', btn('Sign in', 'small', function () { needSignIn(); })]));
+            root.appendChild(el('p', { 'class': 'cl-lede' }, ['Sign in to see your notifications. ', btn('Sign in', 'small', function () { needSignIn(); })]));
             return;
         }
         var box = el('div', { 'class': 'cl-notes' }, [el('p', { 'class': 'cl-wait', text: 'Loading…' })]);
@@ -1249,7 +1442,7 @@
             box.innerHTML = '';
             if (!j.notes.length) box.appendChild(el('p', { 'class': 'cl-empty', text: 'Nothing yet. When someone comments on your programs or replies to you, it shows here.' }));
             j.notes.forEach(function (n) {
-                var href = n.kind === 'sub' ? profileUrl(n.owner) + '#sub' : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
+                var href = n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
                 box.appendChild(el('a', { 'class': 'cl-noteitem' + (n.fresh ? ' fresh' : ''), href: href }, [
                     avatar(n.from, 34),
                     el('div', {}, [el('div', { 'class': 'h' }, noteText(n)), n.text ? el('div', { 'class': 'x', text: n.text }) : null, el('div', { 'class': 'when', text: ago(n.at) })])
@@ -1272,7 +1465,7 @@
         root.innerHTML = '';
         if (!name) {
             root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Profiles' }));
-            root.appendChild(el('p', { 'class': 'cl-lede' }, ['Sign in to your D&K account to see your profile. ', btn('Sign in', 'small', function () { needSignIn(); })]));
+            root.appendChild(el('p', { 'class': 'cl-lede' }, ['Sign in to see your profile. ', btn('Sign in', 'small', function () { needSignIn(); })]));
             return;
         }
         root.innerHTML = '<p class="cl-wait">Loading…</p>';
@@ -1280,12 +1473,12 @@
             root.innerHTML = '';
             root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not found' }));
             root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
-            root.appendChild(el('a', { 'class': 'cl-link', href: CL, text: '← Code Lab' }));
+            root.appendChild(el('a', { 'class': 'cl-link cl-back-link', href: CL }, [svg('back'), 'Browse programs']));
         });
     }
     function drawProfile(pr) {
         root.innerHTML = '';
-        document.title = shownName(pr) + ' · Profile';
+        document.title = shownName(pr) + ' · Code Lab';
         // (the address shows the username as it is now)
         if (/\/profile\/?$/.test(location.pathname)) history.replaceState(null, '', profileUrl(pr.name) + location.hash);
         var nm = el('h1', { 'class': 'cl-pname' });
@@ -1361,57 +1554,135 @@
             });
         }, function (e) { toast(errText(e), true); });
     }
-    // a subpage: its owner's posts (nobody else writes there); others subscribe to hear of each
-    function subpage(box, pr) {
-        box.innerHTML = '';
-        var s = pr.sub;
-        if (!s) {
-            box.appendChild(el('h2', { text: 'Subpage' }));
-            box.appendChild(el('p', { 'class': 'cl-note', text: 'A page of your own for news: a dev log, updates on a big project. Only you post on it, and people can subscribe to hear when you do. You have one at a time.' }));
-            box.appendChild(btn('Make a subpage', 'go', function () { newSub(pr); }));
-            return;
-        }
-        box.appendChild(el('div', { 'class': 'cl-row space' }, [
-            el('div', {}, [el('div', { 'class': 'cl-kicker', text: 'Subpage' }), el('h2', { text: s.title })]),
-            el('div', { 'class': 'cl-row' }, [
-                el('span', { 'class': 'cl-note', text: s.subs + (s.subs === 1 ? ' subscriber' : ' subscribers') }),
-                s.mine ? btn('New subpage', 'small', function () { newSub(pr); }) : null,
-                s.mine ? btn('End it', 'small bad', function () {
-                    if (!confirm('End “' + s.title + '”? Its posts go with it.')) return;
-                    S.call('/lab/sub/end', {}).then(function () { pr.sub = null; subpage(box, pr); }, function (e) { toast(errText(e), true); });
-                }) : signedIn() ? btn(s.subscribed ? 'Unsubscribe' : '🔔 Subscribe', s.subscribed ? 'small' : 'small go', function () {
-                    S.call('/lab/sub/subscribe', { id: pr.id, on: !s.subscribed }).then(function (j) { s.subscribed = j.subscribed; s.subs = j.subs; subpage(box, pr); toast(j.subscribed ? 'Subscribed: you’ll get a notification when ' + shownName(pr) + ' posts here.' : 'Unsubscribed.'); }, function (e) { toast(errText(e), true); });
-                }) : null
-            ])
-        ]));
-        if (s.mine) box.appendChild(writeBox('Post something for your subscribers', 'Post', function (text) {
-            return S.call('/lab/sub/post', { text: text }).then(function (j) { pr.sub = j.sub; subpage(box, pr); });
-        }).box);
-        if (!s.posts.length) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No posts yet.' }));
+    // ---- [2026-12-17] SUBPAGES. A subpage is one of its owner's programs, with a little more:
+    // people subscribe to it, and its owner posts updates on it (its Updates tab), which reach
+    // the subscribers as notifications. Every one of the owner's programs has a button to it.
+    // (One from before this, with no program yet: its updates show on the profile until its
+    // owner picks a program.) ----
+    function subsText(n) { return n + (n === 1 ? ' subscriber' : ' subscribers'); }
+    // Subscribe / Unsubscribe; then redraw()
+    function subscribeBtn(pr, s, redraw, cls) {
+        if (s.mine) return null;
+        if (!signedIn()) return btn('Subscribe', 'small go', function () { needSignIn('Sign in to subscribe.'); }, 'bell');
+        var b = btn(s.subscribed ? 'Subscribed' : 'Subscribe', 'small ' + (s.subscribed ? 'on' : 'go') + (cls ? ' ' + cls : ''), function () {
+            S.call('/lab/sub/subscribe', { id: pr.id, on: !s.subscribed }).then(function (j) {
+                s.subscribed = j.subscribed; s.subs = j.subs;
+                redraw();
+                toast(j.subscribed ? 'Subscribed: you’ll get a notification when ' + shownName(pr) + ' posts an update on “' + s.title + '”.' : 'Unsubscribed.');
+            }, function (e) { toast(errText(e), true); });
+        }, s.subscribed ? 'check' : 'bell');
+        if (s.subscribed) b.title = 'Unsubscribe';
+        return b;
+    }
+    // one of your programs as your subpage (or another one instead)
+    function pickSubProgram(pr, done) {
+        S.call('/lab/by?id=' + pr.id).then(function (j) {
+            dialog(pr.sub ? 'Change your subpage’s program' : 'Make a subpage', function (box, close) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'Your subpage is one of your programs, with a little more: people can subscribe to it, and the updates you post on it reach them as notifications. All your programs get a button to it.' }));
+                if (!j.programs.length) {
+                    box.appendChild(el('p', { 'class': 'cl-note', text: 'You don’t have any programs yet. Make one (a page of news in HTML, a game, anything), then come back, or open it and pick “Make this my subpage” in its settings.' }));
+                    box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('New program', 'go', function () { close(); newProgram(); }, 'plus')]));
+                    return;
+                }
+                var sel = el('select', { 'class': 'cl-input' }, j.programs.map(function (x) { return el('option', { value: x.id, text: x.title + ' (' + FMT[x.format] + ')' }); }));
+                if (pr.sub && pr.sub.pid) sel.value = pr.sub.pid;
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(el('label', { text: 'Program' }));
+                box.appendChild(sel);
+                if (pr.sub) box.appendChild(el('p', { 'class': 'cl-note', text: 'Its subscribers and updates come along to the program you pick.' }));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn(pr.sub ? 'Use this one' : 'Make it my subpage', 'go', function () {
+                    S.call('/lab/sub/new', { pid: sel.value }).then(function (r) { close(); hoverCache = {}; toast('“' + r.sub.title + '” is your subpage now.'); done(r.sub); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }, function (e) { toast(errText(e), true); });
+    }
+    function endSub(s, done) {
+        if (!confirm('Stop “' + s.title + '” being your subpage? Its subscribers and updates go (the program stays).')) return;
+        S.call('/lab/sub/end', {}).then(function () { hoverCache = {}; toast('You have no subpage now.'); done(); }, function (e) { toast(errText(e), true); });
+    }
+    // the updates: newest first, the owner can delete them. setSub(sub) after a change
+    function subUpdates(box, pr, s, setSub) {
+        if (!s.posts.length) box.appendChild(el('p', { 'class': 'cl-empty', text: s.mine ? 'No updates yet.' : 'No updates yet. Subscribe to hear about the first one.' }));
         s.posts.forEach(function (x) {
             box.appendChild(el('div', { 'class': 'cl-cm' }, [
                 el('div', { 'class': 'cl-cm-head' }, [avatar(pr, 32), el('div', { 'class': 'who' }, [nameLink(pr), el('span', { 'class': 'when', text: ago(x.at) })]),
-                    s.mine ? el('div', { 'class': 'cl-cm-icons' }, [iconBtn('🗑', 'Delete this post', function () {
-                        if (!confirm('Delete this post?')) return;
-                        S.call('/lab/sub/delete', { pid: x.id }).then(function (j) { pr.sub = j.sub; subpage(box, pr); }, function (e) { toast(errText(e), true); });
+                    s.mine ? el('div', { 'class': 'cl-cm-icons' }, [iconBtn('trash', 'Delete this update', function () {
+                        if (!confirm('Delete this update?')) return;
+                        S.call('/lab/sub/delete', { pid: x.id }).then(function (j) { setSub(j.sub); }, function (e) { toast(errText(e), true); });
                     })]) : null]),
                 rich(x.text)
             ]));
         });
         if (window.DKNames) DKNames.find(box);
     }
-    function newSub(pr) {
-        dialog('A new subpage', function (box, close) {
-            var t = el('input', { 'class': 'cl-input', maxlength: '80', placeholder: 'My game’s dev log' });
-            var err = el('div', { 'class': 'cl-err' });
-            box.appendChild(el('label', { text: 'Title' }));
-            box.appendChild(t);
-            if (pr.sub) box.appendChild(el('p', { 'class': 'cl-note', text: 'You have one subpage at a time: this one replaces “' + pr.sub.title + '”, its posts and its subscribers.' }));
-            box.appendChild(err);
-            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Make it', 'go', function () {
-                S.call('/lab/sub/new', { title: t.value }).then(function (j) { close(); pr.sub = j.sub; profilePage(pr.name); }, function (e) { err.textContent = errText(e); });
-            })]));
+    function subWrite(box, setSub) {
+        var w = writeBox('What’s new? Your subscribers get a notification.', 'Post update', function (text) {
+            return S.call('/lab/sub/post', { text: text }).then(function (j) { setSub(j.sub); toast('Posted. Your subscribers will get a notification.'); });
         });
+        w.text.setAttribute('aria-label', 'Write an update');
+        box.appendChild(el('div', { 'class': 'cl-postbox', id: 'post' }, [el('label', { text: 'Post an update' }), w.box]));
+        return w;
+    }
+    // on the profile
+    function subpage(box, pr) {
+        box.innerHTML = '';
+        var s = pr.sub;
+        var again = function (ns) { pr.sub = ns || null; hoverCache = {}; subpage(box, pr); };
+        if (!s) {
+            box.appendChild(el('div', { 'class': 'cl-kicker' }, [svg('news'), 'Subpage']));
+            box.appendChild(el('h2', { text: 'Your subpage' }));
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'Pick one of your programs to be your subpage: a page of news in HTML, a dev log, the game you’re working on.' }));
+            box.appendChild(el('ol', { 'class': 'cl-steps' }, [
+                el('li', {}, [el('b', { text: 'Pick a program ' }), '(or open one and choose “Make this my subpage” in its settings).']),
+                el('li', {}, [el('b', { text: 'People subscribe ' }), 'from it, from here, or from any of your other programs: they all get a button to it.']),
+                el('li', {}, [el('b', { text: 'Post updates ' }), 'in its Updates tab: each one reaches your subscribers as a notification.'])
+            ]));
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Pick a program', 'go', function () { pickSubProgram(pr, again); }, 'news'), btn('New program', '', newProgram, 'plus')]));
+            return;
+        }
+        box.appendChild(el('div', { 'class': 'cl-row space' }, [
+            el('div', {}, [el('div', { 'class': 'cl-kicker' }, [svg('news'), s.mine ? 'Your subpage' : 'Subpage']), el('h2', { text: s.title })]),
+            el('div', { 'class': 'cl-row' }, [
+                el('span', { 'class': 'cl-note', text: subsText(s.subs) }),
+                s.mine ? btn(s.program ? 'Change program' : 'Pick a program', s.program ? 'small' : 'small go', function () { pickSubProgram(pr, again); }) : null,
+                s.mine ? btn('Stop it', 'small bad', function () { endSub(s, again); }) : subscribeBtn(pr, s, function () { subpage(box, pr); })
+            ])
+        ]));
+        var row = el('div', { 'class': 'cl-grid', style: 'margin-top:12px' });
+        if (s.program) {
+            row.appendChild(card(s.program));
+            box.appendChild(row);
+            var latest = s.posts[0];
+            box.appendChild(el('p', { 'class': 'cl-note' }, [
+                latest ? 'Latest update ' + ago(latest.at) + ' · ' : '',
+                el('a', { 'class': 'cl-link', href: CL + '?p=' + s.program.id + '#updates', text: s.mine ? 'Post an update' : (s.posts.length ? 'Read the updates (' + s.posts.length + ')' : 'Open it') })
+            ]));
+            return;
+        }
+        // (from before subpages were programs, or its program is gone)
+        if (s.mine) box.appendChild(el('p', { 'class': 'cl-warnline', text: s.pid ? 'Its program is gone: pick another one.' : 'Subpages are programs now: pick one of yours, and these updates and subscribers move to it.' }));
+        if (s.mine) subWrite(box, again);
+        subUpdates(box, pr, s, again);
+    }
+    // a program's own button to its creator's subpage (on every one of their programs), or, on
+    // the subpage itself, what it is and Subscribe
+    function subChip(info, here, toUpdates) {
+        var pr = info.pr, s = info.s;
+        var holder = el('div');
+        var draw = function () {
+            holder.innerHTML = '';
+            var label = here ? (s.mine ? 'This is your subpage' : 'This is ' + shownName(pr) + '’s subpage') : (s.mine ? 'Your subpage: ' : shownName(pr) + '’s subpage: ') + s.title;
+            holder.appendChild(el('div', { 'class': 'cl-subchip' }, [
+                here ? el('a', { href: '#updates', onclick: function (e) { e.preventDefault(); toUpdates(); } }, [svg('news'), el('span', { text: label })])
+                    : link('?p=' + s.pid, '', null),
+                el('span', { 'class': 'cl-note', text: subsText(s.subs) }),
+                s.mine ? (here ? btn('Post an update', 'small', toUpdates, 'pencil') : null) : subscribeBtn(pr, s, draw)
+            ]));
+            if (!here) { var a = holder.querySelector('.cl-subchip > a'); a.removeAttribute('class'); a.title = 'Open the subpage'; a.appendChild(svg('news')); a.appendChild(el('span', { text: label })); }
+        };
+        draw();
+        return holder;
     }
 
     // ---- contests: Digits and Kineto and the helpers post them; people enter a program ----
@@ -1462,9 +1733,8 @@
     function contestsPage() {
         page.classList.remove('is-wide');
         root.innerHTML = '';
-        root.appendChild(el('p', {}, [link('', '\u2190 Code Lab')]));
         root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Contests' }));
-        root.appendChild(el('p', { 'class': 'cl-lede', text: 'Digits and Kineto and the helpers post contests here. Make a program for one, then enter it from the contest\u2019s page.' }));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: 'The Code Lab team posts contests here. Make a program for one, then enter it from the contest\u2019s page.' }));
         var top = el('div', { 'class': 'cl-row cl-new' }), box = el('div', { 'class': 'cl-clist' });
         root.appendChild(top);
         root.appendChild(box);
@@ -1490,14 +1760,14 @@
             root.innerHTML = '';
             root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
             root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
-            root.appendChild(link('?contests=1', '\u2190 Contests'));
+            root.appendChild(backLink('?contests=1', 'Contests'));
         });
     }
     var PLACE = ['1st place', '2nd place', '3rd place'];
     function drawContest(k, staff) {
         root.innerHTML = '';
         document.title = k.title + ' \u00B7 Code Lab';
-        root.appendChild(el('p', {}, [link('?contests=1', '\u2190 Contests')]));
+        root.appendChild(el('p', {}, [backLink('?contests=1', 'Contests')]));
         root.appendChild(el('h1', { 'class': 'cl-title', text: k.title }));
         root.appendChild(el('div', { 'class': 'cl-by' }, ['by ', nameLink(k.by), ' \u00B7 ', el('span', { 'class': 'cl-tag' + (k.open ? ' open' : ''), text: statusText(k) })]));
         if (k.description) root.appendChild(linked(k.description));
@@ -1586,6 +1856,8 @@
         if (menuOpen) menuOpen.close();
         hideHover();
         var prof = profileName();
+        var q0 = new URLSearchParams(location.search);
+        markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
         if (prof !== null) return profilePage(prof);
         if (!onLab()) return; // (the site's 404 page, not a profile: nothing for Code Lab to do)
         var q = new URLSearchParams(location.search);
@@ -1601,7 +1873,7 @@
                 root.innerHTML = '';
                 root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
                 root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
-                root.appendChild(link('', '← Code Lab'));
+                root.appendChild(backLink('', 'Browse programs'));
             });
         } else if (q.get('new') && FMT[q.get('new')]) bench(null, q.get('new'));
         else if (q.get('contest')) contestPage(q.get('contest'));
@@ -1614,10 +1886,14 @@
     var started = false;
     function begin() {
         S.call('/lab/config').then(function (j) { config = j; MAX = j.max || MAX; }, function () {}).then(function () {
+            drawTop();
+            pollNotes();
             if (!started) { started = true; route(); }
         });
     }
-    if (!S) { root.textContent = 'The scores server’s script didn’t load.'; return; }
+    if (!S) { root.textContent = 'Code Lab couldn’t load. Check your connection, then reload the page.'; return; }
+    drawTop();
+    drawFoot();
     begin();
     // signing in or out: who "me" is changes (the program's buttons with it)
     var who = S.player ? S.player.name : null;
@@ -1625,9 +1901,15 @@
         var now = pl ? pl.name : null;
         if (now === who) return;
         who = now;
+        if (config.me && config.me.name !== now) delete config.me;
+        noteCount = 0;
+        drawTop();
         S.call('/lab/config').then(function (j) {
             config = j;
             hoverCache = {};
+            noteCount = 0;
+            drawTop();
+            pollNotes();
             if (onWho) onWho();
             else if (!new URLSearchParams(location.search).get('p')) route();
         }, function () {});

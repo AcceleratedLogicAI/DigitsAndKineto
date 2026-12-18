@@ -1084,6 +1084,7 @@
         banBox: banBox,
         checkBan: checkBan,
         openNameBox: openNameBox,
+        signOut: signOut, // [2026-12-17] (Code Lab's name menu)
         accountForm: accountForm,
         closeNameBox: close,
         boxOpen: function () { return !!box; },

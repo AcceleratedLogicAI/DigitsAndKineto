@@ -94,8 +94,7 @@
                 (open ? '<div class="site-user-menu" role="menu">' +
                     '<a role="menuitem" href="' + root + 'profile/' + encodeURIComponent(p.name) + '">My profile</a>' +
                     '<a role="menuitem" href="' + root + 'codelab/?notes=1">Notifications' + (count ? ' <b>' + n + '</b>' : '') + '</a>' +
-                    '<a role="menuitem" href="' + root + 'codelab/">Code Lab</a>' +
-                    '<a role="menuitem" href="' + root + 'account/">Account</a></div>' : '');
+                    '<a role="menuitem" href="' + root + 'codelab/">Community programs</a></div>' : ''); // ([2026-12-17] no Account here: it and the profile will become one)
             box.querySelector('button').addEventListener('click', function () { open = !open; draw(); });
         }
         document.addEventListener('mousedown', function (e) { if (open && !box.contains(e.target)) { open = false; draw(); } });

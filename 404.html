@@ -3,37 +3,56 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="A D&K account's profile: their Code Lab programs, bio and subpage.">
-    <meta name="theme-color" content="#06070d">
+    <meta name="description" content="A Code Lab profile: their programs, bio and subpage.">
+    <meta name="theme-color" content="#0d1017">
     <meta name="robots" content="noindex">
     <title>Profile</title>
-    <!-- [2026-12-17] THE SITE'S 404 PAGE. /profile/NAME (a profile) comes here, as there's no
-         page for each name: it is profile/index.html (keep the two the same), and codelab.js
-         reads the name from the address. Any other address that isn't there: "Not found". -->
-    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <!-- [2026-12-17] THE SITE'S 404 PAGE. /profile/NAME (a Code Lab profile) comes here, as there's
+         no page for each name: then it is profile/index.html (keep the two the same), with Code
+         Lab's own look and header, and codelab.js reads the name from the address. Any other
+         address that isn't there: "Not found", with the studio's look and header. -->
+    <script>
+        var CL_PROFILE = /^\/profile\/[^\/]+\/?$/.test(location.pathname);
+        if (CL_PROFILE) {
+            try { document.documentElement.setAttribute('data-theme', localStorage.getItem('dk-codelab-theme') === 'light' ? 'light' : 'dark'); } catch (e) {}
+            document.write('<link rel="icon" type="image/svg+xml" href="/codelab/icon.svg">' +
+                '<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">' +
+                '<link rel="stylesheet" href="/assets/dk-names.css"><link rel="stylesheet" href="/codelab/codelab.css">');
+        } else {
+            document.title = 'Not found';
+            document.write('<link rel="icon" type="image/svg+xml" href="/logo.svg">' +
+                '<link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Bricolage+Grotesque:wght@500;700&display=swap" rel="stylesheet">' +
+                '<link rel="stylesheet" href="/assets/site.css">');
+        }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Bricolage+Grotesque:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/site.css">
-    <link rel="stylesheet" href="/assets/dk-names.css">
-    <link rel="stylesheet" href="/codelab/codelab.css">
 </head>
 <body>
-    <header data-site-header data-site-root="/" data-current="profile"></header>
+    <header id="cl-top" class="cl-top"></header>
 
     <main class="page cl-page">
         <section id="cl" aria-live="polite">
             <p class="cl-wait">Loading&hellip;</p>
         </section>
     </main>
+    <footer id="cl-foot"></footer>
 
-    <script src="/assets/site.js"></script>
-    <script src="/assets/dk-scores.js"></script>
-    <script src="/assets/dk-names.js"></script>
     <script>
-        // (not a profile: the page isn't here)
-        if (!/^\/profile\/[^\/]+\/?$/.test(location.pathname)) document.getElementById("cl").innerHTML = "<h1 class=\"cl-h1\">Not found</h1><p class=\"cl-lede\">There's no page at this address. <a class=\"cl-link\" href=\"/\">Go to the home page</a></p>";
+        if (CL_PROFILE) {
+            document.write('<script src="/assets/dk-scores.js"><\/script><script src="/assets/dk-names.js"><\/script>' +
+                '<script src="/codelab/program-store.js"><\/script><script src="/codelab/codelab.js"><\/script>');
+        } else {
+            // (not a profile: the page isn't here; the studio's header)
+            var h = document.getElementById('cl-top');
+            h.removeAttribute('id');
+            h.removeAttribute('class');
+            h.setAttribute('data-site-header', '');
+            h.setAttribute('data-site-root', '/');
+            document.getElementById('cl').innerHTML = '<h1 style="font-family:var(--font-display);letter-spacing:.03em;font-weight:400;font-size:clamp(34px,6vw,56px);margin:24px 0 8px">Not found</h1>' +
+                '<p style="color:var(--text-2)">There\u2019s no page at this address. <a href="/" style="color:var(--btn-purple-light);font-weight:700">Go to the home page</a></p>';
+            document.write('<script src="/assets/site.js"><\/script>');
+        }
     </script>
-    <script src="/codelab/codelab.js"></script>
 </body>
 </html>

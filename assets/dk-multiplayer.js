@@ -3258,7 +3258,11 @@
             spans = true;
           }
         }
-        var endsOk = S.post || b + 1 >= Q.length || qstart[b + 1];
+        // [2026-12-17] it ends where a typed word ends, or a short ending runs on ("fu cking"):
+        // "who really" had "whore" run on into "ally"
+        var e = b + 1;
+        while (e < Q.length && !qstart[e]) e++;
+        var endsOk = e === b + 1 || (S.post && /^(s|es|er|ers|ed|ing|in|y)$/.test(Q.slice(b + 1, e)));
         if (spans && qstart[a] && endsOk) {
           for (var j2 = qmap[a]; j2 <= qmap[b]; j2++) {
             if (/\S/.test(out[j2])) {
