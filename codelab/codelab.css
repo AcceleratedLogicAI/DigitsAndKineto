@@ -520,3 +520,7 @@ a.cl-doc:hover { border-color: var(--accent); }
 
 .cl-stats { display: flex; gap: 18px; flex-wrap: wrap; margin: 10px 0 18px; color: var(--text-2); font-size: 14px; }
 .cl-stats b { color: var(--text); font-size: 18px; }
+
+/* [2026-12-19] a long word with no spaces wraps inside its box (a bio, a comment, the hover card) instead of running out of it */
+.cl-hover, .cl-hover p, .cl-hover .bio, .cl-hover .n, .cl-cm, .cl-desc, .cl-bio, .cl-title, .cl-by { overflow-wrap: anywhere; word-break: normal; }
+.cl-hover .n > span, .cl-hover .n .nm { min-width: 0; }
