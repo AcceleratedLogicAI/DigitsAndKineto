@@ -1120,7 +1120,7 @@
         // [2026-12-18] accounts with no limit on how many programs they make (space is still limited)
         var freeBox = el('div', '');
         box.appendChild(el('h3', '', 'No program limit'));
-        box.appendChild(el('p', 'adm-small', 'Accounts here can make as many new programs as they like (normally 10 an hour and 30 a day). Their space is still limited.'));
+        box.appendChild(el('p', 'adm-small', 'Accounts here have no limit on programs, saves or documentation sends (normally 10 programs an hour and 30 a day, 60 saves an hour, 10 documentation sends an hour) and no cap on total space. They can upload 50 MB of code and pictures a day.'));
         box.appendChild(freeBox);
         var showFree = function (j) {
             freeBox.innerHTML = '';
