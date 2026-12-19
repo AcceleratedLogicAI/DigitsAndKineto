@@ -1223,10 +1223,24 @@
         // [2026-12-19] a color picker for fill(r, g, b), stroke, background, color and tint: click
         // anywhere in the call (hue strip, then the square for how strong and how light); the numbers
         // in the code change as you drag, and so does the program. A 4th number (see-through) gets a slider.
-        function colorPicker(row, a, b) {
-            var line = editor.getSession().getLine(row);
-            var nums = line.slice(a, b).split(',').map(function (x) { return Math.max(0, Math.min(255, Math.round(parseFloat(x)) || 0)); });
-            var alpha = nums.length > 3 ? nums[3] : null;
+        // (mode: 'call' = the numbers in fill(r, g, b); 'hex' = #f00, #ff0000, #ff000080; 'rgb' = rgb(...) or rgba(...))
+        function colorPicker(row, a, b, mode) {
+            var line = editor.getSession().getLine(row), amax = 255, hex2 = function (n) { return (n < 16 ? '0' : '') + n.toString(16); };
+            var clamp = function (x) { return Math.max(0, Math.min(255, Math.round(x) || 0)); };
+            var nums, alpha = null, txt = line.slice(a, b);
+            if (mode === 'hex') {
+                var hx = txt.slice(1);
+                if (hx.length < 6) hx = hx.split('').map(function (c) { return c + c; }).join('');
+                nums = [0, 2, 4].map(function (i) { return parseInt(hx.slice(i, i + 2), 16); });
+                if (hx.length === 8) alpha = parseInt(hx.slice(6, 8), 16);
+            } else if (mode === 'rgb') {
+                var pr = txt.slice(txt.indexOf('(') + 1, txt.lastIndexOf(')')).split(',').map(parseFloat);
+                nums = pr.slice(0, 3).map(clamp);
+                if (pr.length > 3) { alpha = Math.round(Math.max(0, Math.min(1, pr[3])) * 100); amax = 100; }
+            } else {
+                nums = txt.split(',').map(function (x) { return clamp(parseFloat(x)); });
+                if (nums.length > 3) alpha = nums[3];
+            }
             var h = 0, sat = 0, val = 0;
             function toHsv(r, g, bl) {
                 r /= 255; g /= 255; bl /= 255;
@@ -1247,7 +1261,7 @@
             var chip = el('span', { 'class': 'cl-cp-chip' }), label = el('span', { 'class': 'cl-cp-text' });
             var alp = null;
             node.appendChild(sv); node.appendChild(hue);
-            if (alpha !== null) { alp = el('input', { type: 'range', min: '0', max: '255', value: String(alpha), 'class': 'cl-cp-alpha', 'aria-label': 'See-through' }); node.appendChild(alp); }
+            if (alpha !== null) { alp = el('input', { type: 'range', min: '0', max: String(amax), value: String(alpha), 'class': 'cl-cp-alpha', 'aria-label': 'See-through' }); node.appendChild(alp); }
             node.appendChild(el('div', { 'class': 'cl-cp-row' }, [chip, label]));
             var g = sv.getContext('2d');
             function paint() {
@@ -1262,9 +1276,10 @@
                 g.beginPath(); g.arc(x, y, 7.5, 0, 7); g.lineWidth = 1; g.strokeStyle = '#000'; g.stroke();
             }
             function apply() {
-                var rgb = toRgb(h, sat, val);
-                if (alp) rgb.push(Number(alp.value));
-                var t = rgb.join(', ');
+                var rgb = toRgb(h, sat, val), t;
+                if (mode === 'hex') t = '#' + rgb.map(hex2).join('') + (alp ? hex2(Number(alp.value)) : '');
+                else if (mode === 'rgb') t = alp ? 'rgba(' + rgb.join(', ') + ', ' + Number(alp.value) / 100 + ')' : 'rgb(' + rgb.join(', ') + ')';
+                else { if (alp) rgb.push(Number(alp.value)); t = rgb.join(', '); }
                 b = replace(row, a, b, t);
                 chip.style.background = 'rgb(' + rgb.slice(0, 3).join(',') + ')';
                 label.textContent = t;
@@ -1285,7 +1300,7 @@
             hue.addEventListener('input', function () { h = Number(hue.value); apply(); });
             if (alp) alp.addEventListener('input', apply);
             chip.style.background = 'rgb(' + nums.slice(0, 3).join(',') + ')';
-            label.textContent = nums.join(', ');
+            label.textContent = txt;
             paint();
             put(node, row, a);
         }
@@ -1315,12 +1330,12 @@
         editor.on('click', function () {
             setTimeout(function () {
                 close();
-                var k = fileNow();
-                if (k !== 'js') return;
+                var k = fileNow(), isJs = k === 'js';
+                if (!k) return;
                 var pos = editor.getCursorPosition(), line = editor.getSession().getLine(pos.row);
                 if (!editor.getSelection().isEmpty()) return;
                 // inside getImage("...") or getSound("...")
-                if (format === 'pjs') {
+                if (isJs && format === 'pjs') {
                     var re = /\b(getImage|getSound)\s*\(\s*(["'])([^"'\n]*)(["']?)/g, m;
                     while ((m = re.exec(line))) {
                         var qa = m.index + m[0].indexOf(m[2]) + 1, qb = qa + m[3].length;
@@ -1330,11 +1345,22 @@
                 // on a number (not in a comment or a string: Ace's tokens say)
                 var isNum = function (t) { return t && /numeric/.test(t.type) && /^\d*\.?\d+$/.test(t.value) ? t : null; };
                 var tok = isNum(editor.getSession().getTokenAt(pos.row, pos.column)) || isNum(editor.getSession().getTokenAt(pos.row, pos.column + 1));
+                // a color written as #f00, #ff0000 or rgb(255, 0, 0): in CSS anywhere, in HTML next to color, background, style...,
+                // in JavaScript inside quotes (an #id or a link to #section is not a color)
+                var tre = /#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3,4}\b|rgba?\(\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*(?:,\s*(?:0|1|0?\.\d+|1\.0+)\s*)?\)/g, tm;
+                while ((tm = tre.exec(line))) {
+                    var ta = tm.index, tb = ta + tm[0].length;
+                    if (pos.column < ta || pos.column > tb) continue;
+                    var hexy = tm[0].charAt(0) === '#', before = line.slice(0, ta);
+                    if (hexy && (/\w$/.test(before) || (k === 'js' && !/["'`]$/.test(before)) || (k === 'html' && !/(color|background|style|fill|stroke|border|bgcolor)[^<>]*$/i.test(before)))) continue;
+                    return colorPicker(pos.row, ta, tb, hexy ? 'hex' : 'rgb');
+                }
+                if (!isJs) return;
                 // a color: fill(255, 0, 0) and the like, anywhere in the call (numbers too)
                 var cre = /\b(fill|stroke|background|color|tint)(\s*\(\s*)(\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?(?:\s*,\s*\d{1,3}(?:\.\d+)?)?)(\s*\))/g, cm;
                 while ((cm = cre.exec(line))) {
                     var ca = cm.index + cm[1].length + cm[2].length, cb = ca + cm[3].length;
-                    if (pos.column >= cm.index && pos.column <= cb + cm[4].length) return colorPicker(pos.row, ca, cb);
+                    if (pos.column >= cm.index && pos.column <= cb + cm[4].length) return colorPicker(pos.row, ca, cb, 'call');
                 }
                 if (!tok) return;
                 var start = tok.start, text = tok.value;
