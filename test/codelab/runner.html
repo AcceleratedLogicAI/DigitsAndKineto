@@ -435,6 +435,56 @@ body.full.html { display: block; background: #fff; }
             }
             return image.apply(p, args);
         };
+        // [2026-12-19] applyMatrix(a, b, c, d, e, f) (or 16 numbers) threw "Cannot read properties of undefined" in 2D:
+        // ProcessingJS pads it to 16 numbers and hands it to its 3D matrix. In 2D it goes straight to the canvas now
+        // (x' = a x + b y + c, y' = d x + e y + f, as in Processing; pushMatrix and popMatrix keep and restore it).
+        var applyMatrix = p.applyMatrix;
+        p.applyMatrix = function () {
+            var a = arguments, ctx = p.externals && p.externals.context;
+            if (ctx && typeof ctx.transform === 'function') {
+                if (a.length === 1 && a[0] && a[0].elements) a = a[0].elements;
+                if (a.length === 6) { ctx.transform(+a[0], +a[3], +a[1], +a[4], +a[2], +a[5]); return; }
+                if (a.length === 16) { ctx.transform(+a[0], +a[4], +a[1], +a[5], +a[3], +a[7]); return; }
+            }
+            return applyMatrix.apply(p, a);
+        };
+        // [2026-12-19] Random, as in Java (Khan Academy's has it): new Random(seed) gives the same numbers for the same seed.
+        // nextInt(), nextInt(n), nextDouble(), nextFloat(), nextBoolean() and nextGaussian() (bell-shaped: mean 0, spread 1).
+        // Random.nextGaussian() and the others also work without new.
+        (function () {
+            var M48 = (1n << 48n) - 1n, MUL = 0x5DEECE66Dn, uniq = 8682522807148012n;
+            function R(seed) {
+                if (!(this instanceof R)) return R.dflt;
+                var s = seed === undefined ? BigInt(Math.floor(Math.random() * 281474976710656)) : BigInt(Math.floor(Number(seed)) || 0);
+                this._s = (s ^ MUL) & M48; this._g = null;
+            }
+            R.prototype.setSeed = function (seed) { this._s = (BigInt(Math.floor(Number(seed)) || 0) ^ MUL) & M48; this._g = null; };
+            R.prototype.next = function (bits) { this._s = (this._s * MUL + 0xBn) & M48; return Number(BigInt.asIntN(32, this._s >> (48n - BigInt(bits)))); };
+            R.prototype.nextInt = function (bound) {
+                if (bound === undefined) return this.next(32);
+                bound = Math.floor(Number(bound));
+                if (!(bound > 0)) throw new Error('Random.nextInt: the limit must be more than 0');
+                if ((bound & -bound) === bound) return Number((BigInt(bound) * BigInt(this.next(31))) >> 31n);
+                var bits, val;
+                do { bits = this.next(31); val = bits % bound; } while (bits - val + (bound - 1) > 2147483647);
+                return val;
+            };
+            R.prototype.nextDouble = function () { return (this.next(26) * 134217728 + this.next(27)) / 9007199254740992; };
+            R.prototype.nextFloat = function () { return this.next(24) / 16777216; };
+            R.prototype.nextBoolean = function () { return this.next(1) !== 0; };
+            R.prototype.random = R.prototype.nextDouble;
+            R.prototype.nextGaussian = function () {
+                if (this._g !== null) { var g = this._g; this._g = null; return g; }
+                var v1, v2, s;
+                do { v1 = 2 * this.nextDouble() - 1; v2 = 2 * this.nextDouble() - 1; s = v1 * v1 + v2 * v2; } while (s >= 1 || s === 0);
+                var m = Math.sqrt(-2 * Math.log(s) / s);
+                this._g = v2 * m;
+                return v1 * m;
+            };
+            R.dflt = new R();
+            ['setSeed', 'nextInt', 'nextDouble', 'nextFloat', 'nextBoolean', 'nextGaussian'].forEach(function (k) { R[k] = function () { return R.dflt[k].apply(R.dflt, arguments); }; });
+            if (!p.Random) p.Random = R;
+        })();
         p.Program = { restart: function () { post('restart'); } };
         // (Khan Academy's: empties the console under the program)
         p._clearLogs = function () { post('clearlogs'); };
