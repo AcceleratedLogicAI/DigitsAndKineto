@@ -946,7 +946,9 @@
     function docTile(x) {
         var inner = [el('code', { text: x.name }), el('span', { text: x.about || (x.doc ? 'Documented' : 'Blank: write it!') })];
         var cls = 'cl-doc ' + (x.doc ? 'done' : 'blank') + (x.mine === 'pending' ? ' wait' : '');
-        return el('a', { 'class': cls, href: CL + '?doc=' + encodeURIComponent(x.id), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go('?doc=' + encodeURIComponent(x.id)); } },
+        // [2026-12-19] a documented entry goes straight to its program (one documentation each); a blank one to the page that says how to write it
+        var to = x.doc ? '?p=' + x.doc.id : '?doc=' + encodeURIComponent(x.id);
+        return el('a', { 'class': cls, href: CL + to, title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } },
             inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]));
     }
     // the entries in groups by category, with a find box and a filter (blank / documented)

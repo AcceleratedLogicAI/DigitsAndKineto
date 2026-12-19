@@ -463,7 +463,7 @@ body.full.html { display: block; background: #fff; }
                     var names = {};
                     for (var k in p) names[k] = 1;
                     Object.getOwnPropertyNames(p).concat(KA).forEach(function (k) { names[k] = 1; });
-                    post('names', { names: Object.keys(names).filter(function (k) { return k.charAt(0) !== '_'; }) });
+                    post('names', { names: Object.keys(names).filter(function (k) { return k.charAt(0) !== '_' || k === '_clearLogs'; }) /* ([2026-12-19] _clearLogs is Khan Academy's: Error Guy said it wasn't defined) */ });
                     // the program's own variables and functions (they outlive an edit)
                     var G = Object.create(null);
                     // __ka: the program's names, its own first, then Processing's functions and
