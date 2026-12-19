@@ -411,6 +411,27 @@ body.full.html { display: block; background: #fff; }
             return { name: got, audio: { play: function () { if (M) M.play(got); } } };
         };
         p.playSound = function (s, volume) { if (M && s) M.play(s.name || String(s), volume); };
+        // [2026-12-18] tint() then noTint(): ProcessingJS tints the image's own pixels in place when it
+        // draws (it works on image.toImageData(), not a copy), so the image stayed tinted after noTint()
+        // and each tinted draw darkened it more. While a tint is on, image() draws a copy; the program's
+        // image stays as it was. (pushStyle and popStyle keep and bring back the tint, as in Processing.)
+        var tinted = false, tintStack = [];
+        var tint = p.tint, noTint = p.noTint, image = p.image, pushStyle = p.pushStyle, popStyle = p.popStyle;
+        p.tint = function () { tinted = true; return tint.apply(p, arguments); };
+        p.noTint = function () { tinted = false; return noTint.apply(p, arguments); };
+        p.pushStyle = function () { tintStack.push(tinted); return pushStyle.apply(p, arguments); };
+        p.popStyle = function () { if (tintStack.length) tinted = tintStack.pop(); return popStyle.apply(p, arguments); };
+        p.image = function (img) {
+            var args = arguments;
+            if (tinted && img && img.width > 0 && typeof img.toImageData === 'function') {
+                try {
+                    var from = img.toImageData(), copy = p.createImage(img.width, img.height, p.ARGB);
+                    copy.toImageData().data.set(from.data);
+                    args = [].slice.call(arguments); args[0] = copy;
+                } catch (e) {}
+            }
+            return image.apply(p, args);
+        };
         p.Program = { restart: function () { post('restart'); } };
         // (Khan Academy's: empties the console under the program)
         p._clearLogs = function () { post('clearlogs'); };

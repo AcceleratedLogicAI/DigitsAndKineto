@@ -707,7 +707,7 @@
         '<path d="M15 25 L27 21 M49 25 L37 21" stroke="#1b1b2f" stroke-width="3.2" stroke-linecap="round"/>' +
         '<ellipse cx="32" cy="51" rx="5" ry="4.2" fill="#1b1b2f"/></svg>';
     var FILE_LABEL = { js: 'script.js', css: 'style.css', html: 'index.html' };
-    function errorGuy(host, fmt, jump) {
+    function errorGuy(host, fmt, jump, room) {
         var face = el('div', { 'class': 'cl-guy-face' });
         face.innerHTML = GUY_SVG;
         var say = el('div', { 'class': 'cl-guy-say' });
@@ -725,8 +725,9 @@
                 if (list.length > 1) row.appendChild(el('span', { 'class': 'cl-note', text: (list.length - 1) + ' more after this one' }));
                 say.appendChild(row);
                 box.hidden = false;
+                if (room) room(box.offsetHeight, pr);
             },
-            hide: function () { box.hidden = true; },
+            hide: function () { box.hidden = true; if (room) room(0); },
             shown: function () { return !box.hidden; }
         };
     }
@@ -1544,13 +1545,25 @@
         }
         if (window.ResizeObserver) new ResizeObserver(fit).observe(holder);
 
-        var editor = null, sessions = {}, pickFile = null;
+        var editor = null, sessions = {}, pickFile = null, lastGuy = '';
         var problems = [], flags = flagsOf(files.js), checks = 0;
         var guy = errorGuy(edWrap, format, function (pr) {
             if (!editor) return;
             if (pickFile && sessions[pr.file]) pickFile(pr.file);
             editor.gotoLine(pr.line, Math.max(0, (pr.col || 1) - 1), true);
             editor.focus();
+        }, function (h, pr) {
+            // [2026-12-18] Error Guy covers the bottom of the editor: the editor can scroll past its last
+            // line by his height, so the last lines can be lifted above him; and when he shows up for a
+            // new problem near the end of the code, that line is scrolled into the middle
+            if (!editor) return;
+            var r = editor.renderer, key = h && pr ? pr.file + ':' + pr.line + ':' + pr.text : '';
+            r.setScrollMargin(0, h ? h + 16 : 0, 0, 0);
+            if (key && key !== lastGuy && pr.line && editor.getSession() === sessions[pr.file]) {
+                var row = pr.line - 1, rows = Math.ceil((h + 16) / (r.lineHeight || 20)) + 1;
+                if (row >= r.getLastVisibleRow() - rows) r.scrollToLine(row, true, true);
+            }
+            lastGuy = key;
         });
         var R = runner(holder, consoleBox, format, {
             restart: function () { run(); },
@@ -1584,7 +1597,9 @@
             });
         }
         // an edit: checked first; with no problems, into the running program (or run again)
-        function live() {
+        // ([2026-12-18] was named live, the same as the editing-together session below: a var live = null
+        // there replaced it, so an edit never reached Error Guy or the running program)
+        function afterEdit() {
             check().then(function (list) {
                 if (list === null || list.length || !auto.checked) return;
                 if (format === 'html' || !R.update(files)) run();
@@ -1599,7 +1614,7 @@
             keepDraft();
             drawActions();
             clearTimeout(timer);
-            timer = setTimeout(live, 350);
+            timer = setTimeout(afterEdit, 350);
         }
         loadAce().then(function (ace) {
             if (!edBox.isConnected) return;
