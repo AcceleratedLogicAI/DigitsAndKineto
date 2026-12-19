@@ -1664,7 +1664,9 @@
         var toolbar = el('div', { 'class': 'cl-tools' });
         var side = el('div', { 'class': 'cl-side' }, [holder, toolbar, consoleBox]);
         var edWrap = el('div', { 'class': 'cl-edwrap' }, [FILES[format].length > 1 ? tabs : null, edBox]);
-        root.appendChild(el('div', { 'class': 'cl-bench' }, [edWrap, side]));
+        var split = el('div', { 'class': 'cl-split', role: 'separator', 'aria-orientation': 'vertical', tabindex: '0', title: 'Drag to make the program bigger or smaller (double-click: back to normal)', 'aria-label': 'Resize the program' });
+        var benchEl = el('div', { 'class': 'cl-bench' }, [edWrap, split, side]);
+        root.appendChild(benchEl);
         var below = el('div', { 'class': 'cl-below' });
         root.appendChild(below);
 
@@ -1678,10 +1680,40 @@
             var k = holder.clientWidth / canvas.w;
             f.style.width = canvas.w + 'px';
             f.style.height = canvas.h + 'px';
-            f.style.transform = k < 0.999 ? 'scale(' + k + ')' : '';
+            f.style.transform = Math.abs(k - 1) > 0.002 ? 'scale(' + k + ')' : '';
             f.style.transformOrigin = '0 0';
         }
         if (window.ResizeObserver) new ResizeObserver(fit).observe(holder);
+        // [2026-12-19] the strip between the editor and the program drags (and the arrow keys move it): the program's width is kept in
+        // this browser, and its shape stays as the canvas's
+        var SIDE_KEY = 'dk-codelab-side', SIDE_DEF = 402;
+        function setSide(px, keep) {
+            var max = Math.max(SIDE_DEF, benchEl.clientWidth - 360);
+            px = Math.max(240, Math.min(max, Math.round(px)));
+            benchEl.style.setProperty('--cl-side', px + 'px');
+            if (!keep) { try { localStorage.setItem(SIDE_KEY, String(px)); } catch (e) {} }
+            fit();
+            if (editor && editor.resize) editor.resize();
+        }
+        function sideNow() { return parseInt(benchEl.style.getPropertyValue('--cl-side'), 10) || SIDE_DEF; }
+        try { var sv = Number(localStorage.getItem(SIDE_KEY)); if (sv) setSide(sv, true); } catch (e) {}
+        split.addEventListener('pointerdown', function (e) {
+            if (e.button) return;
+            e.preventDefault();
+            split.setPointerCapture(e.pointerId);
+            benchEl.classList.add('dragging');
+            var right = benchEl.getBoundingClientRect().right, half = split.offsetWidth / 2;
+            var move = function (ev) { setSide(right - ev.clientX - half); };
+            var up = function () { benchEl.classList.remove('dragging'); split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); split.removeEventListener('pointercancel', up); };
+            split.addEventListener('pointermove', move); split.addEventListener('pointerup', up); split.addEventListener('pointercancel', up);
+        });
+        split.addEventListener('dblclick', function () { try { localStorage.removeItem(SIDE_KEY); } catch (e) {} setSide(SIDE_DEF, true); });
+        split.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowLeft') { e.preventDefault(); setSide(sideNow() + 24); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); setSide(sideNow() - 24); }
+            else if (e.key === 'Home' || e.key === 'Escape') { e.preventDefault(); try { localStorage.removeItem(SIDE_KEY); } catch (er) {} setSide(SIDE_DEF, true); }
+        });
+        if (window.ResizeObserver) new ResizeObserver(function () { setSide(sideNow(), true); }).observe(benchEl);
 
         var editor = null, sessions = {}, pickFile = null, lastGuy = '';
         var problems = [], flags = flagsOf(files.js), checks = 0;
