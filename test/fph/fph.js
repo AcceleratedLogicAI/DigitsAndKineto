@@ -13,6 +13,40 @@
     var IS_TOUCH = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : ('ontouchstart' in window);
     var unity = null;
 
+    // ---------------------------------------------------------------- sound unlock
+    // Browsers keep every AudioContext silent until the player presses something on the page.
+    // The game makes its context while it loads, long before that, and (under our touch layer)
+    // its own unlock doesn't always see the press. So: remember every AudioContext made on this
+    // page (the game's and ours) and resume them all on the first real click, tap or key, and
+    // on every press after, in case the browser suspends them again.
+    var ctxs = [];
+    (function () {
+        var Orig = window.AudioContext || window.webkitAudioContext;
+        if (!Orig) return;
+        function Wrapped(a, b) {
+            var c = (this instanceof Wrapped) ? Reflect.construct(Orig, arguments, Wrapped) : new Orig(a, b);
+            ctxs.push(c);
+            return c;
+        }
+        Wrapped.prototype = Orig.prototype;
+        Object.setPrototypeOf(Wrapped, Orig);
+        window.AudioContext = Wrapped;
+        if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
+    })();
+    window.FPH_audio = ctxs;   // (to check it from the console)
+    function unlockSound() {
+        var list = ctxs.slice();
+        try { var w = unity && unity.Module && unity.Module.WEBAudio; if (w && w.audioContext && list.indexOf(w.audioContext) < 0) list.push(w.audioContext); } catch (e) { /* fine */ }
+        for (var i = 0; i < list.length; i++) {
+            var c = list[i];
+            if (c && c.state !== 'running' && c.state !== 'closed') { try { var p = c.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* fine */ } }
+        }
+    }
+    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'keydown', 'keyup'].forEach(function (t) {
+        document.addEventListener(t, function (e) { if (e.isTrusted) unlockSound(); }, true);
+    });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) unlockSound(); });
+
     // ---------------------------------------------------------------- what the game tells us
     // The DK Web Bridge (in the Unity project) calls FPH.event(name, value). Builds without it
     // never call it: the game still plays, just without sounds and the leaderboard.
@@ -22,7 +56,7 @@
         state: state,
         on: function (fn) { listeners.push(fn); },
         event: function (name, value) {
-            if (!state.bridge) { state.bridge = true; document.body.classList.add('bridge'); fitDpr(); }
+            if (!state.bridge) { state.bridge = true; document.body.classList.add('bridge'); fitDpr(); showTurn(); }
             var v = value;
             if (typeof v === 'string' && /^[\[{]/.test(v)) { try { v = JSON.parse(v); } catch (e) { /* keep the text */ } }
             if (name === 'scene') state.scene = v;
@@ -59,13 +93,27 @@
     // 2560x1440 screen at a fixed size, so a smaller screen cut them off: it's drawn at
     // least 2560x1440 and scaled to the window. (The bridge fits them to any screen itself.)
     var NORMAL_DPR = IS_TOUCH ? Math.min(window.devicePixelRatio || 1, 1.5) : Math.min(window.devicePixelRatio || 1, 2);
+    // (a phone held upright would need a 2560 x 5500 picture for that: more than its graphics
+    // chip can draw, so the picture's size is capped at about 4.8 million pixels)
+    var MAX_PIXELS = 4.8e6;
+    // A build without the bridge has menus and a timer laid out for a wide screen, which a phone
+    // held upright cuts off: ask for the phone to be turned sideways (cheap picture meanwhile).
+    function turnNeeded() { return IS_TOUCH && !state.bridge && window.innerHeight > window.innerWidth * 1.05; }
+    var turnEl = document.createElement('div');
+    turnEl.id = 'fph-turn';
+    turnEl.innerHTML = '<svg viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="#76ff5c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="24" height="42" rx="4"/><path d="M26 56h12"/><path d="M50 22c6 3 8 9 5 15M55 37l-1-6M55 37l6-2" /></svg><b>Turn your phone sideways</b><span>Funny Physics 3D plays in landscape.</span>';
+    turnEl.style.cssText = 'position:fixed;inset:0;z-index:55;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:rgba(6,7,13,.94);color:#f4f6fb;font:15px/1.4 "Plus Jakarta Sans",system-ui,sans-serif;pointer-events:auto';
+    document.body.appendChild(turnEl);
+    function showTurn() { turnEl.style.display = turnNeeded() ? 'flex' : 'none'; }
     function fitDpr() {
         var d = state.bridge ? NORMAL_DPR : Math.max(NORMAL_DPR, 2560 / Math.max(1, window.innerWidth), 1440 / Math.max(1, window.innerHeight));
+        if (IS_TOUCH) d = turnNeeded() ? NORMAL_DPR : Math.max(NORMAL_DPR, Math.min(d, Math.sqrt(MAX_PIXELS / Math.max(1, window.innerWidth * window.innerHeight))));
         config.devicePixelRatio = d;
         if (unity && unity.Module) unity.Module.devicePixelRatio = d;
     }
-    fitDpr();
-    window.addEventListener('resize', fitDpr);
+    fitDpr(); showTurn();
+    window.addEventListener('resize', function () { fitDpr(); showTurn(); });
+    window.addEventListener('orientationchange', function () { setTimeout(function () { fitDpr(); showTurn(); }, 250); });
     var s = document.createElement('script');
     s.src = BUILD + '.loader.js';
     s.onerror = function () { showError('The game couldn’t load. Check your internet and reload the page.'); };
@@ -257,6 +305,8 @@
                     mouseEvent('mouseup', t.clientX, t.clientY, 0, 0, 0);
                     canvas.dispatchEvent(new MouseEvent('click', { clientX: t.clientX, clientY: t.clientY, bubbles: true }));
                 } else if (tap.moved < 12 && performance.now() - tap.at < 350) {
+                    mouseEvent('mousemove', t.clientX, t.clientY, 0, 0, 0);   // (the game reads where the pointer is)
+                    mouse.x = t.clientX; mouse.y = t.clientY;
                     mouseEvent('mousedown', t.clientX, t.clientY, 0, 0, 1);
                     setTimeout(function () { mouseEvent('mouseup', t.clientX, t.clientY, 0, 0, 0); }, 60);
                 }
