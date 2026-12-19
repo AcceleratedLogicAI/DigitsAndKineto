@@ -1071,8 +1071,15 @@
     // send one of your programs as an entry's docs
     function sendDialog(e, done) {
         if (!config.me) return needSignIn('Sign in to send documentation.');
-        S.call('/lab/by?id=' + config.me.id).then(function (j) {
-            var mine = j.programs.filter(function (x) { return !x.hidden && x.format === e.lib; });
+        // [2026-12-19] every page of your programs, not just the newest 30 (CoderGuy made 50 documentation programs and the list stopped at 30)
+        function allMine(pg, got) {
+            return S.call('/lab/by?id=' + config.me.id + (pg ? '&page=' + pg : '')).then(function (j) {
+                got = got.concat(j.programs || []);
+                return j.more && pg < 40 ? allMine(pg + 1, got) : got;
+            });
+        }
+        allMine(0, []).then(function (all) {
+            var mine = all.filter(function (x) { return !x.hidden && x.format === e.lib; });
             dialog('Send a program for \u201C' + e.name + '\u201D', function (box, close) {
                 if (!mine.length) {
                     box.appendChild(el('p', { 'class': 'cl-note', text: 'You have no ' + LIBNAME[e.lib] + ' programs in the lists yet. Press \u201CWrite this\u201D to make one, or show a hidden one, then come back.' }));
