@@ -173,8 +173,7 @@ window.addEventListener('message', function (e) {
 function stage(top, bar, tabs, up) {
     app.textContent = ''; hooks = []; frame = null;
     var host = el('div', { id: 'editor' });
-    var sizeBtns = ['Fill', 'Phone', 'Square', 'Wide'].map(function (n) { return el('button', { type: 'button', 'class': n === 'Fill' ? 'on' : '', text: n, title: n === 'Fill' ? 'The program fills this space' : 'Try it on a ' + n.toLowerCase() + ' screen', onclick: function (e) { sizeTo(n, e.target); } }); });
-    var out = el('div', { 'class': 'lr-out' }, [el('div', { 'class': 'lr-outbar' }, ['Try it on:'].concat(sizeBtns).concat([el('span', { 'class': 'sp' }), el('span', { id: 'pvsize' })])), el('div', { 'class': 'lr-stage' }, [el('div', { id: 'pvwrap' })])]);
+    var out = el('div', { 'class': 'lr-out' }, [el('div', { 'class': 'lr-stage' }, [el('div', { id: 'pvwrap' })])]);
     var box = el('div', { 'class': 'lr-box' }, [host, out]);
     cons = el('div', { id: 'console', 'aria-live': 'polite', text: 'Messages from your program show here.' }); lines = 0;
     (top || []).forEach(function (n) { app.appendChild(n); });
@@ -253,7 +252,7 @@ function demoLesson() {
     type('  fill(255);\n', 14);
     cap('And the circle: its middle is half the width across and half the height down. Its size is 30% of the height.', 1.2);
     type('  circle(width / 2, height / 2, height * 0.3);\n}\n', 14);
-    cap('See? Because we used width and height, it stays in the middle on any screen. Try the Phone and Wide buttons!', 4);
+    cap('See? Because we used width and height, it stays in the middle on any screen, big or small.', 4);
     cap('Now pause me, and change 0.3 to 0.6. The video is yours to edit. Press \u201CContinue the lesson\u201D when you want me again.', 6);
     return { title: 'Your first shape', start: '', events: events, caps: caps, audio: null, end: t };
 }
@@ -463,7 +462,7 @@ function showChallenge() {
         chal.top.appendChild(left); chal.top.appendChild(hint);
     }
     // the bar: Undo, Start over, the helper, Step n/m, Next
-    var say = cs.finished ? 'You did it!' : cs.pass ? 'Looks right on every screen. On to the next step!' : cs.msg ? cs.msg : cs.sizes && cs.res.every(Boolean) ? 'It looks right on some screens but not all: use width and height, not fixed pixels.' : cs.sizes ? 'Not yet. Check the list above.' : 'Checking\u2026';
+    var say = cs.finished ? 'You did it!' : cs.pass ? 'Looks right on every screen. On to the next step!' : cs.msg ? cs.msg : cs.sizes && cs.sizes.some(Boolean) && !cs.sizes.every(Boolean) ? 'It looks right here, but it would look strange on other devices (a phone, a wide screen). Numbers like 200 stay the same size; width and height change with the screen. Use them instead.' : cs.sizes ? 'Not yet. Check the list above.' : 'Checking\u2026';
     var guy = el('div', { 'class': 'lr-guy' }); guy.innerHTML = guySvg(cs.pass || cs.finished);
     chal.bar.textContent = '';
     var segs = el('div', { 'class': 'segs' }); SNOW.forEach(function (s, i) { segs.appendChild(el('i', { 'class': cs.finished || i < cs.step ? 'done' : i === cs.step ? 'now' : '' })); });
