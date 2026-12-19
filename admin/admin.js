@@ -1120,13 +1120,17 @@
         // [2026-12-18] accounts with no limit on how many programs they make (space is still limited)
         var freeBox = el('div', '');
         box.appendChild(el('h3', '', 'No program limit'));
-        box.appendChild(el('p', 'adm-small', 'Accounts here have no limit on programs, saves or documentation sends (normally 10 programs an hour and 30 a day, 60 saves an hour, 10 documentation sends an hour) and no cap on total space. They can upload 50 MB of code and pictures a day.'));
+        box.appendChild(el('p', 'adm-small', 'Accounts here have no limit on programs, saves or documentation sends (normally 10 programs an hour and 30 a day, 60 saves an hour, 10 documentation sends an hour) and no cap on total space. They can upload 50 MB of code and pictures a day. If one of them starts to act like a script (a burst of changes, the same thing again and again, machine-regular timing), the normal limits come back for a while by themselves: 15 minutes, then 2 hours, then a day.'));
         box.appendChild(freeBox);
         var showFree = function (j) {
             freeBox.innerHTML = '';
             (j.accounts || []).forEach(function (a) {
                 var row = el('div', 'adm-act');
                 row.appendChild(el('span', '', '<b>' + esc(a.name) + '</b> '));
+                if (a.script) {
+                    row.appendChild(el('span', 'adm-small', '\u26A0 looked like a script (' + esc(a.script.why) + '): limits are back for ' + Math.max(1, Math.ceil((a.script.until - Date.now()) / 60000)) + ' min '));
+                    row.appendChild(sureButton('Not a script', '', function () { adm('/lab/unlimited', { name: a.name, clear: true }).then(showFree, function (e) { note(box, (e && e.error) || 'That didn\u2019t work.'); }); }));
+                }
                 row.appendChild(sureButton('Put the limit back', '', function () { adm('/lab/unlimited', { name: a.name, on: false }).then(showFree, function (e) { note(box, (e && e.error) || 'That didn\u2019t work.'); }); }));
                 freeBox.appendChild(row);
             });
@@ -1139,6 +1143,24 @@
             freeBox.appendChild(f);
         };
         adm('/lab/unlimited').then(showFree, function () {});
+        // [2026-12-18] the site's own defence: addresses and accounts held off for hitting limits again and again
+        var guardBox = el('div', '');
+        box.appendChild(el('h3', '', 'Held off'));
+        box.appendChild(el('p', 'adm-small', 'Limits move by themselves: an address or account that keeps hitting them gets lower limits, and is held off for a while if it carries on (a minute, doubling each time; 10 minutes at most for an address). When many are hitting limits at once, the sign-in and new-account limits drop for everyone. You are never held off.'));
+        box.appendChild(guardBox);
+        var showGuard = function (g) {
+            guardBox.innerHTML = '';
+            guardBox.appendChild(el('p', 'adm-small', g.pressure < 1 ? '<b>The site is under pressure</b>: sign-in and new-account limits are at ' + Math.round(g.pressure * 100) + '%.' : 'Normal: no pressure on the limits.'));
+            (g.held || []).forEach(function (h) {
+                var row = el('div', 'adm-act');
+                row.appendChild(el('span', '', '<b>' + esc(h.who) + '</b> held for ' + h.secs + ' s '));
+                row.appendChild(sureButton('Let through', '', function () { adm('/guard', { unblock: h.who }).then(showGuard, function () {}); }));
+                guardBox.appendChild(row);
+            });
+            if (!(g.held || []).length) guardBox.appendChild(el('p', 'adm-empty', 'Nobody is held off.'));
+            if ((g.warm || []).length) guardBox.appendChild(el('p', 'adm-small', 'Getting warm: ' + g.warm.map(function (w) { return esc(w.who) + ' (' + w.heat + ')'; }).join(', ')));
+        };
+        adm('/guard', {}).then(showGuard, function () {});
         // [2026-12-17] profile pictures: none shows until it's approved here
         box.appendChild(el('h3', '', 'Profile pictures to check'));
         box.appendChild(pics);
