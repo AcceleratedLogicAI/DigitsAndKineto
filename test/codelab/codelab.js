@@ -29,7 +29,25 @@
     // script too, from another folder
     var CL = String((document.currentScript && document.currentScript.src) || location.href).replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
     var SITE = CL.replace(/codelab\/$/, '');
-    function onLab() { return new URL(CL).pathname === location.pathname; }
+    // [2026-12-19] addresses without a ?: /codelab/program/ID, /codelab/contest/ID and /codelab/subpage/NAME (the site's 404 page
+    // loads this script for them, as for /profile/NAME). The old ?p=ID and ?contest=ID still work and turn into these.
+    var PATH_RX = /\/codelab\/(program|contest|subpage)\/([^\/?#]+)\/?$/;
+    function onLab() { var p = location.pathname; return new URL(CL).pathname === p || PATH_RX.test(p); }
+    // the address's questions, with the path's program, contest or subpage as ?p=, ?contest= and ?sub=
+    function qs() {
+        var q = new URLSearchParams(location.search), m = PATH_RX.exec(location.pathname);
+        if (m) { var v = decodeURIComponent(m[2]); if (m[1] === 'program') q.set('p', v); else if (m[1] === 'contest') q.set('contest', v); else q.set('sub', v); }
+        return q;
+    }
+    // "?p=ID&spinoff=1" -> "program/ID?spinoff=1", "?contest=ID" -> "contest/ID"; anything else as it is
+    function pretty(q) {
+        if (typeof q !== 'string' || q.charAt(0) !== '?') return q;
+        var u = new URLSearchParams(q.slice(1)), key = u.get('p') ? 'p' : u.get('contest') ? 'contest' : '';
+        if (!key) return q;
+        var id = u.get(key); u.delete(key);
+        var rest = u.toString();
+        return (key === 'p' ? 'program/' : 'contest/') + encodeURIComponent(id) + (rest ? '?' + rest : '');
+    }
     function profileUrl(name) { return SITE + 'profile/' + encodeURIComponent(name); }
 
     // ---- small things ----
@@ -171,7 +189,7 @@
     var topBox = document.getElementById('cl-top'), footBox = document.getElementById('cl-foot');
     var noteCount = 0, navOn = '';
     function labLink(q, kids, attrs) {
-        var a = el('a', Object.assign({ href: CL + q, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } }, attrs || {}), kids);
+        var a = el('a', Object.assign({ href: CL + pretty(q), onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } }, attrs || {}), kids);
         return a;
     }
     function meNow() { return config.me || (S && S.player ? { name: S.player.name } : null); }
@@ -236,14 +254,14 @@
 
     // another Code Lab page (on Code Lab's own page without loading it again)
     function go(q) {
-        if (!onLab()) { location.href = CL + q; return; }
+        if (!onLab()) { location.href = CL + pretty(q); return; }
         if (leave && !leave()) return;
-        history.pushState(null, '', location.pathname + q);
+        history.pushState(null, '', CL + pretty(q));
         route();
         window.scrollTo(0, 0);
     }
     function link(q, text, cls) {
-        return el('a', { href: CL + q, 'class': cls || 'cl-link', text: text, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } });
+        return el('a', { href: CL + pretty(q), 'class': cls || 'cl-link', text: text, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } });
     }
     function backLink(q, text) { var a = link(q, text, 'cl-link cl-back-link'); a.insertBefore(svg('back'), a.firstChild); return a; }
     function bytes(files) { var n = 0; Object.keys(files).forEach(function (k) { n += new Blob([files[k]]).size; }); return n; }
@@ -853,7 +871,15 @@
     };
     var DRAFT = function (fmt) { return 'dk-codelab-draft-' + fmt; };
     function draft(fmt) { try { var d = JSON.parse(localStorage.getItem(DRAFT(fmt))); return d && typeof d === 'object' ? d : null; } catch (e) { return null; } }
-    var SIZES = [400, 500, 600];
+    var SIZES = [400, 500, 600]; // (the usual ones; any whole number from 100 to 1000 works)
+    var CANVAS_MIN = 100, CANVAS_MAX = 1000;
+    // [2026-12-19] ?width=700&height=500 (or w and h): a ProcessingJS program at that size. On a new program it is where it starts;
+    // on one that is open, it only runs at that size (not saved until you save).
+    function sizeAsked() {
+        var q = qs(), n = function (a, b) { var v = Math.floor(Number(q.get(a) || q.get(b))); return v >= CANVAS_MIN && v <= CANVAS_MAX ? v : 0; };
+        var w = n('width', 'w'), h = n('height', 'h');
+        return w || h ? { w: w, h: h } : null;
+    }
     var sameCanvas = function (a, b) { return (a ? a.w : 400) === (b ? b.w : 400) && (a ? a.h : 400) === (b ? b.h : 400); };
 
     // ---- [2026-12-17] the guidelines (Digits and Kineto's words) ----
@@ -949,7 +975,7 @@
         var cls = 'cl-doc ' + (x.doc ? 'done' : 'blank') + (x.mine === 'pending' ? ' wait' : '');
         // [2026-12-19] a documented entry goes straight to its program (one documentation each); a blank one to the page that says how to write it
         var to = x.doc ? '?p=' + x.doc.id : '?doc=' + encodeURIComponent(x.id);
-        return el('a', { 'class': cls, href: CL + to, title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } },
+        return el('a', { 'class': cls, href: CL + pretty(to), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } },
             inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]));
     }
     // the entries in groups by category, with a find box and a filter (blank / documented)
@@ -1581,7 +1607,9 @@
         var files = {};
         FILES[format].forEach(function (k) { files[k] = String(start[k] || ''); });
         // (a ProcessingJS program's canvas: 400, 500 or 600 wide and high)
-        var canvas = p ? (p.canvas || { w: 400, h: 400 }) : (start.canvas && SIZES.indexOf(start.canvas.w) >= 0 && SIZES.indexOf(start.canvas.h) >= 0 ? start.canvas : { w: 400, h: 400 });
+        var canvas = p ? (p.canvas || { w: 400, h: 400 }) : (start.canvas && start.canvas.w >= CANVAS_MIN && start.canvas.w <= CANVAS_MAX && start.canvas.h >= CANVAS_MIN && start.canvas.h <= CANVAS_MAX ? start.canvas : { w: 400, h: 400 });
+        var asked = format === 'pjs' ? sizeAsked() : null;
+        if (asked) canvas = { w: asked.w || canvas.w, h: asked.h || canvas.h };
         var dirty = false;
 
         // the top: title, author, credit
@@ -1717,7 +1745,7 @@
             });
         }
         function keepDraft() { if (!p && !tpl) { try { localStorage.setItem(DRAFT(format), JSON.stringify(Object.assign({ canvas: canvas }, files))); } catch (e) {} } }
-        function isDirty() { return !saved || FILES[format].some(function (k) { return files[k] !== saved[k]; }) || (p && format === 'pjs' && !sameCanvas(canvas, p.canvas)); }
+        function isDirty() { return !saved || FILES[format].some(function (k) { return files[k] !== saved[k]; }) || (p && format === 'pjs' && !(asked && sameCanvas(canvas, { w: asked.w || (p.canvas ? p.canvas.w : 400), h: asked.h || (p.canvas ? p.canvas.h : 400) })) && !sameCanvas(canvas, p.canvas)); }
         var timer = null;
         function changed() {
             FILES[format].forEach(function (k) { if (sessions[k]) files[k] = sessions[k].getValue(); });
@@ -1876,11 +1904,13 @@
                 m.appendChild(el('label', { 'class': 'cl-mrow' }, [wrapBox, ' Wrap long lines']));
                 if (format === 'pjs') {
                     var sel = function (k) {
-                        var s = el('select', { 'class': 'cl-input small', 'aria-label': k === 'w' ? 'Canvas width' : 'Canvas height' }, SIZES.map(function (n) { return el('option', { value: String(n), text: String(n) }); }));
+                        var s = el('input', { 'class': 'cl-input small', type: 'number', min: String(CANVAS_MIN), max: String(CANVAS_MAX), step: '10', list: 'cl-sizes', style: 'width:80px', 'aria-label': k === 'w' ? 'Canvas width' : 'Canvas height' });
                         s.value = String(canvas[k]);
                         s.addEventListener('change', function () {
+                            var nv = Math.floor(Number(s.value));
+                            if (!(nv >= CANVAS_MIN && nv <= CANVAS_MAX)) { s.value = String(canvas[k]); toast('The canvas is ' + CANVAS_MIN + ' to ' + CANVAS_MAX + ' wide and high.', true); return; }
                             canvas = { w: canvas.w, h: canvas.h };
-                            canvas[k] = Number(s.value);
+                            canvas[k] = nv;
                             dirty = isDirty();
                             keepDraft();
                             drawActions();
@@ -1888,7 +1918,8 @@
                         });
                         return s;
                     };
-                    m.appendChild(el('div', { 'class': 'cl-mrow' }, ['Canvas ', sel('w'), ' × ', sel('h')]));
+                    var dl = el('datalist', { id: 'cl-sizes' }, SIZES.map(function (n) { return el('option', { value: String(n) }); }));
+                    m.appendChild(el('div', { 'class': 'cl-mrow' }, ['Canvas ', sel('w'), ' × ', sel('h'), dl]));
                 }
                 var n = bytes(files);
                 m.appendChild(el('div', { 'class': 'cl-mrow cl-space' }, [
@@ -2817,7 +2848,7 @@
         }, function (e) { box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
     }
     function contestRow(box, k) {
-        box.appendChild(el('a', { 'class': 'cl-contest', href: location.pathname + '?contest=' + k.id, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('?contest=' + k.id); } }, [
+        box.appendChild(el('a', { 'class': 'cl-contest', href: CL + pretty('?contest=' + k.id), onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('?contest=' + k.id); } }, [
             el('div', { 'class': 't', text: k.title }),
             el('div', { 'class': 'm' }, [
                 el('span', { 'class': 'cl-tag' + (k.phase === 'signup' && !k.status ? ' open' : ''), text: statusText(k) }),
@@ -3013,18 +3044,36 @@
         if (menuOpen) menuOpen.close();
         hideHover();
         var prof = profileName();
-        var q0 = new URLSearchParams(location.search);
+        var q0 = qs();
         markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : (q0.get('docs') || q0.get('doc')) && !q0.get('new') ? 'docs' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
         if (prof !== null) return profilePage(prof);
         if (!onLab()) return; // (the site's 404 page, not a profile: nothing for Code Lab to do)
-        var q = new URLSearchParams(location.search);
+        var q = qs();
         document.title = 'Code Lab';
+        // an old ?p=ID or ?contest=ID address becomes the plain one (keeping what else is asked, and the #)
+        if (location.search && (new URLSearchParams(location.search).get('p') || new URLSearchParams(location.search).get('contest')) && !PATH_RX.test(location.pathname)) history.replaceState(null, '', CL + pretty(location.search) + location.hash);
+        // /codelab/subpage/NAME: a subpage that is a program opens its Updates; one that isn't, the profile
+        if (q.get('sub')) {
+            var sname = q.get('sub');
+            root.innerHTML = '<p class="cl-wait">Loading the subpage\u2026</p>';
+            S.call('/lab/profile?name=' + encodeURIComponent(sname)).then(function (j) {
+                var sb = j.profile && j.profile.sub;
+                if (sb && sb.pid) { history.replaceState(null, '', CL + 'program/' + sb.pid + '#updates'); route(); }
+                else location.replace(profileUrl(j.profile ? j.profile.name : sname) + '#sub');
+            }, function (e) {
+                root.innerHTML = '';
+                root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
+                root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
+                root.appendChild(backLink('', 'Browse programs'));
+            });
+            return;
+        }
         if (q.get('p')) {
             page.classList.add('is-wide');
             root.innerHTML = '<p class="cl-wait">Loading the program…</p>';
             var id = q.get('p');
             S.call('/lab/program?id=' + encodeURIComponent(id), undefined, 30000).then(function (j) {
-                if (new URLSearchParams(location.search).get('p') === id) {
+                if (qs().get('p') === id) {
                     bench(j.program);
                     // from a contest's "Spin off to enter": open the Spin-off box
                     if (q.get('spinoff') && signedIn()) setTimeout(function () {
@@ -3098,7 +3147,7 @@
             drawTop();
             pollNotes();
             if (onWho) onWho();
-            else if (!new URLSearchParams(location.search).get('p')) route();
+            else if (!qs().get('p')) route();
         }, function () {});
     });
 })();

@@ -12,12 +12,16 @@
          Lab's own look and header, and codelab.js reads the name from the address. Any other
          address that isn't there: "Not found", with the studio's look and header. -->
     <script>
-        var CL_PROFILE = /^\/profile\/[^\/]+\/?$/.test(location.pathname);
+        // [2026-12-19] /codelab/program/ID, /codelab/contest/ID and /codelab/subpage/NAME (and the same under /test) are Code Lab too:
+        // codelab.js reads them from the address, as it reads a profile's name
+        var CL_LAB = /^\/(?:test\/)?codelab\/(?:program|contest|subpage)\/[^\/]+\/?$/.test(location.pathname);
+        var CL_BASE = /^\/test\//.test(location.pathname) ? '/test' : '';
+        var CL_PROFILE = /^\/profile\/[^\/]+\/?$/.test(location.pathname) || CL_LAB;
         if (CL_PROFILE) {
             try { document.documentElement.setAttribute('data-theme', localStorage.getItem('dk-codelab-theme') === 'light' ? 'light' : 'dark'); } catch (e) {}
-            document.write('<link rel="icon" type="image/svg+xml" href="/codelab/icon.svg">' +
+            document.write('<link rel="icon" type="image/svg+xml" href="' + CL_BASE + '/codelab/icon.svg">' +
                 '<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">' +
-                '<link rel="stylesheet" href="/assets/dk-names.css"><link rel="stylesheet" href="/codelab/codelab.css">');
+                '<link rel="stylesheet" href="' + CL_BASE + '/assets/dk-names.css"><link rel="stylesheet" href="' + CL_BASE + '/codelab/codelab.css">');
         } else {
             document.title = 'Not found';
             document.write('<link rel="icon" type="image/svg+xml" href="/logo.svg">' +
@@ -40,8 +44,9 @@
 
     <script>
         if (CL_PROFILE) {
-            document.write('<script src="/assets/dk-scores.js"><\/script><script src="/assets/dk-names.js"><\/script>' +
-                '<script src="/codelab/program-store.js"><\/script><script src="/codelab/codelab.js"><\/script>');
+            if (CL_BASE) document.write('<script src="/test/assets/test-gate.js"><\/script>');
+            document.write('<script src="' + CL_BASE + '/assets/dk-scores.js"><\/script><script src="' + CL_BASE + '/assets/dk-names.js"><\/script>' +
+                '<script src="' + CL_BASE + '/codelab/program-store.js"><\/script><script src="' + CL_BASE + '/codelab/codelab.js"><\/script>');
         } else {
             // (not a profile: the page isn't here; the studio's header)
             var h = document.getElementById('cl-top');

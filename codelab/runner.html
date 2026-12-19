@@ -706,7 +706,7 @@ body.full.html { display: block; background: #fff; }
         nonce = d.nonce;
         format = d.format;
         flags = flagsOf(d.files.js);
-        if (d.canvas && [400, 500, 600].indexOf(d.canvas.w) >= 0 && [400, 500, 600].indexOf(d.canvas.h) >= 0) size = { w: d.canvas.w, h: d.canvas.h };
+        if (d.canvas && d.canvas.w >= 100 && d.canvas.w <= 1000 && d.canvas.h >= 100 && d.canvas.h <= 1000 && d.canvas.w % 1 === 0 && d.canvas.h % 1 === 0) size = { w: d.canvas.w, h: d.canvas.h }; // ([2026-12-19] any whole number from 100 to 1000)
         if (d.full) document.body.className = 'full ' + format;
         store0 = d.store && typeof d.store === 'object' ? d.store : {};
         if (format !== 'html') keep(store0, function (o) { post('store', { data: o }); });
