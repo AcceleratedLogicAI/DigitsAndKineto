@@ -32,16 +32,19 @@
     // [2026-12-19] addresses without a ?: /codelab/program/ID, /codelab/contest/ID and /codelab/subpage/NAME (the site's 404 page
     // loads this script for them, as for /profile/NAME). The old ?p=ID and ?contest=ID still work and turn into these.
     var PATH_RX = /\/codelab\/(program|contest|subpage)\/([^\/?#]+)\/?$/;
-    function onLab() { var p = location.pathname; return new URL(CL).pathname === p || PATH_RX.test(p); }
+    var CONTRIB_RX = /\/codelab\/contributors\/?$/;
+    function onLab() { var p = location.pathname; return new URL(CL).pathname === p || PATH_RX.test(p) || CONTRIB_RX.test(p); }
     // the address's questions, with the path's program, contest or subpage as ?p=, ?contest= and ?sub=
     function qs() {
         var q = new URLSearchParams(location.search), m = PATH_RX.exec(location.pathname);
+        if (CONTRIB_RX.test(location.pathname)) q.set('contributors', '1');
         if (m) { var v = decodeURIComponent(m[2]); if (m[1] === 'program') q.set('p', v); else if (m[1] === 'contest') q.set('contest', v); else q.set('sub', v); }
         return q;
     }
     // "?p=ID&spinoff=1" -> "program/ID?spinoff=1", "?contest=ID" -> "contest/ID"; anything else as it is
     function pretty(q) {
         if (typeof q !== 'string' || q.charAt(0) !== '?') return q;
+        if (q === '?contributors=1') return 'contributors';
         // (a # part, as in ?p=ID#updates, is kept as it is: it isn't part of the id)
         var hi = q.indexOf('#'), hash = hi >= 0 ? q.slice(hi) : '';
         if (hi >= 0) q = q.slice(0, hi);
@@ -260,7 +263,8 @@
             el('nav', { 'class': 'cl-nav', 'aria-label': 'Code Lab' }, [
                 labLink('', ['Browse'], { 'class': navOn === 'browse' ? 'on' : null, 'aria-current': navOn === 'browse' ? 'page' : null }),
                 labLink('?contests=1', ['Contests'], { 'class': navOn === 'contests' ? 'on' : null, 'aria-current': navOn === 'contests' ? 'page' : null }),
-                labLink('?docs=1', ['Docs'], { 'class': navOn === 'docs' ? 'on' : null, 'aria-current': navOn === 'docs' ? 'page' : null })
+                labLink('?docs=1', ['Docs'], { 'class': navOn === 'docs' ? 'on' : null, 'aria-current': navOn === 'docs' ? 'page' : null }),
+                labLink('?contributors=1', ['Contributors'], { 'class': navOn === 'contributors' ? 'on' : null, 'aria-current': navOn === 'contributors' ? 'page' : null })
             ]),
             right
         ]));
@@ -272,6 +276,7 @@
         footBox.innerHTML = '';
         footBox.appendChild(el('div', { 'class': 'cl-foot-in' }, [
             el('span', { text: 'Code Lab' }),
+            labLink('?contributors=1', ['Contributors']),
             el('a', { href: '#', text: 'Guidelines', onclick: function (e) { e.preventDefault(); dialog('Guidelines', function (b, c) { guidelines(b); b.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', 'go', c)])); }); } }),
             el('a', { href: 'https://opensource.org/licenses/MIT', target: '_blank', rel: 'noopener', text: 'Programs are under the MIT license' })
         ]));
@@ -455,7 +460,7 @@
         while (w.nextNode()) { var par = w.currentNode.parentNode; if (par.closest && !par.closest('pre, code, a') && /\bsubscribe\b/i.test(w.currentNode.nodeValue)) texts.push(w.currentNode); }
         texts.forEach(function (t) {
             var frag = document.createDocumentFragment(), parts = t.nodeValue.split(/(\bsubscribe\b)/i);
-            parts.forEach(function (s, i) { frag.appendChild(i % 2 ? el('a', { href: profileUrl(author) + '#sub', 'class': 'cl-sublink', text: s }) : document.createTextNode(s)); });
+            parts.forEach(function (s, i) { frag.appendChild(i % 2 ? el('a', { href: CL + 'subpage/' + encodeURIComponent(author), 'class': 'cl-sublink', text: s }) : document.createTextNode(s)); });
             t.parentNode.replaceChild(frag, t);
         });
     }
@@ -1138,6 +1143,49 @@
             wrap.appendChild(el('p', { 'class': 'cl-note' }, ['Every entry is a Code Lab program that explains it. Blank ones are waiting for someone to write them. ', link('?docs=1&lib=' + format, 'See all the documentation')]));
             docList(wrap, j.entries, {});
         }, function () { wrap.innerHTML = ''; docsOld(wrap, format); });
+    }
+    // ---- [2026-12-19] Contributors: who made Code Lab. The people are named here; each one's documentation is read from the docs list ----
+    var LEADS = [['Digitsofpi', 'Lead developer. Started Digits & Kineto and Code Lab.'], ['Kineto', 'Lead developer. Builds Digits & Kineto and Code Lab with Digitsofpi.']];
+    var MODS = [['FILIPE', 'Moderator. Helps keep Code Lab friendly.']];
+    function contributorsPage() {
+        page.classList.remove('is-wide');
+        document.title = 'Contributors \u00B7 Code Lab';
+        root.innerHTML = '';
+        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Contributors' }));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: 'The people who built Code Lab, keep it running and wrote its documentation. Thank you!' }));
+        var box = el('div', {});
+        root.appendChild(box);
+        box.appendChild(el('p', { 'class': 'cl-wait', text: 'Loading\u2026' }));
+        var who = LEADS.concat(MODS);
+        Promise.all(who.map(function (x) { return profileOf(x[0]).catch(function () { return null; }); }).concat([S.call('/lab/docs').then(function (j) { return j.entries || []; }, function () { return []; })])).then(function (r) {
+            box.innerHTML = '';
+            var docs = r[who.length];
+            function row(pr, name, what, extra) {
+                var left = pr ? avatar(pr, 40) : el('span', { 'class': 'cl-av', text: name.charAt(0).toUpperCase() });
+                var top = pr ? nameLink(pr) : el('b', { text: name });
+                return el('div', { 'class': 'cl-contrib' }, [left, el('div', { 'class': 'who' }, [top, el('div', { 'class': 'cl-note', text: what }), extra || null])]);
+            }
+            function section(title, rows, note) {
+                var s = el('section', { 'class': 'cl-sec' }, [el('h2', { text: title })]);
+                if (note) s.appendChild(el('p', { 'class': 'cl-note', text: note }));
+                rows.forEach(function (x) { s.appendChild(x); });
+                box.appendChild(s);
+            }
+            section('Lead developers', LEADS.map(function (x, i) { return row(r[i], x[0], x[1]); }));
+            section('Moderators', MODS.map(function (x, i) { return row(r[LEADS.length + i], x[0], x[1]); }));
+            // the documentation: each person's programs, from the entries that have one
+            var by = {};
+            docs.forEach(function (e) { if (e.doc && e.doc.author) { var k = e.doc.author.name; (by[k] = by[k] || { a: e.doc.author, list: [] }).list.push(e); } });
+            var people = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, z) { return z.list.length - a.list.length || a.a.name.localeCompare(z.a.name); });
+            var total = people.reduce(function (n, x) { return n + x.list.length; }, 0);
+            if (people.length) section('Documentation', people.map(function (x) {
+                var links = el('div', { 'class': 'cl-contrib-docs' });
+                x.list.sort(function (a, z) { return a.name.localeCompare(z.name); }).forEach(function (e) { links.appendChild(link('?p=' + e.doc.id, e.name, 'cl-link')); });
+                return row(x.a, x.a.name, x.list.length + (x.list.length === 1 ? ' documentation program' : ' documentation programs'), links);
+            }), total + ' documentation programs by ' + people.length + (people.length === 1 ? ' person' : ' people') + ', each one explaining a function or an idea. Pick one to read it.');
+            box.appendChild(el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'And everyone else' }), el('p', { 'class': 'cl-note', text: 'Everyone who reported a bug, suggested something, entered a contest, made a program or wrote a comment helped shape Code Lab. Want to help? Write the documentation for an entry that\u2019s still blank, or tell us what\u2019s missing at hello@digitsandkineto.com.' })]));
+            if (window.DKNames) DKNames.find(box);
+        });
     }
     function docsPage(q) {
         page.classList.remove('is-wide');
@@ -3266,7 +3314,7 @@
         hideHover();
         var prof = profileName();
         var q0 = qs();
-        markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : (q0.get('docs') || q0.get('doc')) && !q0.get('new') ? 'docs' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
+        markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : q0.get('contributors') ? 'contributors' : (q0.get('docs') || q0.get('doc')) && !q0.get('new') ? 'docs' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
         if (prof !== null) return profilePage(prof);
         if (!onLab()) return; // (the site's 404 page, not a profile: nothing for Code Lab to do)
         var q = qs();
@@ -3311,6 +3359,7 @@
             });
         } else if (q.get('new') && FMT[q.get('new')]) { if (q.get('doc')) docTemplatePage(q.get('new'), q.get('doc')); else bench(null, q.get('new')); }
         else if (q.get('doc')) docPage(q.get('doc'));
+        else if (q.get('contributors')) contributorsPage();
         else if (q.get('docs')) docsPage(q);
         else if (q.get('contest')) contestPage(q.get('contest'));
         else if (q.get('contests')) contestsPage();

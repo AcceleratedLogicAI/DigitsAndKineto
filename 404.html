@@ -14,7 +14,7 @@
     <script>
         // [2026-12-19] /codelab/program/ID, /codelab/contest/ID and /codelab/subpage/NAME (and the same under /test) are Code Lab too:
         // codelab.js reads them from the address, as it reads a profile's name
-        var CL_LAB = /^\/(?:test\/)?codelab\/(?:program|contest|subpage)\/[^\/]+\/?$/.test(location.pathname);
+        var CL_LAB = /^\/(?:test\/)?codelab\/(?:(?:program|contest|subpage)\/[^\/]+|contributors)\/?$/.test(location.pathname);
         var CL_BASE = /^\/test\//.test(location.pathname) ? '/test' : '';
         var CL_PROFILE = /^\/(?:test\/)?profile\/[^\/]+\/?$/.test(location.pathname) || CL_LAB; // (/test/profile/NAME too: the test copy of the site links its names there)
         if (CL_PROFILE) {
