@@ -1,0 +1,2980 @@
+// [2026-12-16] DK CODE LAB (/codelab): write programs in the browser (ProcessingJS, p5.js,
+// or HTML with CSS and JS), share them, vote, spin off and comment. The scores server keeps
+// them (/api/lab/..., scores-lab.js in Dash-Parkour), and decides everything: who owns what,
+// one vote each, the limits, the filter. This page only shows what it says.
+//
+// The programs themselves never run on this page: runner.html runs them, in an
+// <iframe sandbox="allow-scripts"> (an origin of its own, matching nothing: no D&K key, no
+// cookies, nothing of this page's). A new frame for every run. Messages from it count only if
+// they come from that frame's window and carry that run's nonce.
+//
+// Pages (?...):  (none) the lists   ?p=ID a program   ?new=pjs|p5|html a new one
+//   ?contests=1, ?contest=ID   ?notes=1 your notifications
+// [2026-12-17] The profile pages (/profile/NAME: profile/index.html and the site's 404.html)
+// run this script too: profilePage.
+(function () {
+    'use strict';
+    var S = window.DKScores;
+    var root = document.getElementById('cl');
+    var page = document.querySelector('.cl-page');
+    var ACE = 'https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.5/';
+    var FMT = { pjs: 'ProcessingJS', p5: 'p5.js', html: 'HTML' };
+    var FILES = { pjs: ['js'], p5: ['js'], html: ['html', 'css', 'js'] };
+    var FILE_NAMES = { html: 'index.html', css: 'style.css', js: 'script.js' };
+    var MAX = 1024 * 1024;
+    var config = { reasons: {}, titleMax: 80, descMax: 2000, commentMax: 1000 };
+    var leave = null; // (the open program: what to do before leaving it)
+    var onWho = null; // (the open program: signed in or out meanwhile)
+    // where Code Lab is (this script's folder) and the site's top: the profile pages run this
+    // script too, from another folder
+    var CL = String((document.currentScript && document.currentScript.src) || location.href).replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
+    var SITE = CL.replace(/codelab\/$/, '');
+    function onLab() { return new URL(CL).pathname === location.pathname; }
+    function profileUrl(name) { return SITE + 'profile/' + encodeURIComponent(name); }
+
+    // ---- small things ----
+    function el(tag, attrs, kids) {
+        var e = document.createElement(tag);
+        if (attrs) Object.keys(attrs).forEach(function (k) {
+            var v = attrs[k];
+            if (v == null || v === false) return;
+            if (k === 'text') e.textContent = v;
+            else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+            else e.setAttribute(k, v === true ? '' : v);
+        });
+        (kids || []).forEach(function (k) { if (k != null && k !== false) e.appendChild(typeof k === 'string' ? document.createTextNode(k) : k); });
+        return e;
+    }
+    function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    // [2026-12-17] icons: lines drawn in SVG, in the text's colour (no emoji: they look different
+    // on every device). Paths after Lucide (ISC license).
+    var ICONS = {
+        gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+        open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+        trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+        flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>',
+        up: '<path d="m18 15-6-6-6 6"/>',
+        down: '<path d="m6 9 6 6 6-6"/>',
+        chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+        more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+        restart: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+        back: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+        bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+        moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+        fork: '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3"/>',
+        save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
+        check: '<path d="M20 6 9 17l-5-5"/>',
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        news: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2M18 14h-8M15 18h-5M10 6h8v4h-8z"/>',
+        upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+        pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+        pin: '<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+        logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+        play: '<path d="M6 3l14 9-14 9V3z"/>',
+        search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+        eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+        hide: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.39-1.61M2 2l20 20"/>'
+    };
+    function svg(name) {
+        var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        s.setAttribute('viewBox', '0 0 24 24');
+        s.setAttribute('class', 'cl-svg');
+        s.setAttribute('aria-hidden', 'true');
+        s.setAttribute('focusable', 'false');
+        s.innerHTML = ICONS[name] || '';
+        return s;
+    }
+    function btn(label, cls, fn, icon) { return el('button', { type: 'button', 'class': 'cl-btn ' + (cls || ''), onclick: fn }, [icon ? svg(icon) : null, label]); }
+    // a button that's only an icon (its name for screen readers and on hover)
+    function iconBtn(icon, label, fn, cls) { return el('button', { type: 'button', 'class': 'cl-icon ' + (cls || ''), title: label, 'aria-label': label, onclick: fn }, [svg(icon)]); }
+    function ago(t) {
+        var s = Math.max(0, (Date.now() - t) / 1000);
+        if (s < 60) return 'just now';
+        var m = s / 60, h = m / 60, d = h / 24;
+        if (m < 60) return Math.floor(m) + ' min ago';
+        if (h < 24) return Math.floor(h) + ' h ago';
+        if (d < 30) return Math.floor(d) + (Math.floor(d) === 1 ? ' day ago' : ' days ago');
+        return new Date(t).toLocaleDateString();
+    }
+    function errText(e) { return (e && e.error) || 'Something went wrong.'; }
+    var toastTimer = null;
+    function toast(text, bad) {
+        var old = document.querySelector('.cl-toast');
+        if (old) old.remove();
+        var t = el('div', { 'class': 'cl-toast' + (bad ? ' bad' : ''), role: 'status', text: text });
+        document.body.appendChild(t);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { t.remove(); }, bad ? 6000 : 3500);
+    }
+    // a box over the page: build(box, close) fills it
+    function dialog(title, build) {
+        var back = el('div', { 'class': 'cl-back' });
+        var box = el('div', { 'class': 'cl-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, [el('h2', { text: title })]);
+        back.appendChild(box);
+        var close = function () { back.remove(); document.removeEventListener('keydown', escKey); };
+        var escKey = function (e) { if (e.key === 'Escape') close(); };
+        document.addEventListener('keydown', escKey);
+        back.addEventListener('mousedown', function (e) { if (e.target === back) close(); });
+        build(box, close);
+        document.body.appendChild(back);
+        var f = box.querySelector('input, textarea, select, button');
+        if (f) f.focus();
+        return close;
+    }
+    // a small menu under a button: build(menu, close) fills it; a click outside closes it
+    var menuOpen = null;
+    function popMenu(anchor, build, cls) {
+        if (menuOpen) { var was = menuOpen.anchor; menuOpen.close(); if (was === anchor) return; }
+        var m = el('div', { 'class': 'cl-menu ' + (cls || ''), role: 'menu' });
+        var close = function () { m.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', escKey); menuOpen = null; };
+        var out = function (e) { if (!m.contains(e.target) && !anchor.contains(e.target)) close(); };
+        var escKey = function (e) { if (e.key === 'Escape') close(); };
+        build(m, close);
+        document.body.appendChild(m);
+        var r = anchor.getBoundingClientRect(), w = m.offsetWidth;
+        m.style.top = (r.bottom + window.scrollY + 6) + 'px';
+        m.style.left = Math.max(8, Math.min(r.right + window.scrollX - w, window.scrollX + document.documentElement.clientWidth - w - 8)) + 'px';
+        document.addEventListener('mousedown', out, true);
+        document.addEventListener('keydown', escKey);
+        menuOpen = { anchor: anchor, close: close };
+        return close;
+    }
+    function menuItem(label, fn, cls, icon) { return el('button', { type: 'button', role: 'menuitem', 'class': 'cl-mi ' + (cls || ''), onclick: fn }, [icon ? svg(icon) : null, label]); }
+    function menuLink(label, href, icon, extra) { return el('a', { role: 'menuitem', 'class': 'cl-mi', href: href }, [icon ? svg(icon) : null, label, extra || null]); }
+    function signedIn() { return !!(S && S.player); }
+    function needSignIn(why) {
+        if (signedIn()) return false;
+        toast(why || 'Sign in first.');
+        if (S && S.openNameBox) S.openNameBox({ note: why });
+        return true;
+    }
+    // ---- [2026-12-17] the theme, dark or light: the page's <head> sets it before anything
+    // shows (from localStorage dk-codelab-theme); the sun / moon in the header switches it ----
+    function themeNow() { return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'; }
+    function setTheme(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        try { localStorage.setItem('dk-codelab-theme', t); } catch (e) {}
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'light' ? '#ffffff' : '#0d1017');
+        window.dispatchEvent(new CustomEvent('cl-theme', { detail: t }));
+    }
+    // wrap long lines in the editor (a setting kept on this device; off until chosen)
+    function wrapPref() { try { return localStorage.getItem('dk-codelab-wrap') === '1'; } catch (e) { return false; } }
+    function aceTheme() { return themeNow() === 'light' ? 'ace/theme/textmate' : 'ace/theme/tomorrow_night'; }
+
+    // ---- [2026-12-17] Code Lab's own header (it's a site of its own, not the studio's pages):
+    // Code Lab, Browse and Contests; New program, the theme, notifications and your name; and
+    // one button back to Digits & Kineto, at the far right. And a small foot. ----
+    var topBox = document.getElementById('cl-top'), footBox = document.getElementById('cl-foot');
+    var noteCount = 0, navOn = '';
+    function labLink(q, kids, attrs) {
+        var a = el('a', Object.assign({ href: CL + q, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } }, attrs || {}), kids);
+        return a;
+    }
+    function meNow() { return config.me || (S && S.player ? { name: S.player.name } : null); }
+    function drawTop() {
+        if (!topBox) return;
+        topBox.className = 'cl-top';
+        topBox.innerHTML = '';
+        var right = el('div', { 'class': 'cl-top-r' });
+        right.appendChild(el('button', { type: 'button', 'class': 'cl-btn go cl-new-btn', 'aria-label': 'New program', title: 'New program', onclick: newProgram }, [svg('plus'), el('span', { 'class': 'lbl', text: 'New program' })]));
+        var light = themeNow() === 'light';
+        right.appendChild(iconBtn(light ? 'moon' : 'sun', light ? 'Switch to dark mode' : 'Switch to light mode', function () { setTheme(light ? 'dark' : 'light'); drawTop(); }));
+        var me = signedIn() ? meNow() : null;
+        if (me) {
+            var n = noteCount > 99 ? '99+' : String(noteCount);
+            // ([2026-12-17] a dropdown, not a page of its own)
+            var bell = el('button', { type: 'button', 'class': 'cl-icon', title: 'Notifications', 'aria-haspopup': 'true', 'aria-label': noteCount ? n + ' new notifications' : 'Notifications', onclick: function () { notesMenu(bell); } }, [svg('bell'), noteCount ? el('span', { 'class': 'cl-badge', text: n }) : null]);
+            right.appendChild(bell);
+            var meBtn = el('button', { type: 'button', 'class': 'cl-me', 'aria-haspopup': 'true', title: me.name, onclick: function () {
+                popMenu(meBtn, function (m, close) {
+                    m.appendChild(el('div', { 'class': 'cl-mhead' }, [avatar(me, 34), el('div', {}, [el('div', { text: me.name, style: 'font-weight:800;overflow:hidden;text-overflow:ellipsis' }), el('div', { 'class': 'u', text: 'Signed in' })])]));
+                    m.appendChild(el('hr'));
+                    m.appendChild(menuLink('My profile', profileUrl(me.name), 'user'));
+                    m.appendChild(menuLink('My subpage', profileUrl(me.name) + '#sub', 'news'));
+                    m.appendChild(el('button', { type: 'button', role: 'menuitem', 'class': 'cl-mi', onclick: function () { close(); var b = topBox.querySelector('.cl-icon[aria-haspopup]'); if (b) notesMenu(b); } }, [svg('bell'), 'Notifications', noteCount ? el('b', { text: n }) : null]));
+                    m.appendChild(el('hr'));
+                    m.appendChild(menuItem('Sign out', function () { close(); if (S.signOut) S.signOut(); else if (S.openNameBox) S.openNameBox(); }, '', 'logout'));
+                });
+            } }, [avatar(me, 28), el('span', { 'class': 'nmx', text: me.name }), svg('down')]);
+            right.appendChild(meBtn);
+        } else right.appendChild(btn('Sign in', '', function () { if (S && S.openNameBox) S.openNameBox(); }));
+        right.appendChild(el('a', { 'class': 'cl-home', href: SITE, title: 'Digits & Kineto', 'aria-label': 'Digits & Kineto home page' }, [el('img', { src: SITE + 'logo.svg', alt: '', width: '24', height: '24' })]));
+        topBox.appendChild(el('div', { 'class': 'cl-top-in' }, [
+            labLink('', [el('span', { 'class': 'mark' }, [svg('code')]), 'Code Lab'], { 'class': 'cl-brand', 'aria-label': 'Code Lab: browse programs' }),
+            el('nav', { 'class': 'cl-nav', 'aria-label': 'Code Lab' }, [
+                labLink('', ['Browse'], { 'class': navOn === 'browse' ? 'on' : null, 'aria-current': navOn === 'browse' ? 'page' : null }),
+                labLink('?contests=1', ['Contests'], { 'class': navOn === 'contests' ? 'on' : null, 'aria-current': navOn === 'contests' ? 'page' : null }),
+                labLink('?docs=1', ['Docs'], { 'class': navOn === 'docs' ? 'on' : null, 'aria-current': navOn === 'docs' ? 'page' : null }),
+                el('a', { href: CL + 'learn/' }, ['Learn']) // [2026-12-19] (beta: test only)
+            ]),
+            right
+        ]));
+    }
+    function markNav(k) { if (navOn !== k) { navOn = k; drawTop(); } }
+    function drawFoot() {
+        if (!footBox) return;
+        footBox.className = 'cl-foot';
+        footBox.innerHTML = '';
+        footBox.appendChild(el('div', { 'class': 'cl-foot-in' }, [
+            el('span', { text: 'Code Lab' }),
+            el('a', { href: '#', text: 'Guidelines', onclick: function (e) { e.preventDefault(); dialog('Guidelines', function (b, c) { guidelines(b); b.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', 'go', c)])); }); } }),
+            el('a', { href: 'https://opensource.org/licenses/MIT', target: '_blank', rel: 'noopener', text: 'Programs are under the MIT license' })
+        ]));
+    }
+    // the number of new notifications, now and then
+    function pollNotes() {
+        if (!signedIn() || document.hidden) return;
+        S.call('/lab/notes/count').then(function (j) { var n = Number(j && j.unseen) || 0; if (n !== noteCount) { noteCount = n; drawTop(); } }, function () {});
+    }
+    window.addEventListener('dk-notes', function (e) { noteCount = Number(e.detail) || 0; drawTop(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) pollNotes(); });
+    setInterval(pollNotes, 90000);
+
+    // another Code Lab page (on Code Lab's own page without loading it again)
+    function go(q) {
+        if (!onLab()) { location.href = CL + q; return; }
+        if (leave && !leave()) return;
+        history.pushState(null, '', location.pathname + q);
+        route();
+        window.scrollTo(0, 0);
+    }
+    function link(q, text, cls) {
+        return el('a', { href: CL + q, 'class': cls || 'cl-link', text: text, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } });
+    }
+    function backLink(q, text) { var a = link(q, text, 'cl-link cl-back-link'); a.insertBefore(svg('back'), a.firstChild); return a; }
+    function bytes(files) { var n = 0; Object.keys(files).forEach(function (k) { n += new Blob([files[k]]).size; }); return n; }
+    function kb(n) { return n < 1024 ? n + ' bytes' : n < 1024 * 1024 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB' : (n / 1048576).toFixed(2) + ' MB'; }
+
+    // ---- [2026-12-17] people: names (display name, with the special looks and DEV / HELPER),
+    // a coloured circle for now (profile pictures later), and a card on hover ----
+    function shownName(a) { return a.display || a.name; }
+    function nameHtml(a) {
+        return window.DKNames ? DKNames.html({ name: shownName(a), key: a.name, role: a.role, dev: a.dev }) + (DKNames.tag(a) ? ' ' + DKNames.tag(a) : '') : esc(shownName(a));
+    }
+    function nameLink(a, cls) {
+        var n = el('a', { 'class': 'cl-name ' + (cls || ''), href: profileUrl(a.name), 'data-who': a.name });
+        n.innerHTML = nameHtml(a);
+        if (window.DKNames) setTimeout(function () { DKNames.find(n); }, 0);
+        return n;
+    }
+    var AV = ['#fd3a40', '#2c8aff', '#1fb57a', '#f5a623', '#9b59ff', '#ff6fb5', '#16b3c9', '#e8703a', '#6c7cff', '#c0d72f'];
+    function avatar(a, size) {
+        // [2026-12-17] a profile picture (once a moderator approved it), or a coloured circle
+        if (a.av && a.id) return el('img', { 'class': 'cl-av', src: S.api + '/api/lab/avatar?id=' + encodeURIComponent(a.id) + '&v=' + a.av, alt: '', 'aria-hidden': 'true', loading: 'lazy', style: size ? 'width:' + size + 'px;height:' + size + 'px' : null });
+        var n = Number(a.id) || 0;
+        if (!n) for (var i = 0; i < String(a.name).length; i++) n = (n * 31 + String(a.name).charCodeAt(i)) % 100003;
+        return el('span', { 'class': 'cl-av', 'aria-hidden': 'true', style: 'background:' + AV[(n * 7) % AV.length] + (size ? ';width:' + size + 'px;height:' + size + 'px' : '') });
+    }
+    var hoverCache = {}, hoverT = 0, hoverBox = null;
+    function hideHover() { if (hoverBox) hoverBox.remove(); hoverBox = null; }
+    function profileOf(name) {
+        var k = String(name).toLowerCase();
+        if (!hoverCache[k] || Date.now() - hoverCache[k].at > 60000) hoverCache[k] = { at: Date.now(), p: S.call('/lab/profile?name=' + encodeURIComponent(name)).then(function (j) { return j.profile; }, function () { delete hoverCache[k]; return null; }) };
+        return hoverCache[k].p;
+    }
+    function showHover(a) {
+        profileOf(a.getAttribute('data-who')).then(function (pr) {
+            if (!pr || !a.isConnected || !a.matches(':hover')) return;
+            hideHover();
+            var nm = el('div', { 'class': 'n' });
+            nm.innerHTML = nameHtml(pr);
+            hoverBox = el('div', { 'class': 'cl-hover', role: 'tooltip' }, [
+                el('div', { 'class': 'top' }, [avatar(pr, 38), el('div', {}, [nm, el('div', { 'class': 'u', text: '@' + pr.name })])]),
+                pr.bio ? rich(pr.bio.length > 220 ? pr.bio.slice(0, 220) + '…' : pr.bio, 'bio') : null,
+                el('div', { 'class': 'u', text: pr.programs + (pr.programs === 1 ? ' program' : ' programs') })
+            ]);
+            hoverBox.addEventListener('mouseenter', function () { clearTimeout(hoverT); });
+            hoverBox.addEventListener('mouseleave', function () { hoverT = setTimeout(hideHover, 150); });
+            document.body.appendChild(hoverBox);
+            if (window.DKNames) DKNames.find(hoverBox);
+            var r = a.getBoundingClientRect();
+            hoverBox.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - hoverBox.offsetWidth - 8)) + window.scrollX + 'px';
+            hoverBox.style.top = (r.bottom + window.scrollY + 6) + 'px';
+        });
+    }
+    document.addEventListener('mouseover', function (e) {
+        var a = e.target.closest && e.target.closest('[data-who]');
+        if (!a) return;
+        clearTimeout(hoverT);
+        hoverT = setTimeout(function () { showHover(a); }, 350);
+    });
+    document.addEventListener('mouseout', function (e) {
+        var a = e.target.closest && e.target.closest('[data-who]');
+        if (a && !a.contains(e.relatedTarget)) { clearTimeout(hoverT); hoverT = setTimeout(hideHover, 200); }
+    });
+
+    // ---- [2026-12-17] comment text: *bold* _underline_ `code` and ```code blocks```. Built as
+    // text nodes: nothing anyone writes becomes HTML ----
+    function inline(s, into) {
+        var re = /`([^`\n]+)`|(?<![\w*])\*([^*\n]+)\*(?![\w*])|(?<![\w_])_([^_\n]+)_(?![\w_])/g, last = 0, m;
+        while ((m = re.exec(s))) {
+            if (m.index > last) text(s.slice(last, m.index));
+            into.appendChild(m[1] != null ? el('code', { text: m[1] }) : m[2] != null ? el('b', { text: m[2] }) : el('u', { text: m[3] }));
+            last = re.lastIndex;
+        }
+        text(s.slice(last));
+        // (plain text, with :name: as the emoji)
+        function text(t) {
+            var at = 0, e, rx = /:([a-z0-9_+]{2,20}):/g;
+            while ((e = rx.exec(t))) {
+                if (!EMOJI[e[1]]) continue;
+                if (e.index > at) into.appendChild(document.createTextNode(t.slice(at, e.index)));
+                into.appendChild(el('span', { 'class': 'cl-emoji', title: ':' + e[1] + ':', text: EMOJI[e[1]] }));
+                at = rx.lastIndex;
+            }
+            if (at < t.length) into.appendChild(document.createTextNode(t.slice(at)));
+        }
+    }
+    // [2026-12-18] :name: in comments, descriptions and bios
+    var EMOJI = { smile: '\u{1F604}', grin: '\u{1F601}', joy: '\u{1F602}', lol: '\u{1F602}', laughing: '\u{1F606}', wink: '\u{1F609}', blush: '\u{1F60A}', heart_eyes: '\u{1F60D}', sunglasses: '\u{1F60E}', cool: '\u{1F60E}', thinking: '\u{1F914}', neutral: '\u{1F610}', sweat_smile: '\u{1F605}', cry: '\u{1F622}', sob: '\u{1F62D}', angry: '\u{1F620}', scream: '\u{1F631}', sleeping: '\u{1F634}', skull: '\u{1F480}', ghost: '\u{1F47B}', robot: '\u{1F916}', alien: '\u{1F47D}', poop: '\u{1F4A9}', clap: '\u{1F44F}', wave: '\u{1F44B}', thumbsup: '\u{1F44D}', '+1': '\u{1F44D}', thumbsdown: '\u{1F44E}', '-1': '\u{1F44E}', ok_hand: '\u{1F44C}', pray: '\u{1F64F}', muscle: '\u{1F4AA}', eyes: '\u{1F440}', heart: '\u2764\uFE0F', broken_heart: '\u{1F494}', star: '\u2B50', sparkles: '\u2728', fire: '\u{1F525}', boom: '\u{1F4A5}', zap: '\u26A1', rocket: '\u{1F680}', tada: '\u{1F389}', trophy: '\u{1F3C6}', medal: '\u{1F3C5}', crown: '\u{1F451}', gem: '\u{1F48E}', bulb: '\u{1F4A1}', computer: '\u{1F4BB}', keyboard: '\u2328\uFE0F', bug: '\u{1F41B}', cat: '\u{1F431}', dog: '\u{1F436}', pizza: '\u{1F355}', cake: '\u{1F370}', cookie: '\u{1F36A}', coffee: '\u2615', rainbow: '\u{1F308}', sun: '\u2600\uFE0F', moon: '\u{1F319}', snowflake: '\u2744\uFE0F', check: '\u2705', x: '\u274C', warning: '\u26A0\uFE0F', question: '\u2753', hundred: '\u{1F4AF}', '100': '\u{1F4AF}' };
+    function rich(text, cls) {
+        var box = el('div', { 'class': cls || 'txt' });
+        var parts = String(text).split('```');
+        parts.forEach(function (part, i) {
+            if (i % 2 && i < parts.length - 1) box.appendChild(el('pre', { 'class': 'cl-code', text: part.replace(/^[a-z]*\n/i, '').replace(/^\n|\n$/g, '') }));
+            else withLinks((i % 2 ? '```' : '') + part, box);
+        });
+        return box;
+    }
+    // [2026-12-17] links to Code Lab programs (the server keeps only those: any other link is ###)
+    // show as the program's card: its picture, title and maker
+    var PROG_LINK = /https:\/\/digitsandkineto\.com\/codelab\/\?p=([a-z0-9]{12})/g;
+    function withLinks(s, into) {
+        var last = 0, m;
+        PROG_LINK.lastIndex = 0;
+        while ((m = PROG_LINK.exec(s))) {
+            // ([2026-12-18] !link: the program's picture, which opens it, instead of its card)
+            var pic = m.index > last && s.charAt(m.index - 1) === '!';
+            // (the line break around a card is the card's own)
+            inline(s.slice(last, pic ? m.index - 1 : m.index).replace(pic ? /$^/ : /\n$/, ''), into);
+            into.appendChild(pic ? progImage(m[1]) : progLink(m[1]));
+            if (pic) { last = m.index + m[0].length; continue; }
+            last = m.index + m[0].length;
+            if (s.charAt(last) === '\n') last++;
+        }
+        inline(s.slice(last), into);
+    }
+    // [2026-12-18] the word "subscribe" in a comment is a link to the subpage of whoever wrote it
+    // (not in code or in a link already)
+    function subLinks(node, author) {
+        if (!author) return;
+        var texts = [], w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null);
+        while (w.nextNode()) { var par = w.currentNode.parentNode; if (par.closest && !par.closest('pre, code, a') && /\bsubscribe\b/i.test(w.currentNode.nodeValue)) texts.push(w.currentNode); }
+        texts.forEach(function (t) {
+            var frag = document.createDocumentFragment(), parts = t.nodeValue.split(/(\bsubscribe\b)/i);
+            parts.forEach(function (s, i) { frag.appendChild(i % 2 ? el('a', { href: profileUrl(author) + '#sub', 'class': 'cl-sublink', text: s }) : document.createTextNode(s)); });
+            t.parentNode.replaceChild(frag, t);
+        });
+    }
+    var linkCards = {}, linkWant = {}, linkT = 0;
+    function progLink(id) {
+        var a = labLink('?p=' + id, [el('span', { 'class': 'pic' }), el('span', { 'class': 'b' }, [el('span', { 'class': 't', text: 'A Code Lab program' }), el('span', { 'class': 'm', text: 'Loading…' })]), svg('open')], { 'class': 'cl-plink', 'data-plink': id });
+        if (linkCards[id] !== undefined) fillLink(a, linkCards[id]);
+        else { (linkWant[id] = linkWant[id] || []).push(a); if (!linkT) linkT = setTimeout(loadLinks, 30); }
+        return a;
+    }
+    function progImage(id) {
+        var a = labLink('?p=' + id, [], { 'class': 'cl-thumblink' });
+        a.isImg = true;
+        if (linkCards[id] !== undefined) fillLink(a, linkCards[id]);
+        else { (linkWant[id] = linkWant[id] || []).push(a); if (!linkT) linkT = setTimeout(loadLinks, 30); }
+        return a;
+    }
+    function loadLinks() {
+        linkT = 0;
+        var want = linkWant, ids = Object.keys(want);
+        linkWant = {};
+        for (var i = 0; i < ids.length; i += 20) (function (part) {
+            S.call('/lab/cards?ids=' + part.join(',')).then(function (j) {
+                part.forEach(function (id) { linkCards[id] = (j.cards && j.cards[id]) || null; want[id].forEach(function (a) { fillLink(a, linkCards[id]); }); });
+            }, function () { part.forEach(function (id) { want[id].forEach(function (a) { fillLink(a, false); }); }); });
+        })(ids.slice(i, i + 20));
+    }
+    function fillLink(a, p) {
+        if (a.isImg) {
+            a.innerHTML = '';
+            if (p && p.thumb) { a.title = p.title; a.appendChild(el('img', { src: thumbUrl(p), alt: p.title, loading: 'lazy' })); }
+            else a.textContent = p ? p.title : 'A Code Lab program';
+            return;
+        }
+        var pic = a.querySelector('.pic'), t = a.querySelector('.t'), m = a.querySelector('.m');
+        if (!p) { a.classList.add('gone'); t.textContent = p === false ? 'A Code Lab program' : 'This program is gone'; m.textContent = p === false ? 'Open it' : 'It was deleted or hidden'; return; }
+        pic.innerHTML = '';
+        pic.className = 'pic ' + p.format;
+        if (p.thumb) pic.appendChild(el('img', { src: thumbUrl(p), alt: '', loading: 'lazy' }));
+        else pic.textContent = FMT[p.format] || p.format;
+        t.textContent = p.title;
+        m.textContent = 'by ' + shownName(p.author) + ' · ' + (FMT[p.format] || p.format) + ' · ' + p.votes + (p.votes === 1 ? ' vote' : ' votes');
+    }
+    var FORMAT_HELP = '*bold*  _underline_  `code`  ```a block of code```  · links to Code Lab programs show as cards (other links aren’t allowed)';
+
+    // ---- the lists ----
+    function thumbUrl(p) { return S.api + '/api/lab/thumb?id=' + encodeURIComponent(p.id) + '&v=' + p.thumb; }
+    function card(p) {
+        var href = CL + '?p=' + p.id;
+        var open = function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go('?p=' + p.id); };
+        var art = p.thumb ? el('img', { 'class': 'art', src: thumbUrl(p), alt: '', loading: 'lazy', width: '250', height: '250' }) : el('div', { 'class': 'art ' + p.format, text: FMT[p.format] || p.format });
+        return el('div', { 'class': 'cl-card' }, [
+            el('a', { 'class': 'pic', href: href, onclick: open, tabindex: '-1', 'aria-hidden': 'true' }, [art, el('div', { 'class': 'tags' }, [
+                p.thumb ? el('span', { 'class': 'cl-tag', text: FMT[p.format] }) : null,
+                p.spinoff ? el('span', { 'class': 'cl-tag', text: 'spin-off' }) : null,
+                p.hidden ? el('span', { 'class': 'cl-tag warn', text: 'hidden' }) : null
+            ])]),
+            el('div', { 'class': 'body' }, [
+                el('a', { 'class': 't', href: href, onclick: open, text: p.title }),
+                el('div', { 'class': 'm' }, [nameLink(p.author), el('span', { 'class': 'v', title: p.votes + ' votes' }, [svg('up'), String(p.votes)])])
+            ])
+        ]);
+    }
+    // a list of programs: path gives the address for a page. [2026-12-17] The next page loads by
+    // itself as you scroll near the bottom (no More button; a browser without
+    // IntersectionObserver gets one)
+    function listInto(box, path, empty) {
+        var grid = el('div', { 'class': 'cl-grid' }), foot = el('div', { 'class': 'cl-more-wait' });
+        var n = -1, busy = false, more = true, io = null;
+        box.appendChild(grid);
+        box.appendChild(foot);
+        // (still near the bottom after a page came in: the next one)
+        function near() { return foot.isConnected && foot.offsetParent !== null && foot.getBoundingClientRect().top < window.innerHeight + 600; }
+        function load() {
+            if (busy || !more) return;
+            if (!foot.isConnected && n >= 0) { if (io) io.disconnect(); return; }
+            busy = true;
+            foot.textContent = 'Loading…';
+            var pg = n + 1;
+            S.call(path(pg)).then(function (j) {
+                busy = false;
+                n = pg;
+                more = !!j.more;
+                foot.textContent = '';
+                if (!pg && !j.programs.length) grid.replaceWith(el('p', { 'class': 'cl-empty', text: empty }));
+                j.programs.forEach(function (p) { grid.appendChild(card(p)); });
+                if (!more) { if (io) io.disconnect(); foot.remove(); }
+                else if (!io) foot.appendChild(btn('Load more', 'small', load));
+                else if (near()) load();
+            }, function (e) {
+                busy = false;
+                foot.textContent = '';
+                foot.appendChild(el('span', { text: errText(e) + ' ' }));
+                foot.appendChild(btn('Try again', 'small', load));
+            });
+        }
+        if (window.IntersectionObserver) {
+            io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) load(); }, { rootMargin: '0px 0px 600px 0px' });
+            io.observe(foot);
+        }
+        load();
+    }
+    // [2026-12-17] one New program button: which language, in a box
+    var CHOICES = [
+        ['pjs', 'ProcessingJS', 'Drawing and animation, as on Khan Academy: draw = function() { ... }'],
+        ['p5', 'p5.js', 'The Processing Foundation’s JavaScript library: setup() and draw()'],
+        ['html', 'HTML', 'A web page: HTML, CSS and JavaScript']
+    ];
+    function newProgram() {
+        dialog('New program', function (box, close) {
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'What do you want to write it in?' }));
+            box.appendChild(el('div', { 'class': 'cl-choices' }, CHOICES.map(function (c) {
+                return el('button', { type: 'button', 'class': 'cl-choice ' + c[0], onclick: function () { close(); go('?new=' + c[0]); } }, [el('b', { text: c[1] }), el('span', { text: c[2] })]);
+            })));
+        });
+    }
+    function browse(q) {
+        page.classList.remove('is-wide');
+        var sort = q.get('sort') || 'hot', find = q.get('q') || '', by = q.get('in') === 'author';
+        root.innerHTML = '';
+        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Programs' }));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: 'Write programs right in your browser, share them, and spin off each other’s. Everything here is under the MIT license, so anyone can learn from it and build on it.' }));
+        // [2026-12-17] search titles, or creators (their username or display name)
+        var input = el('input', { 'class': 'cl-input', type: 'search', placeholder: by ? 'Search creators' : 'Search programs', maxlength: '60', 'aria-label': 'Search', value: find });
+        var where = el('select', { 'class': 'cl-input', 'aria-label': 'Search in' }, [el('option', { value: 'title', text: 'Titles' }), el('option', { value: 'author', text: 'Creators' })]);
+        where.value = by ? 'author' : 'title';
+        where.addEventListener('change', function () { input.placeholder = where.value === 'author' ? 'Search creators' : 'Search programs'; if (input.value.trim()) input.form.requestSubmit(); });
+        root.appendChild(el('form', { 'class': 'cl-find', role: 'search', onsubmit: function (e) {
+            e.preventDefault();
+            var v = input.value.trim();
+            go(v ? '?q=' + encodeURIComponent(v) + (where.value === 'author' ? '&in=author' : '') : '?sort=' + sort);
+        } }, [input, where, el('button', { type: 'submit', 'class': 'cl-btn go' }, [svg('search'), 'Search'])]));
+        var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
+        [['hot', 'Hot'], ['recent', 'Recent'], ['votes', 'Top voted']].forEach(function (t) {
+            tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(!find && sort === t[0]), 'class': 'cl-tab' + (!find && sort === t[0] ? ' on' : ''), text: t[1], onclick: function () { go('?sort=' + t[0]); } }));
+        });
+        root.appendChild(tabs);
+        var box = el('div');
+        root.appendChild(box);
+        if (find) {
+            box.appendChild(el('p', { 'class': 'cl-note' }, [(by ? 'Programs by creators matching “' : 'Programs matching “') + find + '” · ', link('?sort=' + sort, 'Clear')]));
+            listInto(box, function (pg) { return '/lab/search?q=' + encodeURIComponent(find) + (by ? '&in=author' : '') + '&page=' + pg; }, 'Nothing matches that yet.');
+        } else listInto(box, function (pg) { return '/lab/list?sort=' + encodeURIComponent(sort) + '&page=' + pg; }, 'No programs yet. Make the first one!');
+    }
+    // (an old ?by= link: that person's profile)
+    function creator(id) {
+        root.innerHTML = '<p class="cl-wait">Loading…</p>';
+        S.call('/lab/by?id=' + encodeURIComponent(id)).then(function (j) { location.replace(profileUrl(j.author.name)); }, function (e) {
+            root.innerHTML = '';
+            root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not found' }));
+            root.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) }));
+        });
+    }
+
+    // ---- Ace, the editor (loaded the first time it's needed) ----
+    var aceReady = null;
+    function loadAce() {
+        if (aceReady) return aceReady;
+        aceReady = new Promise(function (ok, no) {
+            var s = document.createElement('script');
+            s.src = ACE + 'ace.js';
+            s.onload = function () { window.ace.config.set('basePath', ACE); ok(window.ace); };
+            s.onerror = function () { aceReady = null; no({ error: 'The code editor couldn’t load (offline?).' }); };
+            document.head.appendChild(s);
+        });
+        return aceReady;
+    }
+
+    // ---- Error Guy: checks the code as it's typed (JSHint, here on the page: it only reads
+    // the code, it never runs it). Strict: while he has something to say, the program keeps
+    // running the last version without problems. At the top of the code, before any code:
+    //   //ignore errors   he keeps quiet, and the code runs anyway
+    //   //forever loops   loops aren't stopped after 2.5 seconds (the runner reads this one)
+    var HINT = 'https://cdnjs.cloudflare.com/ajax/libs/jshint/2.13.6/jshint.min.js';
+    var hintReady = null;
+    function loadHint() {
+        if (hintReady) return hintReady;
+        hintReady = new Promise(function (ok, no) {
+            var s = document.createElement('script');
+            s.src = HINT;
+            s.onload = function () { ok(window.JSHINT); };
+            s.onerror = function () { hintReady = null; no(); };
+            document.head.appendChild(s);
+        });
+        return hintReady;
+    }
+    function flagsOf(src) {
+        var out = {}, block = false, lines = String(src || '').split('\n');
+        for (var i = 0; i < lines.length; i++) {
+            var l = lines[i].trim();
+            if (block) { var e = l.indexOf('*/'); if (e < 0) continue; block = false; l = l.slice(e + 2).trim(); }
+            if (!l) continue;
+            if (l.slice(0, 2) === '/*') { var e2 = l.indexOf('*/', 2); if (e2 < 0) { block = true; continue; } l = l.slice(e2 + 2).trim(); if (!l) continue; }
+            var m = /^\/\/\s*(ignore errors|forever loops)\s*$/i.exec(l);
+            if (m) { out[/ignore/i.test(m[1]) ? 'ignore' : 'forever'] = true; continue; }
+            if (l.slice(0, 2) === '//') continue;
+            break;
+        }
+        return out;
+    }
+    // the names each runtime has (the runner says, once it has loaded one; kept for next time)
+    var NAMES = {};
+    function namesOf(fmt) {
+        if (!NAMES[fmt]) { try { NAMES[fmt] = JSON.parse(localStorage.getItem('dk-codelab-names-' + fmt)); } catch (e) {} }
+        return Array.isArray(NAMES[fmt]) ? NAMES[fmt] : null;
+    }
+    function setNames(fmt, list) {
+        if (!Array.isArray(list)) return;
+        list = list.filter(function (n) { return typeof n === 'string' && /^[A-Za-z$][\w$]*$/.test(n); }).slice(0, 3000);
+        NAMES[fmt] = list;
+        try { localStorage.setItem('dk-codelab-names-' + fmt, JSON.stringify(list)); } catch (e) {}
+    }
+    var EVENT_NAMES = {
+        pjs: ['draw', 'mouseClicked', 'mousePressed', 'mouseReleased', 'mouseMoved', 'mouseDragged', 'mouseOver', 'mouseOut', 'mouseScrolled', 'keyPressed', 'keyReleased', 'keyTyped'],
+        p5: ['preload', 'setup', 'draw', 'mousePressed', 'mouseReleased', 'mouseClicked', 'mouseMoved', 'mouseDragged', 'mouseWheel', 'doubleClicked', 'keyPressed', 'keyReleased', 'keyTyped', 'touchStarted', 'touchMoved', 'touchEnded', 'windowResized'],
+        html: []
+    };
+    // (for "Did you mean ...?": names JSHint knows by itself)
+    var STANDARD = ['Math', 'Number', 'String', 'Array', 'Object', 'JSON', 'Date', 'parseInt', 'parseFloat', 'isNaN', 'Infinity', 'NaN', 'undefined', 'console', 'Boolean', 'RegExp', 'Error', 'Map', 'Set', 'Promise'];
+    var BROWSER = ['document', 'window', 'alert', 'prompt', 'confirm', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'localStorage', 'navigator', 'location', 'Image', 'Audio', 'performance', 'addEventListener', 'getComputedStyle', 'innerWidth', 'innerHeight'];
+    // (JSHint's warnings that aren't mistakes in a program like these)
+    var QUIET = ['W069', 'W083', 'W040', 'W089', 'W061', 'W079', 'W014', 'W082', 'W093', 'W086', 'W018', 'W004']; // ([2026-12-18] W004: a var again: harmless, and Khan Academy says nothing)
+    function dist(a, b) {
+        var m = a.length, n = b.length, d = [], i, j;
+        for (i = 0; i <= m; i++) d[i] = [i];
+        for (j = 0; j <= n; j++) d[0][j] = j;
+        for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        return d[m][n];
+    }
+    function suggest(name, names) {
+        var low = name.toLowerCase(), best = null, bd = name.length > 4 ? 3 : 2;
+        for (var i = 0; i < names.length; i++) {
+            if (names[i] === name) continue;
+            if (names[i].toLowerCase() === low) return names[i];
+            var dd = dist(name, names[i]);
+            if (dd < bd) { bd = dd; best = names[i]; }
+        }
+        return best;
+    }
+    function friendly(e, names) {
+        switch (e.code) {
+            case 'W033': return 'I think you forgot a semicolon (;) at the end of this line.';
+            case 'W117':
+                var s = suggest(String(e.a), names);
+                return '\u201C' + e.a + '\u201D isn\u2019t defined. ' + (s ? 'Did you mean \u201C' + s + '\u201D?' : 'Is it spelled right? If it\u2019s your own variable, make it with var first.');
+            case 'W004': return '\u201C' + e.a + '\u201D is already defined above. Leave out the var the second time.';
+            case 'W030': return 'This line doesn\u2019t do anything. Did you forget ( ) to call a function, or = to set a variable?';
+            case 'W032': return 'There\u2019s an extra semicolon here.';
+            case 'E019': return 'This ' + e.a + ' never gets closed.';
+            case 'E020': return 'I expected a ' + e.a + ' to close the ' + e.b + ' from line ' + e.c + ', but found ' + e.d + '.';
+            case 'W116': return 'I expected ' + e.a + ' here, not ' + e.b + '.';
+            case 'E030': return 'I expected something here, like a number or a name, but found ' + e.a + '.';
+            case 'W027': return 'This line never runs: it comes after ' + e.a + '.';
+            default: return String(e.reason || 'Something\u2019s wrong here.');
+        }
+    }
+    // (libs: an HTML program loads scripts from jsDelivr or GitHub, whose names Error Guy can't
+    // know, so he doesn't say a name isn't defined)
+    function lintJs(code, fmt, file, libs) {
+        var names = fmt === 'html' ? [] : namesOf(fmt);
+        var opts = { esversion: 11, undef: !!names && !libs, browser: fmt === 'html', devel: true, laxbreak: true, loopfunc: true, sub: true, evil: true, maxerr: 200 };
+        QUIET.forEach(function (c) { opts['-' + c] = true; });
+        var predef = {};
+        // ([2026-12-17] localStorage and sessionStorage: every program has its own, see program-store.js)
+        (names || []).concat(EVENT_NAMES[fmt] || [], ['localStorage', 'sessionStorage']).forEach(function (n) { predef[n] = true; });
+        try { window.JSHINT(code, opts, predef); } catch (e) { return []; }
+        var data = window.JSHINT.data() || {};
+        var mine = (data.globals || []).concat((data.functions || []).map(function (f) { return f.name; }));
+        var all = Object.keys(predef).concat(mine, fmt === 'html' ? BROWSER : [], STANDARD);
+        // ([2026-12-17] a loop's var again, as in two for (var i = 0; ...) loops: fine, it's the
+        // same variable (and Khan Academy allows it), so not said)
+        var src = code.split('\n');
+        var loopVar = function (e) {
+            if (e.code !== 'W004') return false;
+            var ln = src[e.line - 1] || '';
+            return new RegExp('\\bfor\\s*\\(\\s*var\\s+' + String(e.a).replace(/[$]/g, '\\$&') + '\\b').test(ln);
+        };
+        return (window.JSHINT.errors || []).filter(function (e) { return e && !loopVar(e); }).map(function (e) { return { file: file, line: e.line, col: e.character, text: friendly(e, all), code: e.code }; });
+    }
+    function lineAt(src, i) { var n = 1; for (var k = 0; k < i; k++) if (src.charCodeAt(k) === 10) n++; return n; }
+    // HTML: every tag closed, in the right order
+    var VOID = { area: 1, base: 1, br: 1, col: 1, embed: 1, hr: 1, img: 1, input: 1, link: 1, meta: 1, source: 1, track: 1, wbr: 1 };
+    function lintHtml(src) {
+        var out = [], stack = [], re = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(\/?)([a-zA-Z][\w-]*)\b(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>/gi, m;
+        while ((m = re.exec(src))) {
+            if (!m[2]) continue;
+            var tag = m[2].toLowerCase(), line = lineAt(src, m.index);
+            if (!m[1]) {
+                if (VOID[tag] || m[3]) continue;
+                stack.push({ tag: tag, line: line });
+                if (tag === 'script' || tag === 'style') {
+                    var end = src.toLowerCase().indexOf('</' + tag, re.lastIndex);
+                    if (end < 0) break;
+                    re.lastIndex = end;
+                }
+                continue;
+            }
+            var at = -1;
+            for (var i = stack.length - 1; i >= 0; i--) if (stack[i].tag === tag) { at = i; break; }
+            if (at < 0) { out.push({ file: 'html', line: line, text: 'This </' + tag + '> doesn\u2019t close anything: there\u2019s no <' + tag + '> open.' }); continue; }
+            for (var j = stack.length - 1; j > at; j--) out.push({ file: 'html', line: stack[j].line, text: 'This <' + stack[j].tag + '> never gets closed. Add </' + stack[j].tag + '> before the </' + tag + '> on line ' + line + '.' });
+            stack.length = at;
+        }
+        stack.forEach(function (s) { out.push({ file: 'html', line: s.line, text: 'This <' + s.tag + '> never gets closed. Add </' + s.tag + '> after what goes in it.' }); });
+        return out.sort(function (a, b) { return a.line - b.line; });
+    }
+    // CSS: { } that match, and name: value in each rule
+    function lintCss(src) {
+        var out = [], depth = 0, open = [], s = src.replace(/\/\*[\s\S]*?\*\//g, function (c) { return c.replace(/[^\n]/g, ' '); });
+        var start = 0;
+        for (var i = 0; i < s.length; i++) {
+            var ch = s[i];
+            if (ch === '{') { depth++; open.push(i); start = i + 1; }
+            else if (ch === '}') {
+                if (!depth) { out.push({ file: 'css', line: lineAt(s, i), text: 'This } doesn\u2019t close anything.' }); continue; }
+                var body = s.slice(start, i);
+                if (!/[{}]/.test(body)) body.split(';').forEach(function (part, k, all) {
+                    if (part.trim() && part.indexOf(':') < 0) out.push({ file: 'css', line: lineAt(s, start + all.slice(0, k).join(';').length + (k ? 1 : 0) + part.search(/\S/)), text: 'I expected name: value here (like color: red;). Is a colon or a semicolon missing?' });
+                });
+                depth--; open.pop(); start = i + 1;
+            }
+        }
+        open.forEach(function (i) { out.push({ file: 'css', line: lineAt(s, i), text: 'This { never gets closed.' }); });
+        return out.sort(function (a, b) { return a.line - b.line; });
+    }
+    function lint(files, fmt) {
+        return loadHint().then(function () {
+            var out = fmt === 'html' ? lintHtml(files.html || '').concat(lintCss(files.css || ''), lintJs(files.js || '', 'html', 'js', /<script[^>]*\ssrc\s*=/i.test(files.html || ''))) : lintJs(files.js || '', fmt, 'js');
+            return out.slice(0, 100);
+        }, function () { return []; });
+    }
+    // Error Guy himself, at the bottom of the editor
+    var GUY_SVG = '<svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">' +
+        '<path d="M27 14 L31 2 L34 10 L40 1 L39 15 Z" fill="#ffd166"/>' +
+        '<circle cx="32" cy="38" r="24" fill="#fd3a40"/>' +
+        '<ellipse cx="32" cy="46" rx="20" ry="13" fill="#e0262c" opacity=".45"/>' +
+        '<ellipse cx="23" cy="34" rx="7.5" ry="8.5" fill="#fff"/><ellipse cx="41" cy="34" rx="7.5" ry="8.5" fill="#fff"/>' +
+        '<circle cx="25" cy="36" r="3.6" fill="#1b1b2f"/><circle cx="43" cy="36" r="3.6" fill="#1b1b2f"/>' +
+        '<path d="M15 25 L27 21 M49 25 L37 21" stroke="#1b1b2f" stroke-width="3.2" stroke-linecap="round"/>' +
+        '<ellipse cx="32" cy="51" rx="5" ry="4.2" fill="#1b1b2f"/></svg>';
+    var FILE_LABEL = { js: 'script.js', css: 'style.css', html: 'index.html' };
+    function errorGuy(host, fmt, jump, room) {
+        var face = el('div', { 'class': 'cl-guy-face' });
+        face.innerHTML = GUY_SVG;
+        var say = el('div', { 'class': 'cl-guy-say' });
+        var box = el('div', { 'class': 'cl-guy', role: 'alert' }, [face, say]);
+        box.hidden = true;
+        host.appendChild(box);
+        return {
+            show: function (list) {
+                var pr = list[0];
+                say.innerHTML = '';
+                say.appendChild(el('b', { text: 'Error Guy' }));
+                say.appendChild(el('p', { text: (pr.line ? (fmt === 'html' ? FILE_LABEL[pr.file] + ', line ' : 'Line ') + pr.line + ': ' : '') + pr.text }));
+                var row = el('div', { 'class': 'cl-row' });
+                if (pr.line) row.appendChild(btn('Show me', 'small', function () { jump(pr); }));
+                if (list.length > 1) row.appendChild(el('span', { 'class': 'cl-note', text: (list.length - 1) + ' more after this one' }));
+                say.appendChild(row);
+                box.hidden = false;
+                if (room) room(box.offsetHeight, pr);
+            },
+            hide: function () { box.hidden = true; if (room) room(0); },
+            shown: function () { return !box.hidden; }
+        };
+    }
+
+    // ---- the program, run in the sandbox ----
+    // runner.html's text, fetched once: each run's frame is made from it (srcdoc) in the sandbox,
+    // so it has the same opaque origin as with src=, and no download each run
+    var runnerHtml = null;
+    function getRunner() {
+        if (!runnerHtml) runnerHtml = Promise.all([
+            fetch(CL + 'runner.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }),
+            fetch(CL + 'media.js', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }, function () { return ''; })
+        ]).then(function (x) { return withMedia(x[0], x[1]); }).catch(function () { runnerHtml = null; throw { error: 'The program runner couldn’t load (offline?).' }; });
+        return runnerHtml;
+    }
+    // [2026-12-17] media.js (Code Lab's own pictures and sounds) goes into the runner's page
+    function withMedia(html, media) {
+        // (a function, not a string: the text has $ in it, which replace() would read)
+        return media ? html.replace('<!--DK-MEDIA', function () { return '<script>' + media.replace(/<\/script/gi, function () { return '<\\/script'; }) + '</script><!--'; }) : html;
+    }
+    // on: { restart(), names(list), error(d), live(result), frame(iframe) }
+    // ---- [2026-12-17] each program's own localStorage: program-store.js (full.html uses it too) ----
+    var PS = window.DKProgramStore || { get: function () { return {}; }, put: function () {} };
+    var storeGet = PS.get, storePut = PS.put;
+
+    function runner(holder, consoleBox, format, on) {
+        var frame = null, nonce = '', lines = 0, shotWait = null;
+        // (its saves: at most one write every half second, and the last one when it stops)
+        var storeT = 0, storeNext = null;
+        function storeFlush() { clearTimeout(storeT); storeT = 0; if (storeNext) { storePut(storeNext.k, storeNext.d); storeNext = null; } }
+        function storeLater(d) {
+            if (!on.storeKey) return;
+            storeNext = { k: on.storeKey(), d: d };
+            if (!storeT) storeT = setTimeout(storeFlush, 500);
+        }
+        function log(text, cls) {
+            if (lines > 300) return;
+            lines++;
+            consoleBox.appendChild(el('div', { 'class': cls || '', text: text }));
+            consoleBox.scrollTop = consoleBox.scrollHeight;
+        }
+        function onMsg(e) {
+            if (!frame || e.source !== frame.contentWindow) return;
+            var d = e.data;
+            if (!d || typeof d !== 'object') return;
+            if (d.type === 'ready' && !frame.sent) {
+                frame.sent = true;
+                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, store: on.storeKey ? storeGet(on.storeKey()) : {} }, '*');
+                return;
+            }
+            if (d.nonce !== nonce) return;
+            if (d.type === 'names') { on.names(d.names); return; }
+            if (d.type === 'store') { storeLater(d.data); return; }
+            if (d.type === 'live') { if (d.result === 'rerun') on.restart(); else on.live(d.result); return; }
+            // (a thumbnail, only when one was asked for: a JPEG data: URL, nothing else)
+            if (d.type === 'shot') { if (shotWait) { var u = String(d.url || ''); shotWait(/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(u) && u.length < 90000 ? u : ''); } return; }
+            if (d.type === 'clearlogs') { consoleBox.innerHTML = ''; lines = 0; return; } // (_clearLogs())
+            if (d.type === 'log') log(String(d.text || ''), d.level === 'error' ? 'err' : d.level === 'warn' ? 'warn' : '');
+            else if (d.type === 'error') {
+                log((d.line ? (d.file === 'html' ? 'index.html' : format === 'html' ? 'script.js' : 'Line') + ' ' + d.line + ': ' : '') + String(d.message || 'Error'), 'err');
+                on.error(d);
+            } else if (d.type === 'restart' && Date.now() - frame.at > 1000) on.restart(); // (Program.restart(): at most once a second)
+        }
+        window.addEventListener('message', onMsg);
+        window.addEventListener('pagehide', storeFlush);
+        return {
+            run: function (files, canvas) {
+                storeFlush();
+                if (frame) frame.remove();
+                consoleBox.innerHTML = '';
+                lines = 0;
+                nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+                var f = frame = el('iframe', { sandbox: 'allow-scripts allow-pointer-lock', title: 'The program', referrerpolicy: 'no-referrer' });
+                f.files = JSON.parse(JSON.stringify(files));
+                f.canvas = canvas || null;
+                f.at = Date.now();
+                // ([2026-12-17] a program that sends its frame to another page or site: stopped.
+                // The frame loads once, the runner (it's put on the page with its page set, so
+                // there's no blank page first); another load is it leaving)
+                var loads = 0;
+                f.addEventListener('load', function () {
+                    if (++loads < 2 || frame !== f) return;
+                    f.remove();
+                    log('This program tried to open another page, so it was stopped. Programs stay inside Code Lab (links can’t leave it).', 'err');
+                });
+                getRunner().then(function (html) {
+                    if (frame !== f) return;
+                    f.srcdoc = html;
+                    holder.appendChild(f);
+                    if (on.frame) on.frame(f);
+                }, function (e) { log(errText(e), 'err'); });
+            },
+            // an edit, into the running program (live editing): false if there's nothing running
+            update: function (files) {
+                if (!frame || !frame.sent || !frame.contentWindow) return false;
+                frame.files = JSON.parse(JSON.stringify(files));
+                frame.contentWindow.postMessage({ type: 'update', nonce: nonce, files: frame.files }, '*');
+                return true;
+            },
+            // [2026-12-17] the program's thumbnail as it is now ('' if there's none)
+            shot: function () {
+                if (!frame || !frame.sent || !frame.contentWindow) return Promise.resolve('');
+                return new Promise(function (ok) {
+                    var t = setTimeout(function () { shotWait = null; ok(''); }, 1500);
+                    shotWait = function (u) { clearTimeout(t); shotWait = null; ok(u); };
+                    frame.contentWindow.postMessage({ type: 'shot', nonce: nonce }, '*');
+                });
+            },
+            stop: function () { storeFlush(); if (frame) frame.remove(); frame = null; window.removeEventListener('message', onMsg); }
+        };
+    }
+
+    // ---- starting code ----
+    var START = {
+        pjs: { js: 'var x = 200;\nvar speed = 3;\n\ndraw = function() {\n    background(255, 255, 255);\n    noStroke();\n    fill(44, 138, 255);\n    ellipse(x, 200, 80, 80);\n    x += speed;\n    if (x > 360 || x < 40) {\n        speed = -speed;\n    }\n    fill(253, 58, 64);\n    ellipse(mouseX, mouseY, 30, 30);\n};\n' },
+        p5: { js: 'function setup() {\n  createCanvas(400, 400);\n}\n\nfunction draw() {\n  background(240);\n  noStroke();\n  fill(44, 138, 255);\n  circle(mouseX, mouseY, 60);\n}\n' },
+        html: {
+            html: '<!DOCTYPE html>\n<html>\n<head>\n    <meta charset="utf-8">\n    <title>My page</title>\n</head>\n<body>\n    <h1>Hello!</h1>\n    <button id="go">Click me</button>\n    <p id="out"></p>\n</body>\n</html>\n',
+            css: 'body {\n    font-family: sans-serif;\n    padding: 20px;\n}\n\nh1 {\n    color: #2c8aff;\n}\n',
+            js: 'var count = 0;\ndocument.getElementById("go").addEventListener("click", function () {\n    count++;\n    document.getElementById("out").textContent = "Clicked " + count + " times";\n});\n'
+        }
+    };
+    var DRAFT = function (fmt) { return 'dk-codelab-draft-' + fmt; };
+    function draft(fmt) { try { var d = JSON.parse(localStorage.getItem(DRAFT(fmt))); return d && typeof d === 'object' ? d : null; } catch (e) { return null; } }
+    var SIZES = [400, 500, 600];
+    var sameCanvas = function (a, b) { return (a ? a.w : 400) === (b ? b.w : 400) && (a ? a.h : 400) === (b ? b.h : 400); };
+
+    // ---- [2026-12-17] the guidelines (Digits and Kineto's words) ----
+    var GUIDELINES = {
+        intro: 'In order to keep DK Code Lab a safe environment for programmers of all ages, we have below some basic guidelines to follow. Please take a moment to read them before posting a comment or program!',
+        warn: 'Programs or comments that fall into any of the following categories are subject to being hidden. Major infractions may result in a ban.',
+        parts: [
+            ['Offensive', ['Discriminatory or offensive language', 'Sexual or violent/gory content', 'Anything that could be reasonably deemed inappropriate for an educational environment.']],
+            ['Controversial topics', ['Code Lab is for coding, not for arguing. Keep politics out: no programs or comments about political parties, politicians, elections or political causes.', 'No preaching or pushing religion, and no putting down anyone’s beliefs. A passing mention (a holiday card, say) is fine; a program or comment that’s about religion isn’t.', 'Other heated debates that don’t belong in a coding community (wars in the news, culture-war topics) are off limits too.', 'Report anything like this with the reason “Politics or religion”.']],
+            ['Plagiarism', ['All programs published on DK Code Lab are under the MIT license. This means you can use other people’s code, but you must attribute them. State what parts of the code are written by them, and their name and link to the original program in the top comments.', 'If you are copying substantial portions of someone else’s code, or editing it, do so by making a spin-off.']],
+            ['AI Usage', ['DK Code Lab is meant for people to share their creations, not the creations of a machine.', 'All AI Usage must be clearly stated in the top comments, mentioning what it helped with and the model used.', 'Don’t: “Credit to AI for some debugging”', 'Do: “Credit to Anthropic’s Claude Haiku 4.5 for fixing a rendering bug from lines 120-144”', 'Any uncredited AI usage will be treated like plagiarism.']],
+            ['Disallowed functionality', ['Programs should not be built with the sole purpose of slowing down one’s computer', 'Do not attempt to bypass sandbox restrictions.', 'Programs should not automatically open links.', 'Programs should not port games they do not own.']],
+            ['Off-site links', ['All links off site should be relevant.', 'Under no circumstances is attempting to get someone’s socials allowed (minus coding related, like Github). Attempting to do so will result in an immediate ban. No exceptions.']]
+        ],
+        end: 'Thanks for helping keep DK Code Lab a safe and learning environment!'
+    };
+    function guidelines(box) {
+        box.appendChild(el('h2', { text: 'DK Code Lab guidelines' }));
+        box.appendChild(el('p', { text: GUIDELINES.intro }));
+        box.appendChild(el('p', { 'class': 'cl-warnline', text: GUIDELINES.warn }));
+        GUIDELINES.parts.forEach(function (x) {
+            box.appendChild(el('h3', { text: x[0] }));
+            box.appendChild(el('ul', {}, x[1].map(function (t) { return el('li', { text: t }); })));
+        });
+        box.appendChild(el('p', { text: GUIDELINES.end }));
+    }
+
+    // ---- [2026-12-17] documentation: docs.txt (see its top for how to add to it) ----
+    var docsReady = null;
+    function loadDocs() {
+        if (!docsReady) docsReady = fetch(CL + 'docs.txt', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+            var out = { pjs: [], p5: [], html: [] }, cat = null;
+            t.replace(/\r/g, '').split('\n').forEach(function (line) {
+                var l = line.trim();
+                if (!l || /^#(?!#)/.test(l)) return;
+                var h = /^##\s*(pjs|p5|html)\s+(.+)$/i.exec(l);
+                if (h) { cat = { name: h[2].trim(), items: [] }; out[h[1].toLowerCase()].push(cat); return; }
+                if (!cat) return;
+                var m = /^([^=|]+?)\s*(?:=\s*([a-z0-9]{12})?)?\s*(?:\|\s*(.*))?$/.exec(l);
+                if (m) cat.items.push({ name: m[1], id: m[2] || '', about: m[3] || '' });
+            });
+            return out;
+        }).catch(function () { docsReady = null; return null; });
+        return docsReady;
+    }
+    function docsOld(box, format) {
+        box.appendChild(el('h2', { text: FMT[format] + ' documentation' }));
+        var find = el('input', { 'class': 'cl-input cl-docfind', type: 'search', placeholder: 'Find a function (ellipse, fill...)', 'aria-label': 'Find in the documentation' });
+        var list = el('div', { 'class': 'cl-docs' }, [el('p', { 'class': 'cl-wait', text: 'Loading…' })]);
+        box.appendChild(find);
+        box.appendChild(list);
+        loadDocs().then(function (d) {
+            list.innerHTML = '';
+            var cats = d && d[format];
+            if (!cats || !cats.length) { list.appendChild(el('p', { 'class': 'cl-empty', text: 'Documentation for ' + FMT[format] + ' is coming soon.' })); return; }
+            var draw = function () {
+                var q = find.value.trim().toLowerCase();
+                list.innerHTML = '';
+                cats.forEach(function (c) {
+                    var items = c.items.filter(function (x) { return !q || x.name.toLowerCase().indexOf(q) >= 0; });
+                    if (!items.length) return;
+                    list.appendChild(el('section', { 'class': 'cl-doccat' }, [el('h3', { text: c.name }), el('div', { 'class': 'cl-docitems' }, items.map(function (x) {
+                        return x.id ? el('a', { 'class': 'cl-doc', href: CL + '?p=' + x.id, target: '_blank', rel: 'noopener', title: x.about || 'How to use ' + x.name }, [el('code', { text: x.name }), x.about ? el('span', { text: x.about }) : null])
+                            : el('span', { 'class': 'cl-doc soon', title: 'Coming soon' }, [el('code', { text: x.name }), el('span', { text: x.about || 'coming soon' })]);
+                    }))]));
+                });
+                if (!list.firstChild) list.appendChild(el('p', { 'class': 'cl-empty', text: 'Nothing called that yet.' }));
+            };
+            find.addEventListener('input', draw);
+            draw();
+        });
+    }
+
+    // ---- [2026-12-18] documentation, from the server: a list of entries (a function or an idea),
+    // blank until someone's program is approved as its docs. Pages: ?docs=1 (the list), ?doc=ID
+    // (an entry: its docs, how to write them), and ?new=pjs&doc=ID (the editor, with the template) ----
+    var LIBNAME = { pjs: 'ProcessingJS', p5: 'p5.js', html: 'HTML and CSS' };
+    // what the editor starts with for an entry (title, description with the parameters, commented examples)
+    function docTemplate(e) {
+        var n = e.name, jsCall = /^[A-Za-z_$][\w$]*$/.test(n) ? n : 'name';
+        var files;
+        if (e.lib === 'pjs') files = { js: '// Documentation: ' + n + '\n// ' + (e.about || 'Say in one line what it does.') + '\n//\n// Usage examples (take away the // to try one):\n//   ' + jsCall + '(a, b);\n//   ' + jsCall + '(a, b, c);\n\nbackground(255, 255, 255);\n\n// Your demo goes here: show ' + n + ' working, with a comment on each line.\n' };
+        else if (e.lib === 'p5') files = { js: '// Documentation: ' + n + '\n// ' + (e.about || 'Say in one line what it does.') + '\n//\n// Usage examples (take away the // to try one):\n//   ' + jsCall + '(a, b);\n//   ' + jsCall + '(a, b, c);\n\nfunction setup() {\n  createCanvas(400, 400);\n}\n\nfunction draw() {\n  background(240);\n  // Your demo goes here: show ' + n + ' working, with a comment on each line.\n}\n' };
+        else files = { html: '<!DOCTYPE html>\n<html>\n<head>\n    <meta charset="utf-8">\n    <title>Documentation: ' + n.replace(/[<>&]/g, '') + '</title>\n</head>\n<body>\n    <!-- Usage example: show ' + n.replace(/[<>&-]/g, '') + ' working here, with a comment on each part. -->\n</body>\n</html>\n', css: '/* Documentation: ' + n.replace(/\*\//g, '') + '\n   ' + (e.about || 'Say in one line what it does.').replace(/\*\//g, '') + '\n   Usage examples: write them as comments, then a demo below. */\n', js: '// (optional) code for your demo\n' };
+        return {
+            doc: e.id, format: e.lib, files: files,
+            title: ('Documentation: ' + n).slice(0, 80),
+            description: (n + (e.about ? ': ' + e.about : '') + '\n\nParameters:\n- (name): what it is, and what kind of value (number, color, text...)\n- (name): ...\n\nReturns: (what it gives back, or "nothing")\n\nExamples: see the comments in the code.').slice(0, 2000)
+        };
+    }
+    function docTile(x) {
+        var inner = [el('code', { text: x.name }), el('span', { text: x.about || (x.doc ? 'Documented' : 'Blank: write it!') })];
+        var cls = 'cl-doc ' + (x.doc ? 'done' : 'blank') + (x.mine === 'pending' ? ' wait' : '');
+        // [2026-12-19] a documented entry goes straight to its program (one documentation each); a blank one to the page that says how to write it
+        var to = x.doc ? '?p=' + x.doc.id : '?doc=' + encodeURIComponent(x.id);
+        return el('a', { 'class': cls, href: CL + to, title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } },
+            inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]));
+    }
+    // the entries in groups by category, with a find box and a filter (blank / documented)
+    function docList(box, entries, opts) {
+        var find = el('input', { 'class': 'cl-input cl-docfind', type: 'search', placeholder: 'Find a function (ellipse, fill...)', 'aria-label': 'Find in the documentation', value: '' });
+        var show = el('select', { 'class': 'cl-input cl-docshow', 'aria-label': 'Show' }, [el('option', { value: 'all', text: 'All entries' }), el('option', { value: 'blank', text: 'Blank ones' }), el('option', { value: 'done', text: 'Documented ones' })]);
+        var list = el('div', { 'class': 'cl-docs' });
+        box.appendChild(el('div', { 'class': 'cl-docbar' }, [find, show]));
+        box.appendChild(list);
+        var draw = function () {
+            var q = find.value.trim().toLowerCase(), f = show.value, cats = [], by = {};
+            entries.forEach(function (x) {
+                if (q && x.name.toLowerCase().indexOf(q) < 0 && (x.about || '').toLowerCase().indexOf(q) < 0) return;
+                if (f === 'blank' && x.doc) return;
+                if (f === 'done' && !x.doc) return;
+                if (!by[x.cat]) { by[x.cat] = []; cats.push(x.cat); }
+                by[x.cat].push(x);
+            });
+            list.innerHTML = '';
+            cats.forEach(function (c) { list.appendChild(el('section', { 'class': 'cl-doccat' }, [el('h3', { text: c }), el('div', { 'class': 'cl-docitems' }, by[c].map(docTile))])); });
+            if (!cats.length) list.appendChild(el('p', { 'class': 'cl-empty', text: q ? 'Nothing called that yet.' : 'Nothing here.' }));
+        };
+        find.addEventListener('input', draw);
+        show.addEventListener('change', draw);
+        draw();
+    }
+    // the Documentation tab under a program: that language's entries (docs.txt if the server can't be reached)
+    function docs(box, format) {
+        box.appendChild(el('h2', { text: LIBNAME[format] + ' documentation' }));
+        var wrap = el('div', {}, [el('p', { 'class': 'cl-wait', text: 'Loading…' })]);
+        box.appendChild(wrap);
+        S.call('/lab/docs?lib=' + format).then(function (j) {
+            wrap.innerHTML = '';
+            wrap.appendChild(el('p', { 'class': 'cl-note' }, ['Every entry is a Code Lab program that explains it. Blank ones are waiting for someone to write them. ', link('?docs=1&lib=' + format, 'See all the documentation')]));
+            docList(wrap, j.entries, {});
+        }, function () { wrap.innerHTML = ''; docsOld(wrap, format); });
+    }
+    function docsPage(q) {
+        page.classList.remove('is-wide');
+        var lib = LIBNAME[q.get('lib')] ? q.get('lib') : 'pjs';
+        document.title = 'Documentation \u00B7 Code Lab';
+        root.innerHTML = '';
+        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Documentation' }));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: 'Each entry is explained by a Code Lab program. A blank entry is waiting for you: press it, then \u201CWrite this\u201D, and a moderator checks it before it shows as the docs.' }));
+        var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
+        Object.keys(LIBNAME).forEach(function (k) { tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(lib === k), 'class': 'cl-tab' + (lib === k ? ' on' : ''), text: LIBNAME[k], onclick: function () { go('?docs=1&lib=' + k); } })); });
+        root.appendChild(tabs);
+        var top = el('div', { 'class': 'cl-docstaff' });
+        var box = el('div', {}, [el('p', { 'class': 'cl-wait', text: 'Loading…' })]);
+        root.appendChild(top);
+        root.appendChild(box);
+        S.call('/lab/docs?lib=' + lib).then(function (j) {
+            box.innerHTML = '';
+            var n = j.entries.length, d = j.entries.filter(function (x) { return x.doc; }).length;
+            box.appendChild(el('p', { 'class': 'cl-note', text: d + ' of ' + n + ' documented' + (n - d ? ', ' + (n - d) + ' blank' : '') + '.' }));
+            if (j.staff) {
+                top.appendChild(btn('Add an entry', 'go small', function () { entryDialog(null, lib, function (e) { go('?doc=' + encodeURIComponent(e.id)); }); }));
+                if (j.pending) top.appendChild(el('span', { 'class': 'cl-tag warn', text: j.pending + ' waiting for a check, in all languages' }));
+            }
+            docList(box, j.entries, {});
+            if (j.staff && j.pending) queueBox(root);
+        }, function (e) { box.innerHTML = ''; box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); docsOld(box, lib); });
+    }
+    // everything waiting for a check (staff), each with Approve and Turn down
+    function queueBox(parent) {
+        var sec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Waiting for a check' }), el('p', { 'class': 'cl-wait', text: 'Loading\u2026' })]);
+        parent.appendChild(sec);
+        S.call('/lab/docs/pending').then(function (j) {
+            sec.innerHTML = '';
+            sec.appendChild(el('h2', { text: 'Waiting for a check (' + j.pending.length + ')' }));
+            if (!j.pending.length) sec.appendChild(el('p', { 'class': 'cl-empty', text: 'Nothing waiting.' }));
+            j.pending.forEach(function (s) { sec.appendChild(subRow(s, function () { sec.remove(); queueBox(parent); }, true)); });
+        }, function (e) { sec.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+    }
+    // one submission: who, which program (opens in a new tab), and for staff the two buttons
+    function subRow(s, again, showEntry) {
+        var row = el('div', { 'class': 'cl-subrow' });
+        row.appendChild(el('div', { 'class': 'cl-subinfo' }, [
+            showEntry ? el('b', {}, [link('?doc=' + encodeURIComponent(s.entry), s.entryName || s.entry)]) : null,
+            el('span', {}, [' from ', nameLink(s.author), ' \u00B7 ' + ago(s.at) + ' \u00B7 ' + s.state]),
+            s.program ? el('a', { 'class': 'cl-link', href: CL + '?p=' + s.program.id, target: '_blank', rel: 'noopener', text: ' \u201C' + s.program.title + '\u201D (opens in a new tab)' }) : el('span', { text: ' (the program is hidden or gone)' }),
+            s.note ? el('span', { 'class': 'cl-note', text: ' \u2014 ' + s.note }) : null
+        ]));
+        if (s.state === 'pending' && again) {
+            row.appendChild(el('div', { 'class': 'cl-row' }, [
+                btn('Approve', 'go small', function () { noteDialog('Approve it', 'A note for them (optional)', 'Approve', function (note, done, fail) { S.call('/lab/docs/decide', { sid: s.id, approve: true, note: note }).then(function () { done(); toast('Approved: it\u2019s the docs now.'); again(); }, fail); }); }),
+                btn('Turn down', 'small', function () { noteDialog('Turn it down', 'Why, and what to fix (they see this)', 'Turn down', function (note, done, fail) { S.call('/lab/docs/decide', { sid: s.id, approve: false, note: note }).then(function () { done(); toast('Turned down.'); again(); }, fail); }); })
+            ]));
+        }
+        return row;
+    }
+    function noteDialog(title, label, okLabel, fn) {
+        dialog(title, function (box, close) {
+            var t = el('textarea', { 'class': 'cl-text', maxlength: '300' }), err = el('div', { 'class': 'cl-err' });
+            box.appendChild(el('label', { text: label }));
+            box.appendChild(t);
+            box.appendChild(err);
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn(okLabel, 'go', function () { fn(t.value, close, function (e) { err.textContent = errText(e); }); })]));
+        });
+    }
+    // add (e null) or change an entry: staff
+    function entryDialog(e, lib, done) {
+        dialog(e ? 'Change the entry' : 'Add an entry', function (box, close) {
+            var l = el('select', { 'class': 'cl-input' }, Object.keys(LIBNAME).map(function (k) { return el('option', { value: k, text: LIBNAME[k] }); }));
+            l.value = lib || 'pjs';
+            var n = el('input', { 'class': 'cl-input', maxlength: '40', value: e ? e.name : '', placeholder: 'ellipse, PVector, border-radius\u2026' });
+            var c = el('input', { 'class': 'cl-input', maxlength: '40', value: e ? e.cat : '', placeholder: 'Drawing shapes' });
+            var a = el('input', { 'class': 'cl-input', maxlength: '120', value: e ? e.about : '', placeholder: 'A short line: what it does (optional)' });
+            var err = el('div', { 'class': 'cl-err' });
+            if (!e) { box.appendChild(el('label', { text: 'Language' })); box.appendChild(l); }
+            box.appendChild(el('label', { text: 'Name' })); box.appendChild(n);
+            box.appendChild(el('label', { text: 'Category (it goes with the others of that name)' })); box.appendChild(c);
+            box.appendChild(el('label', { text: 'Short line' })); box.appendChild(a);
+            box.appendChild(err);
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn(e ? 'Save' : 'Add', 'go', function () {
+                var body = { name: n.value, cat: c.value, about: a.value };
+                if (e) body.id = e.id; else body.lib = l.value;
+                S.call(e ? '/lab/docs/entry/edit' : '/lab/docs/entry/new', body).then(function (j) { close(); done(j.entry); }, function (x) { err.textContent = errText(x); });
+            })]));
+        });
+    }
+    // send one of your programs as an entry's docs
+    function sendDialog(e, done) {
+        if (!config.me) return needSignIn('Sign in to send documentation.');
+        // [2026-12-19] every page of your programs, not just the newest 30 (CoderGuy made 50 documentation programs and the list stopped at 30)
+        function allMine(pg, got) {
+            return S.call('/lab/by?id=' + config.me.id + (pg ? '&page=' + pg : '')).then(function (j) {
+                got = got.concat(j.programs || []);
+                return j.more && pg < 40 ? allMine(pg + 1, got) : got;
+            });
+        }
+        allMine(0, []).then(function (all) {
+            var mine = all.filter(function (x) { return !x.hidden && x.format === e.lib; });
+            dialog('Send a program for \u201C' + e.name + '\u201D', function (box, close) {
+                if (!mine.length) {
+                    box.appendChild(el('p', { 'class': 'cl-note', text: 'You have no ' + LIBNAME[e.lib] + ' programs in the lists yet. Press \u201CWrite this\u201D to make one, or show a hidden one, then come back.' }));
+                    box.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', '', close)]));
+                    return;
+                }
+                var sel = el('select', { 'class': 'cl-input' }, mine.map(function (x) { return el('option', { value: x.id, text: x.title }); }));
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(el('label', { text: 'Your program' }));
+                box.appendChild(sel);
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'A moderator checks it before it shows as the documentation. Sending another one swaps the one that\u2019s waiting.' }));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Send it', 'go', function () {
+                    S.call('/lab/docs/submit', { entry: e.id, pid: sel.value }).then(function (r) { close(); toast(r.state === 'approved' ? 'It\u2019s the documentation now.' : 'Sent: a moderator will check it.'); done(r.entry); }, function (x) { err.textContent = errText(x); });
+                })]));
+            });
+        }, function (x) { toast(errText(x), true); });
+    }
+    function docPage(id) {
+        page.classList.remove('is-wide');
+        root.innerHTML = '<p class="cl-wait">Loading\u2026</p>';
+        S.call('/lab/docs/entry?id=' + encodeURIComponent(id)).then(function (j) { drawDoc(j.entry, j.staff); }, function (e) {
+            root.innerHTML = '';
+            root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
+            root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
+            root.appendChild(backLink('?docs=1', 'Documentation'));
+        });
+    }
+    function drawDoc(e, staff) {
+        root.innerHTML = '';
+        document.title = e.name + ' \u00B7 Documentation \u00B7 Code Lab';
+        var again = function (n) { drawDoc(n, staff); };
+        root.appendChild(el('p', {}, [backLink('?docs=1&lib=' + e.lib, LIBNAME[e.lib] + ' documentation')]));
+        root.appendChild(el('h1', { 'class': 'cl-title' }, [el('code', { text: e.name })]));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: (e.cat ? e.cat + ' \u00B7 ' : '') + LIBNAME[e.lib] + (e.about ? ' \u00B7 ' + e.about : '') }));
+        var sec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'The documentation' })]);
+        root.appendChild(sec);
+        if (e.doc) {
+            sec.appendChild(el('div', { 'class': 'cl-grid cl-docgrid' }, [card(e.doc)]));
+            sec.appendChild(el('p', { 'class': 'cl-note' }, ['Written by ', nameLink(e.doc.author), '. ', el('a', { 'class': 'cl-link', href: CL + '?p=' + e.doc.id, text: 'Open it to read the code and run the examples' }), '.']));
+        } else sec.appendChild(el('p', { 'class': 'cl-empty', text: 'Blank: nobody has written this one yet.' }));
+        var how = el('section', { 'class': 'cl-sec' }, [el('h2', { text: e.doc ? 'Write a better one' : 'Write it' })]);
+        root.appendChild(how);
+        how.appendChild(el('p', { text: 'Make a Code Lab program that explains ' + e.name + ': what it does, each parameter, and a few commented examples. \u201CWrite this\u201D opens the editor with a template (the title is \u201CDocumentation: ' + e.name + '\u201D, the description lists the parameters). When you publish it, it\u2019s sent to the moderators; when one approves it, it shows here.' }));
+        how.appendChild(el('div', { 'class': 'cl-row' }, [
+            btn('Write this', 'go', function () { go('?new=' + e.lib + '&doc=' + encodeURIComponent(e.id)); }, 'code'),
+            btn('Send a program I already made', '', function () { sendDialog(e, again); })
+        ]));
+        if (e.mine && e.mine.length) {
+            var mine = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Yours' })]);
+            root.appendChild(mine);
+            e.mine.forEach(function (s) {
+                var r = subRow(s, null, false);
+                if (s.state === 'pending') r.appendChild(btn('Take it back', 'small', function () { S.call('/lab/docs/withdraw', { sid: s.id }).then(function (j) { again(j.entry); }, function (x) { toast(errText(x), true); }); }));
+                mine.appendChild(r);
+            });
+        }
+        if (staff) {
+            var st = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Moderators' })]);
+            root.appendChild(st);
+            (e.queue || []).forEach(function (s) { st.appendChild(subRow(s, function () { docPage(e.id); }, false)); });
+            if (!(e.queue || []).length) st.appendChild(el('p', { 'class': 'cl-note', text: 'Nothing waiting for this entry.' }));
+            st.appendChild(el('div', { 'class': 'cl-row' }, [
+                btn('Change the entry', 'small', function () { entryDialog(e, e.lib, function (n) { docPage(n.id); }); }),
+                e.doc ? btn('Make it blank again', 'small', function () { if (confirm('Take away the documentation for ' + e.name + '? The program stays; the entry goes blank.')) S.call('/lab/docs/clear', { entry: e.id }).then(function (j) { again(j.entry); }, function (x) { toast(errText(x), true); }); }) : null,
+                btn('Delete the entry', 'small bad', function () { if (confirm('Delete the entry \u201C' + e.name + '\u201D and what\u2019s waiting for it?')) S.call('/lab/docs/entry/delete', { id: e.id }).then(function () { go('?docs=1&lib=' + e.lib); }, function (x) { toast(errText(x), true); }); })
+            ]));
+        }
+    }
+    // the editor with an entry's template: ?new=pjs&doc=ID
+    function docTemplatePage(fmt, id) {
+        root.innerHTML = '<p class="cl-wait">Loading\u2026</p>';
+        S.call('/lab/docs/entry?id=' + encodeURIComponent(id)).then(function (j) {
+            var t = docTemplate(j.entry);
+            if (t.format !== fmt) return go('?new=' + t.format + '&doc=' + encodeURIComponent(id));
+            bench(null, fmt, t);
+        }, function (e) { toast(errText(e), true); bench(null, fmt); });
+    }
+
+    // ---- [2026-12-17] helpers in the editor, as on Khan Academy: click a number for a slider
+    // that changes it (the program changes with it, as you type); click inside the quotes of
+    // getImage("...") or getSound("...") (ProcessingJS) for a picker of Code Lab's own pictures
+    // and sounds (media.js) ----
+    function helpers(ace, editor, box, format, fileNow) {
+        var Range = ace.require('ace/range').Range;
+        var pop = null, own = false;
+        function close() { if (pop) { pop.remove(); pop = null; } }
+        function put(node, row, col) {
+            pop = node;
+            box.appendChild(node);
+            var c = editor.renderer.textToScreenCoordinates(row, col), b = box.getBoundingClientRect();
+            var top = c.pageY - b.top + editor.renderer.lineHeight + 4;
+            if (top + node.offsetHeight > box.clientHeight - 4) top = Math.max(4, c.pageY - b.top - node.offsetHeight - 4);
+            node.style.left = Math.max(4, Math.min(c.pageX - b.left - 20, box.clientWidth - node.offsetWidth - 4)) + 'px';
+            node.style.top = top + 'px';
+        }
+        function replace(row, a, b, text) {
+            own = true;
+            editor.getSession().replace(new Range(row, a, row, b), text);
+            own = false;
+            return a + text.length;
+        }
+        // (just two small arrows over the number: drag them left or right to change it)
+        function slider(row, start, text) {
+            var v = parseFloat(text), dec = (text.split('.')[1] || '').length, step = Math.pow(10, -dec);
+            var end = start + text.length;
+            var node = el('div', { 'class': 'cl-scrub', title: 'Drag left or right', 'aria-label': 'Drag left or right to change the number' });
+            node.innerHTML = '<svg viewBox="0 0 22 10" width="22" height="10" aria-hidden="true"><path d="M5 1L1 5l4 4M17 1l4 4-4 4M1 5h20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            box.appendChild(node);
+            pop = node;
+            function place() {
+                var c = editor.renderer.textToScreenCoordinates(row, start), b = box.getBoundingClientRect();
+                var w = editor.renderer.characterWidth * (end - start);
+                node.style.left = (c.pageX - b.left + w / 2 - node.offsetWidth / 2) + 'px';
+                node.style.top = Math.max(0, c.pageY - b.top - node.offsetHeight - 1) + 'px';
+            }
+            place();
+            var x0 = 0, v0 = v, dragging = false;
+            node.addEventListener('mousedown', function (e) { e.preventDefault(); }); // (the editor keeps the focus)
+            node.addEventListener('pointerdown', function (e) {
+                e.preventDefault();
+                dragging = true; x0 = e.clientX; v0 = v;
+                node.classList.add('on');
+                try { node.setPointerCapture(e.pointerId); } catch (err) {}
+            });
+            node.addEventListener('pointermove', function (e) {
+                if (!dragging) return;
+                // (an integer: 1 for every 2 pixels; a decimal: its last digit, the same)
+                var nv = v0 + Math.round((e.clientX - x0) / 2) * step;
+                var t = nv.toFixed(dec);
+                if (/^-0(\.0*)?$/.test(t)) t = t.slice(1);
+                if (Number(t) === v) return;
+                v = Number(t);
+                end = replace(row, start, end, t);
+                place();
+            });
+            var stop = function () { dragging = false; node.classList.remove('on'); };
+            node.addEventListener('pointerup', stop);
+            node.addEventListener('pointercancel', stop);
+        }
+        // [2026-12-19] a color picker for fill(r, g, b), stroke, background, color and tint: click
+        // anywhere in the call (hue strip, then the square for how strong and how light); the numbers
+        // in the code change as you drag, and so does the program. A 4th number (see-through) gets a slider.
+        // (mode: 'call' = the numbers in fill(r, g, b); 'hex' = #f00, #ff0000, #ff000080; 'rgb' = rgb(...) or rgba(...))
+        function colorPicker(row, a, b, mode) {
+            var line = editor.getSession().getLine(row), amax = 255, hex2 = function (n) { return (n < 16 ? '0' : '') + n.toString(16); };
+            var clamp = function (x) { return Math.max(0, Math.min(255, Math.round(x) || 0)); };
+            var nums, alpha = null, txt = line.slice(a, b);
+            if (mode === 'hex') {
+                var hx = txt.slice(1);
+                if (hx.length < 6) hx = hx.split('').map(function (c) { return c + c; }).join('');
+                nums = [0, 2, 4].map(function (i) { return parseInt(hx.slice(i, i + 2), 16); });
+                if (hx.length === 8) alpha = parseInt(hx.slice(6, 8), 16);
+            } else if (mode === 'rgb') {
+                var pr = txt.slice(txt.indexOf('(') + 1, txt.lastIndexOf(')')).split(',').map(parseFloat);
+                nums = pr.slice(0, 3).map(clamp);
+                if (pr.length > 3) { alpha = Math.round(Math.max(0, Math.min(1, pr[3])) * 100); amax = 100; }
+            } else {
+                nums = txt.split(',').map(function (x) { return clamp(parseFloat(x)); });
+                if (nums.length > 3) alpha = nums[3];
+            }
+            var h = 0, sat = 0, val = 0;
+            function toHsv(r, g, bl) {
+                r /= 255; g /= 255; bl /= 255;
+                var mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), d = mx - mn;
+                var hh = d === 0 ? 0 : mx === r ? ((g - bl) / d + 6) % 6 : mx === g ? (bl - r) / d + 2 : (r - g) / d + 4;
+                return { h: hh * 60, s: mx === 0 ? 0 : d / mx, v: mx };
+            }
+            function toRgb(hh, ss, vv) {
+                var c = vv * ss, x = c * (1 - Math.abs((hh / 60) % 2 - 1)), m = vv - c, p = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.min(5, Math.floor(hh / 60))];
+                return p.map(function (t) { return Math.round((t + m) * 255); });
+            }
+            var hv = toHsv(nums[0], nums[1], nums[2]);
+            h = hv.h; sat = hv.s; val = hv.v;
+            var W = 200, H = 120;
+            var node = el('div', { 'class': 'cl-pop cl-colorpick', role: 'dialog', 'aria-label': 'Pick a color' });
+            var sv = el('canvas', { width: String(W), height: String(H), 'class': 'cl-cp-sv' });
+            var hue = el('input', { type: 'range', min: '0', max: '359', value: String(Math.round(h)), 'class': 'cl-cp-hue', 'aria-label': 'Color' });
+            var chip = el('span', { 'class': 'cl-cp-chip' }), label = el('span', { 'class': 'cl-cp-text' });
+            var alp = null;
+            node.appendChild(sv); node.appendChild(hue);
+            if (alpha !== null) { alp = el('input', { type: 'range', min: '0', max: String(amax), value: String(alpha), 'class': 'cl-cp-alpha', 'aria-label': 'See-through' }); node.appendChild(alp); }
+            node.appendChild(el('div', { 'class': 'cl-cp-row' }, [chip, label]));
+            var g = sv.getContext('2d');
+            function paint() {
+                var gh = g.createLinearGradient(0, 0, W, 0);
+                gh.addColorStop(0, '#fff'); gh.addColorStop(1, 'rgb(' + toRgb(h, 1, 1).join(',') + ')');
+                g.fillStyle = gh; g.fillRect(0, 0, W, H);
+                var gv = g.createLinearGradient(0, 0, 0, H);
+                gv.addColorStop(0, 'rgba(0,0,0,0)'); gv.addColorStop(1, '#000');
+                g.fillStyle = gv; g.fillRect(0, 0, W, H);
+                var x = sat * W, y = (1 - val) * H;
+                g.beginPath(); g.arc(x, y, 6, 0, 7); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+                g.beginPath(); g.arc(x, y, 7.5, 0, 7); g.lineWidth = 1; g.strokeStyle = '#000'; g.stroke();
+            }
+            function apply() {
+                var rgb = toRgb(h, sat, val), t;
+                if (mode === 'hex') t = '#' + rgb.map(hex2).join('') + (alp ? hex2(Number(alp.value)) : '');
+                else if (mode === 'rgb') t = alp ? 'rgba(' + rgb.join(', ') + ', ' + Number(alp.value) / 100 + ')' : 'rgb(' + rgb.join(', ') + ')';
+                else { if (alp) rgb.push(Number(alp.value)); t = rgb.join(', '); }
+                b = replace(row, a, b, t);
+                chip.style.background = 'rgb(' + rgb.slice(0, 3).join(',') + ')';
+                label.textContent = t;
+                paint();
+            }
+            var drag = false;
+            function at(e) {
+                var r = sv.getBoundingClientRect();
+                sat = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+                val = 1 - Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+                apply();
+            }
+            sv.addEventListener('mousedown', function (e) { e.preventDefault(); });
+            sv.addEventListener('pointerdown', function (e) { e.preventDefault(); drag = true; try { sv.setPointerCapture(e.pointerId); } catch (err) {} at(e); });
+            sv.addEventListener('pointermove', function (e) { if (drag) at(e); });
+            sv.addEventListener('pointerup', function () { drag = false; });
+            sv.addEventListener('pointercancel', function () { drag = false; });
+            hue.addEventListener('input', function () { h = Number(hue.value); apply(); });
+            if (alp) alp.addEventListener('input', apply);
+            chip.style.background = 'rgb(' + nums.slice(0, 3).join(',') + ')';
+            label.textContent = txt;
+            paint();
+            put(node, row, a);
+        }
+        function picker(kind, row, a, b, now, closed) {
+            var M = window.DKMedia;
+            if (!M) return;
+            var node = el('div', { 'class': 'cl-pop cl-pick', role: 'dialog', 'aria-label': kind === 'img' ? 'Pick a picture' : 'Pick a sound' });
+            var choose = function (name) { replace(row, a, b, name + (closed ? '' : '"')); close(); editor.focus(); };
+            node.appendChild(el('div', { 'class': 'cl-pick-head', text: kind === 'img' ? 'Pick a picture' : 'Pick a sound (press play to hear it)' }));
+            var list = kind === 'img' ? M.images : M.sounds, group = '';
+            var grid = null;
+            list.forEach(function (x) {
+                var g = x.name.split('/')[0];
+                if (g !== group) { group = g; node.appendChild(el('div', { 'class': 'cl-pick-group', text: g })); grid = el('div', { 'class': kind === 'img' ? 'cl-pick-grid' : 'cl-pick-list' }); node.appendChild(grid); }
+                if (kind === 'img') {
+                    var c = M.canvas(x.name), t = el('canvas', { width: '56', height: '56' });
+                    var k = Math.min(56 / c.width, 56 / c.height), tg = t.getContext('2d');
+                    tg.drawImage(c, (56 - c.width * k) / 2, (56 - c.height * k) / 2, c.width * k, c.height * k);
+                    grid.appendChild(el('button', { type: 'button', 'class': 'cl-pick-item' + (x.name === now ? ' on' : ''), title: x.about + ' (' + x.w + ' × ' + x.h + ')', onclick: function () { choose(x.name); } }, [t, el('span', { text: x.name.split('/')[1] })]));
+                } else grid.appendChild(el('div', { 'class': 'cl-pick-snd' + (x.name === now ? ' on' : '') }, [
+                    iconBtn('play', 'Play ' + x.about, function () { M.play(x.name); }),
+                    el('button', { type: 'button', 'class': 'cl-pick-name', title: x.about, onclick: function () { choose(x.name); } }, [x.name])
+                ]));
+            });
+            put(node, row, a);
+        }
+        editor.on('click', function () {
+            setTimeout(function () {
+                close();
+                var k = fileNow(), isJs = k === 'js';
+                if (!k) return;
+                var pos = editor.getCursorPosition(), line = editor.getSession().getLine(pos.row);
+                if (!editor.getSelection().isEmpty()) return;
+                // inside getImage("...") or getSound("...")
+                if (isJs && format === 'pjs') {
+                    var re = /\b(getImage|getSound)\s*\(\s*(["'])([^"'\n]*)(["']?)/g, m;
+                    while ((m = re.exec(line))) {
+                        var qa = m.index + m[0].indexOf(m[2]) + 1, qb = qa + m[3].length;
+                        if (pos.column >= qa && pos.column <= qb) return picker(m[1] === 'getImage' ? 'img' : 'snd', pos.row, qa, qb, m[3], !!m[4]);
+                    }
+                }
+                // on a number (not in a comment or a string: Ace's tokens say)
+                var isNum = function (t) { return t && /numeric/.test(t.type) && /^\d*\.?\d+$/.test(t.value) ? t : null; };
+                var tok = isNum(editor.getSession().getTokenAt(pos.row, pos.column)) || isNum(editor.getSession().getTokenAt(pos.row, pos.column + 1));
+                // a color written as #f00, #ff0000 or rgb(255, 0, 0): in CSS anywhere, in HTML next to color, background, style...,
+                // in JavaScript inside quotes (an #id or a link to #section is not a color)
+                var tre = /#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3,4}\b|rgba?\(\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*(?:,\s*(?:0|1|0?\.\d+|1\.0+)\s*)?\)/g, tm;
+                while ((tm = tre.exec(line))) {
+                    var ta = tm.index, tb = ta + tm[0].length;
+                    if (pos.column < ta || pos.column > tb) continue;
+                    var hexy = tm[0].charAt(0) === '#', before = line.slice(0, ta);
+                    if (hexy && (/\w$/.test(before) || (k === 'js' && !/["'`]$/.test(before)) || (k === 'html' && !/(color|background|style|fill|stroke|border|bgcolor)[^<>]*$/i.test(before)))) continue;
+                    return colorPicker(pos.row, ta, tb, hexy ? 'hex' : 'rgb');
+                }
+                if (!isJs) return;
+                // a color: fill(255, 0, 0) and the like, anywhere in the call (numbers too)
+                var cre = /\b(fill|stroke|background|color|tint)(\s*\(\s*)(\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?(?:\s*,\s*\d{1,3}(?:\.\d+)?)?)(\s*\))/g, cm;
+                while ((cm = cre.exec(line))) {
+                    var ca = cm.index + cm[1].length + cm[2].length, cb = ca + cm[3].length;
+                    if (pos.column >= cm.index && pos.column <= cb + cm[4].length) return colorPicker(pos.row, ca, cb, 'call');
+                }
+                if (!tok) return;
+                var start = tok.start, text = tok.value;
+                if (line.charAt(start - 1) === '-' && !/[\w)\]]\s*$/.test(line.slice(0, start - 1))) { start--; text = '-' + text; }
+                slider(pos.row, start, text);
+            }, 0);
+        });
+        editor.on('change', function () { if (!own) close(); });
+        editor.on('changeSession', close);
+        editor.on('blur', function () { setTimeout(function () { if (pop && !pop.contains(document.activeElement)) close(); }, 150); });
+        box.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop) { close(); editor.focus(); } });
+        document.addEventListener('mousedown', function (e) { if (pop && !pop.contains(e.target) && !box.querySelector('.cl-editor').contains(e.target)) close(); });
+    }
+
+    // ---- [2026-12-17] LIVE EDITING: a program's owner and the people they let edit it type in
+    // it together. The server keeps the text everyone shares (scores-lab.js, "live editing"):
+    // each change goes there as steps (insert or delete, by character), and comes back to the
+    // others. Changes made at the same time are merged the same way here and there
+    // (xf: the same code as dash-server/scores-ot.js: change both together) ----
+    var OTX = (function () {
+        function after(a, b, aWins) {
+            if (a.f !== b.f) return [a];
+            if (b.i !== undefined) {
+                var n = b.i.length;
+                if (a.i !== undefined) return [a.p < b.p || (a.p === b.p && aWins) ? a : { f: a.f, p: a.p + n, i: a.i }];
+                if (b.p <= a.p) return [{ f: a.f, p: a.p + n, d: a.d }];
+                if (b.p >= a.p + a.d) return [a];
+                var first = b.p - a.p;
+                return [{ f: a.f, p: a.p, d: first }, { f: a.f, p: a.p + n, d: a.d - first }];
+            }
+            var at = function (x) { return x <= b.p ? x : x >= b.p + b.d ? x - b.d : b.p; };
+            if (a.i !== undefined) return [{ f: a.f, p: at(a.p), i: a.i }];
+            var st = at(a.p), en = at(a.p + a.d);
+            return en > st ? [{ f: a.f, p: st, d: en - st }] : [];
+        }
+        function xf(A, B, aWins) {
+            if (!A.length || !B.length) return [A, B];
+            if (A.length > 1) { var x = xf([A[0]], B, aWins), y = xf(A.slice(1), x[1], aWins); return [x[0].concat(y[0]), y[1]]; }
+            if (B.length > 1) { var u = xf(A, [B[0]], aWins), v = xf(u[0], B.slice(1), aWins); return [v[0], u[1].concat(v[1])]; }
+            return [after(A[0], B[0], aWins), after(B[0], A[0], !aWins)];
+        }
+        return { xf: xf };
+    })();
+    var LIVE_COLORS = 6;
+    // o: { id, sessions, editor, Range, cursor(), people(list), saved(info), ended(text) }
+    function liveSession(o) {
+        var cid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36), seq = 0;
+        var rev = -1, pv = 0, pending = null, pendingSeq = 0, buffer = [], applying = false, stopped = false;
+        var flushT = 0, curT = 0, lastCur = '', savedV = 0, marks = [];
+        var meId = config.me ? config.me.id : 0;
+        // a change typed here: a step, sent soon (with the others typed meanwhile)
+        function local(k, d) {
+            if (applying || stopped || rev < 0) return;
+            var doc = o.sessions[k].getDocument(), text = d.lines.join(doc.getNewLineCharacter());
+            if (!text.length) return;
+            var at = doc.positionToIndex(d.start);
+            buffer.push(d.action === 'insert' ? { f: k, p: at, i: text } : { f: k, p: at, d: text.length });
+            if (!flushT) flushT = setTimeout(flush, 40);
+        }
+        function flush() {
+            flushT = 0;
+            if (stopped || pending || !buffer.length || rev < 0) return;
+            pending = buffer; buffer = []; pendingSeq = ++seq;
+            send({ id: o.id, rev: rev, cid: cid, seq: pendingSeq, ops: pending, cur: o.cursor() });
+        }
+        function send(body) {
+            S.call('/lab/live/op', body, 30000).then(function () {}, function (e) {
+                if (stopped) return;
+                if (e && e.noAccess) return end(errText(e));
+                if (e && (e.reset || e.tooBig)) return join(e.tooBig ? errText(e) : 'Your last change didn’t fit with the others’, so the code was reloaded from the live session.');
+                // (no answer: the same change again: the server takes it once)
+                setTimeout(function () { if (!stopped && pending && pendingSeq === body.seq) send(body); }, 2000);
+            });
+        }
+        // steps from someone else, into the editor
+        function put(steps) {
+            applying = true;
+            try {
+                steps.forEach(function (st) {
+                    var ses = o.sessions[st.f];
+                    if (!ses) return;
+                    var doc = ses.getDocument();
+                    if (st.i !== undefined) doc.insert(doc.indexToPosition(st.p), st.i);
+                    else doc.remove(o.Range.fromPoints(doc.indexToPosition(st.p), doc.indexToPosition(st.p + st.d)));
+                });
+            } finally { applying = false; }
+        }
+        // a change from the room, in order: ours (it arrived) or someone else's (merged with ours not there yet)
+        function got(e) {
+            if (e.rev <= rev) return;
+            if (e.cid === cid) { rev = e.rev; if (pending && e.seq === pendingSeq) { pending = null; flush(); } return; }
+            var steps = e.ops;
+            if (pending) { var a = OTX.xf(pending, steps, false); pending = a[0]; steps = a[1]; }
+            if (buffer.length) { var b = OTX.xf(buffer, steps, false); buffer = b[0]; steps = b[1]; }
+            put(steps);
+            rev = e.rev;
+        }
+        // (only the part that differs is replaced: the cursor stays where it was)
+        function setText(ses, text) {
+            var was = ses.getValue();
+            if (was === text) return;
+            var a = 0, b = 0;
+            while (a < was.length && a < text.length && was.charCodeAt(a) === text.charCodeAt(a)) a++;
+            while (b < was.length - a && b < text.length - a && was.charCodeAt(was.length - 1 - b) === text.charCodeAt(text.length - 1 - b)) b++;
+            var doc = ses.getDocument();
+            doc.replace(o.Range.fromPoints(doc.indexToPosition(a), doc.indexToPosition(was.length - b)), text.slice(a, text.length - b));
+        }
+        // the steps from the room's text to ours (one part replaced, per file)
+        function restoreSteps(files) {
+            var out = [];
+            Object.keys(files).forEach(function (k) {
+                if (!o.sessions[k]) return;
+                var was = files[k], text = o.sessions[k].getValue();
+                if (was === text) return;
+                var a = 0, b = 0;
+                while (a < was.length && a < text.length && was.charCodeAt(a) === text.charCodeAt(a)) a++;
+                while (b < was.length - a && b < text.length - a && was.charCodeAt(was.length - 1 - b) === text.charCodeAt(text.length - 1 - b)) b++;
+                if (was.length - b > a) out.push({ f: k, p: a, d: was.length - b - a });
+                if (text.length - b > a) out.push({ f: k, p: a, i: text.slice(a, text.length - b) });
+            });
+            return out;
+        }
+        function reset(j, msg) {
+            pending = null; buffer = [];
+            applying = true;
+            try { Object.keys(j.files || {}).forEach(function (k) { if (o.sessions[k]) setText(o.sessions[k], j.files[k]); }); } finally { applying = false; }
+            rev = j.rev;
+            if (msg) toast(msg, true);
+            people(j);
+        }
+        function people(j) {
+            pv = j.pv;
+            if (j.saved && j.saved.v > savedV) { if (savedV) o.saved(j.saved); savedV = j.saved.v; }
+            o.people(j.people || []);
+            drawCursors(j.people || []);
+        }
+        function drawCursors(list) {
+            marks.forEach(function (m) { m.s.removeMarker(m.id); });
+            marks = [];
+            list.forEach(function (x) {
+                if (x.id === meId || !x.cur || !o.sessions[x.cur.f]) return;
+                var ses = o.sessions[x.cur.f];
+                var c = x.cur.c, r = Math.min(x.cur.r, ses.getLength() - 1);
+                marks.push({ s: ses, id: ses.addMarker(new o.Range(r, c, r, c + 1), 'cl-rcur cl-rc' + (x.color % LIVE_COLORS), 'text', true) });
+                marks.push({ s: ses, id: ses.addMarker(new o.Range(r, 0, r, 1), 'cl-rline cl-rc' + (x.color % LIVE_COLORS), 'fullLine', false) });
+            });
+        }
+        var polling = false;
+        function poll() {
+            if (stopped || polling) return;
+            polling = true;
+            S.call('/lab/live?id=' + o.id + '&rev=' + rev + '&pv=' + pv, undefined, 40000).then(function (j) {
+                polling = false;
+                if (stopped) return;
+                if (j.reset) return join('Out of step with the others: the code was reloaded from the live session.');
+                else (j.ops || []).forEach(got);
+                people(j);
+                setTimeout(poll, 150); // (a moment first: changes made meanwhile come together)
+            }, function (e) {
+                polling = false;
+                if (stopped) return;
+                if (e && e.noAccess) return end(errText(e));
+                setTimeout(poll, 3000);
+            });
+        }
+        function join(msg) {
+            var was = rev >= 0;
+            S.call('/lab/live?id=' + o.id + '&join=1', undefined, 30000).then(function (j) {
+                if (stopped) return;
+                savedV = j.saved ? j.saved.v : 0;
+                // (back after the room went, and nobody's changed the new one: what we have goes
+                // in, so changes nobody saved aren't lost; if someone was first, theirs comes)
+                var put = was && j.fresh ? restoreSteps(j.files) : [];
+                if (put.length) {
+                    rev = j.rev; pending = put; buffer = []; pendingSeq = ++seq;
+                    people(j);
+                    S.call('/lab/live/op', { id: o.id, rev: rev, cid: cid, seq: pendingSeq, ops: put, restore: true }, 30000).catch(function (e) { if (!stopped) join(e && e.reset ? null : 'The live session restarted: the code was reloaded.'); });
+                } else reset(j, msg);
+                if (!polling) poll();
+            }, function (e) { if (!stopped) { if (e && e.noAccess) end(errText(e)); else setTimeout(function () { join(msg); }, 3000); } });
+        }
+        // where your cursor is, for the others (at most every quarter second)
+        function moved() {
+            if (stopped || curT) return;
+            curT = setTimeout(function () {
+                curT = 0;
+                var cu = o.cursor(), k = JSON.stringify(cu);
+                if (k === lastCur || stopped || rev < 0) return;
+                lastCur = k;
+                S.call('/lab/live/cursor', { id: o.id, cur: cu }).catch(function () {});
+            }, 250);
+        }
+        o.editor.on('changeSelection', moved);
+        o.editor.on('changeSession', moved);
+        function stop() {
+            stopped = true;
+            clearTimeout(flushT); clearTimeout(curT);
+            o.editor.off('changeSelection', moved);
+            o.editor.off('changeSession', moved);
+            marks.forEach(function (m) { m.s.removeMarker(m.id); });
+            marks = [];
+        }
+        function end(text) { stop(); o.ended(text); }
+        join();
+        return { local: local, stop: stop, busy: function () { return !!(pending || buffer.length); } };
+    }
+
+    // ---- the workbench: a program (p) or a new one (fmt) ----
+    function bench(p, fmt, tpl) {
+        page.classList.add('is-wide');
+        root.innerHTML = '';
+        var format = p ? p.format : fmt;
+        var saved = p ? p.files : null;
+        var start = p ? p.files : tpl ? tpl.files : (draft(fmt) || START[fmt]);
+        var files = {};
+        FILES[format].forEach(function (k) { files[k] = String(start[k] || ''); });
+        // (a ProcessingJS program's canvas: 400, 500 or 600 wide and high)
+        var canvas = p ? (p.canvas || { w: 400, h: 400 }) : (start.canvas && SIZES.indexOf(start.canvas.w) >= 0 && SIZES.indexOf(start.canvas.h) >= 0 ? start.canvas : { w: 400, h: 400 });
+        var dirty = false;
+
+        // the top: title, author, credit
+        var head = el('div', { 'class': 'cl-head' });
+        root.appendChild(head);
+        function drawHead() {
+            head.innerHTML = '';
+            if (!p) {
+                head.appendChild(el('h1', { 'class': 'cl-title', text: 'New ' + FMT[format] + ' program' }));
+                head.appendChild(el('div', { 'class': 'cl-by', text: signedIn() ? 'Not saved yet: press Publish to save it to your account.' : 'Not saved yet. Sign in to publish it.' }));
+                return;
+            }
+            head.appendChild(el('h1', { 'class': 'cl-title', text: p.title }));
+            head.appendChild(el('div', { 'class': 'cl-by' }, [
+                avatar(p.author, 22), nameLink(p.author), el('span', { text: '· ' + FMT[p.format] + ' · ' + (p.up !== p.at ? 'updated ' + ago(p.up) : ago(p.at)) }),
+                p.hidden ? el('span', { 'class': 'cl-tag warn', text: p.modHidden ? 'hidden by a moderator' : 'hidden' }) : null
+            ]));
+            if (p.parent) head.appendChild(el('div', { 'class': 'cl-credit' }, ['Spin-off of ', p.parent.gone ? el('b', { text: p.parent.title }) : link('?p=' + p.parent.id, p.parent.title), ' by ' + p.parent.name + (p.parent.gone ? ' (deleted)' : '')]));
+            if (p.origin) head.appendChild(el('div', { 'class': 'cl-credit' }, ['Originally ', link('?p=' + p.origin.id, p.origin.title), ' by ' + p.origin.name]));
+            // ([2026-12-17] the people who edit it with its owner)
+            if (p.editors && p.editors.length) {
+                var wth = el('div', { 'class': 'cl-credit' }, ['Made together with ']);
+                p.editors.forEach(function (x, i) { if (i) wth.appendChild(document.createTextNode(i === p.editors.length - 1 ? ' and ' : ', ')); wth.appendChild(nameLink(x)); });
+                head.appendChild(wth);
+            }
+            // [2026-12-17] the creator's subpage, if they have one: a button to it (or, on it,
+            // what it is), and Subscribe
+            if (subInfo && subInfo.s.program) head.appendChild(subChip(subInfo, subInfo.s.pid === p.id, function () { tab = 'updates'; drawBelow(); below.scrollIntoView({ behavior: 'smooth' }); }));
+        }
+        var subInfo = null;
+        function loadSub() {
+            if (!p) return;
+            profileOf(p.author.name).then(function (pr) {
+                if (!head.isConnected) return;
+                subInfo = pr && pr.sub ? { pr: pr, s: pr.sub } : null;
+                if (subInfo && subInfo.s.pid === p.id && location.hash === '#updates') tab = 'updates';
+                drawHead();
+                drawBelow();
+                if (tab === 'updates' && location.hash === '#updates') below.scrollIntoView();
+            });
+        }
+        function isSubpage() { return !!(p && subInfo && subInfo.s.pid === p.id && subInfo.s.program); }
+        drawHead();
+
+        // the editor and the program side by side
+        var tabs = el('div', { 'class': 'cl-files' });
+        var edBox = el('div', { 'class': 'cl-editor', 'aria-label': 'Code editor' });
+        var holder = el('div', { 'class': 'cl-preview' + (format === 'html' ? ' html' : '') });
+        var consoleBox = el('div', { 'class': 'cl-console', 'aria-live': 'polite' });
+        var auto = el('input', { type: 'checkbox' });
+        try { auto.checked = localStorage.getItem('dk-codelab-auto') !== '0'; } catch (e) { auto.checked = true; }
+        auto.addEventListener('change', function () { try { localStorage.setItem('dk-codelab-auto', auto.checked ? '1' : '0'); } catch (e) {} });
+        var toolbar = el('div', { 'class': 'cl-tools' });
+        var side = el('div', { 'class': 'cl-side' }, [holder, toolbar, consoleBox]);
+        var edWrap = el('div', { 'class': 'cl-edwrap' }, [FILES[format].length > 1 ? tabs : null, edBox]);
+        root.appendChild(el('div', { 'class': 'cl-bench' }, [edWrap, side]));
+        var below = el('div', { 'class': 'cl-below' });
+        root.appendChild(below);
+
+        // a ProcessingJS canvas bigger than the space: shown smaller (the program sees its size)
+        function fit() {
+            var f = holder.querySelector('iframe');
+            if (format !== 'pjs') return;
+            holder.style.aspectRatio = canvas.w + ' / ' + canvas.h;
+            holder.style.height = 'auto';
+            if (!f) return;
+            var k = holder.clientWidth / canvas.w;
+            f.style.width = canvas.w + 'px';
+            f.style.height = canvas.h + 'px';
+            f.style.transform = k < 0.999 ? 'scale(' + k + ')' : '';
+            f.style.transformOrigin = '0 0';
+        }
+        if (window.ResizeObserver) new ResizeObserver(fit).observe(holder);
+
+        var editor = null, sessions = {}, pickFile = null, lastGuy = '';
+        var problems = [], flags = flagsOf(files.js), checks = 0;
+        var guy = errorGuy(edWrap, format, function (pr) {
+            if (!editor) return;
+            if (pickFile && sessions[pr.file]) pickFile(pr.file);
+            editor.gotoLine(pr.line, Math.max(0, (pr.col || 1) - 1), true);
+            editor.focus();
+        }, function (h, pr) {
+            // [2026-12-18] Error Guy covers the bottom of the editor: the editor can scroll past its last
+            // line by his height, so the last lines can be lifted above him; and when he shows up for a
+            // new problem near the end of the code, that line is scrolled into the middle
+            if (!editor) return;
+            var r = editor.renderer, key = h && pr ? pr.file + ':' + pr.line + ':' + pr.text : '';
+            r.setScrollMargin(0, h ? h + 16 : 0, 0, 0);
+            if (key && key !== lastGuy && pr.line && editor.getSession() === sessions[pr.file]) {
+                var row = pr.line - 1, rows = Math.ceil((h + 16) / (r.lineHeight || 20)) + 1;
+                if (row >= r.getLastVisibleRow() - rows) r.scrollToLine(row, true, true);
+            }
+            lastGuy = key;
+        });
+        var R = runner(holder, consoleBox, format, {
+            restart: function () { run(); },
+            names: function (list) { var had = !!namesOf(format); setNames(format, list); if (!had) check(); },
+            // (a mistake while it runs: Error Guy says it too, unless he has something already)
+            error: function (d) {
+                if (flags.ignore || problems.length) return;
+                guy.show([{ file: format === 'html' ? (d.file === 'html' ? 'html' : 'js') : 'js', line: d.line, text: 'Something went wrong while it ran: ' + String(d.message || 'an error') }]);
+            },
+            live: function (result) { if (result === 'swapped' && !problems.length) guy.hide(); },
+            frame: function () { fit(); },
+            storeKey: function () { return p ? p.id : 'new-' + format; }
+        });
+        function run() { if (!problems.length) guy.hide(); R.run(files, format === 'pjs' ? canvas : null); }
+        // Error Guy reads the code: the problems (or none), and he says the first
+        function check() {
+            var n = ++checks;
+            return lint(files, format).then(function (list) {
+                if (n !== checks) return null; // (typed on meanwhile: a newer check is coming)
+                flags = flagsOf(files.js);
+                problems = flags.ignore ? [] : list;
+                annotate();
+                if (problems.length) guy.show(problems); else guy.hide();
+                return problems;
+            });
+        }
+        // the problems marked in the editor's margin
+        function annotate() {
+            FILES[format].forEach(function (k) {
+                if (sessions[k]) sessions[k].setAnnotations(problems.filter(function (x) { return x.file === k && x.line; }).map(function (x) { return { row: x.line - 1, column: Math.max(0, (x.col || 1) - 1), text: x.text, type: 'error' }; }));
+            });
+        }
+        // an edit: checked first; with no problems, into the running program (or run again)
+        // ([2026-12-18] was named live, the same as the editing-together session below: a var live = null
+        // there replaced it, so an edit never reached Error Guy or the running program)
+        function afterEdit() {
+            check().then(function (list) {
+                if (list === null || list.length || !auto.checked) return;
+                if (format === 'html' || !R.update(files)) run();
+            });
+        }
+        function keepDraft() { if (!p && !tpl) { try { localStorage.setItem(DRAFT(format), JSON.stringify(Object.assign({ canvas: canvas }, files))); } catch (e) {} } }
+        function isDirty() { return !saved || FILES[format].some(function (k) { return files[k] !== saved[k]; }) || (p && format === 'pjs' && !sameCanvas(canvas, p.canvas)); }
+        var timer = null;
+        function changed() {
+            FILES[format].forEach(function (k) { if (sessions[k]) files[k] = sessions[k].getValue(); });
+            dirty = isDirty();
+            keepDraft();
+            drawActions();
+            clearTimeout(timer);
+            timer = setTimeout(afterEdit, 350);
+        }
+        loadAce().then(function (ace) {
+            if (!edBox.isConnected) return;
+            editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 4, useSoftTabs: true, showPrintMargin: false, wrap: wrapPref() });
+            FILES[format].forEach(function (k) {
+                var mode = k === 'js' ? 'javascript' : k;
+                sessions[k] = ace.createEditSession(files[k], 'ace/mode/' + mode);
+                sessions[k].setUseWorker(false); // (Error Guy checks it instead)
+                sessions[k].setUseWrapMode(wrapPref());
+                sessions[k].setNewLineMode('unix'); // ([2026-12-17] the same text everywhere, for live editing)
+                sessions[k].on('change', function (d) { if (live) live.local(k, d); });
+                sessions[k].on('change', changed);
+                if (FILES[format].length > 1) tabs.appendChild(el('button', { type: 'button', 'class': 'cl-file', 'data-k': k, text: FILE_NAMES[k], onclick: function () { pick(k); } }));
+            });
+            function pick(k, quiet) {
+                editor.setSession(sessions[k]);
+                [].forEach.call(tabs.children, function (b) { b.classList.toggle('on', b.getAttribute('data-k') === k); });
+                if (!quiet) editor.focus();
+            }
+            pickFile = pick;
+            pick(FILES[format][0], true); // (not focused: the page stays where it is)
+            annotate();
+            helpers(ace, editor, edWrap, format, fileNow);
+            AceRange = ace.require('ace/range').Range;
+            startLive();
+        }, function (e) { edBox.textContent = errText(e); });
+        function fileNow() { return FILES[format].filter(function (k) { return sessions[k] === editor.getSession(); })[0]; }
+
+        // ---- [2026-12-17] live editing, when the program has people editing it with its owner ----
+        var live = null, AceRange = null;
+        var liveBar = el('div', { 'class': 'cl-livebar', hidden: true });
+        edWrap.insertBefore(liveBar, edWrap.firstChild);
+        function editable() { return !!(p && (p.mine || p.collab)); }
+        function startLive() {
+            if (live || !editor || !AceRange || !editable() || !(p.editors && p.editors.length)) return;
+            live = liveSession({
+                id: p.id, sessions: sessions, editor: editor, Range: AceRange,
+                cursor: function () { var c = editor.getCursorPosition(); return { f: fileNow(), r: c.row, c: c.column }; },
+                people: drawLive,
+                saved: function (x) {
+                    if (config.me && x.by === config.me.name) return;
+                    p.v = x.v;
+                    saved = JSON.parse(JSON.stringify(files));
+                    dirty = isDirty();
+                    drawActions();
+                    toast(x.by + ' saved it.');
+                },
+                ended: function (text) { live = null; drawLive([]); p.collab = false; drawActions(); toast(text || 'Live editing ended.', true); }
+            });
+            liveBar.hidden = false;
+        }
+        function stopLive() { if (live) live.stop(); live = null; drawLive([]); }
+        function drawLive(list) {
+            liveBar.innerHTML = '';
+            if (!live) { liveBar.hidden = true; return; }
+            liveBar.hidden = false;
+            var meId = config.me ? config.me.id : 0;
+            liveBar.appendChild(el('span', { 'class': 'cl-livedot', text: 'Live' }));
+            liveBar.appendChild(el('span', { 'class': 'cl-note', text: list.length > 1 ? 'Editing together:' : 'Nobody else is here right now. Changes show for everyone as they’re typed.' }));
+            if (list.length > 1) list.forEach(function (x) {
+                liveBar.appendChild(el('span', { 'class': 'cl-liveone cl-rc' + (x.color % LIVE_COLORS), title: shownName(x) + (x.id === meId ? ' (you)' : '') }, [avatar(x, 22), el('span', { text: x.id === meId ? 'You' : shownName(x) })]));
+            });
+        }
+        // who edits it: the owner adds and takes off people
+        function setEditors(np) {
+            p.editors = np.editors; p.collab = np.collab;
+            drawHead();
+            if (p.editors && p.editors.length) startLive(); else stopLive();
+        }
+        function inviteBox() {
+            dialog('Edit together', function (box, close) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'People you add can change this program’s code with you, live: you see each other’s typing as it happens, and any of you can save. They can’t rename, hide or delete it, and it stays yours. Up to 5 people.' }));
+                var listBox = el('div', { 'class': 'cl-collabs' });
+                box.appendChild(listBox);
+                var err = el('div', { 'class': 'cl-err' });
+                function draw() {
+                    listBox.innerHTML = '';
+                    var ed = p.editors || [];
+                    if (!ed.length) listBox.appendChild(el('p', { 'class': 'cl-empty', text: 'Nobody yet.' }));
+                    ed.forEach(function (x) {
+                        listBox.appendChild(el('div', { 'class': 'cl-collab' }, [avatar(x, 28), nameLink(x), btn('Remove', 'small bad', function () {
+                            S.call('/lab/collab/remove', { id: p.id, uid: x.id }).then(function (j) { setEditors(j.program); draw(); }, function (e) { err.textContent = errText(e); });
+                        })]));
+                    });
+                    if (window.DKNames) DKNames.find(listBox);
+                }
+                var name = el('input', { 'class': 'cl-input', placeholder: 'Their username', maxlength: '30', 'aria-label': 'Username' });
+                var add = function () {
+                    var v = name.value.trim();
+                    if (!v) return;
+                    S.call('/lab/collab/invite', { id: p.id, name: v }).then(function (j) {
+                        name.value = ''; err.textContent = '';
+                        setEditors(j.program); draw();
+                        toast(j.already ? 'They can edit it already.' : 'Added. They got a notification, and can edit it now.');
+                    }, function (e) { err.textContent = errText(e); });
+                };
+                name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+                box.appendChild(el('label', { text: 'Add someone' }));
+                box.appendChild(el('div', { 'class': 'cl-row' }, [name, btn('Add', 'go', add, 'plus')]));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Done', '', close)]));
+                draw();
+            });
+        }
+        function leaveEditing() {
+            if (!confirm('Stop editing “' + p.title + '”? Only ' + p.author.name + ' can add you again.')) return;
+            S.call('/lab/collab/remove', { id: p.id }).then(function (j) { stopLive(); p.collab = false; p.editors = j.program.editors; drawHead(); drawActions(); toast('You don’t edit this program anymore.'); }, function (e) { toast(errText(e), true); });
+        }
+        // (strict: it starts only if Error Guy has nothing to say, as after an edit)
+        check().then(function (list) { if (list && !list.length) run(); });
+
+        // [2026-12-17] under the program: a big Restart, then Spin-off and Save (the owner's),
+        // then the votes, the full tab (p5.js and HTML) and the settings
+        function drawActions() {
+            toolbar.innerHTML = '';
+            var mine = p && p.mine;
+            toolbar.appendChild(btn('Restart', 'restart', function () { run(); }, 'restart'));
+            if (!p) toolbar.appendChild(btn('Publish', 'go', function () { publish(null); }, 'upload'));
+            else {
+                toolbar.appendChild(btn('Spin-off', mine ? '' : 'go', function () { publish(p); }, 'fork'));
+                if (editable()) {
+                    // ([2026-12-17] with no changes it still saves: a new thumbnail, of the program as it is now)
+                    var save = btn('Save', dirty ? 'go' : '', doSave, dirty ? 'save' : 'check');
+                    save.title = dirty ? 'Save your changes' : 'Saved. Save again for a new thumbnail of the program as it is now';
+                    toolbar.appendChild(save);
+                }
+            }
+            var right = el('div', { 'class': 'cl-tools-r' });
+            if (p) right.appendChild(mine ? el('span', { 'class': 'cl-votes', title: 'Votes (you can’t vote for your own program)' }, [svg('up'), String(p.votes)])
+                : el('button', { type: 'button', 'class': 'cl-votes' + (p.voted ? ' on' : ''), title: p.voted ? 'Take your vote back' : 'Vote for this program', 'aria-pressed': String(!!p.voted), onclick: doVote }, [svg('up'), String(p.votes)]));
+            if (format !== 'pjs') right.appendChild(iconBtn('open', 'Open it in a full tab', fullTab));
+            var gear = iconBtn('gear', 'Settings', function () { settings(gear); });
+            right.appendChild(gear);
+            toolbar.appendChild(right);
+        }
+        drawActions();
+        // the settings: run as I type, the canvas (ProcessingJS), the code's size, and the
+        // owner's title, hide and delete (or someone else's: report)
+        function settings(anchor) {
+            popMenu(anchor, function (m, close) {
+                m.appendChild(el('label', { 'class': 'cl-mrow' }, [auto, ' Run as I type']));
+                var wrapBox = el('input', { type: 'checkbox' });
+                wrapBox.checked = wrapPref();
+                wrapBox.addEventListener('change', function () {
+                    try { localStorage.setItem('dk-codelab-wrap', wrapBox.checked ? '1' : '0'); } catch (e) {}
+                    FILES[format].forEach(function (k) { if (sessions[k]) sessions[k].setUseWrapMode(wrapBox.checked); });
+                });
+                m.appendChild(el('label', { 'class': 'cl-mrow' }, [wrapBox, ' Wrap long lines']));
+                if (format === 'pjs') {
+                    var sel = function (k) {
+                        var s = el('select', { 'class': 'cl-input small', 'aria-label': k === 'w' ? 'Canvas width' : 'Canvas height' }, SIZES.map(function (n) { return el('option', { value: String(n), text: String(n) }); }));
+                        s.value = String(canvas[k]);
+                        s.addEventListener('change', function () {
+                            canvas = { w: canvas.w, h: canvas.h };
+                            canvas[k] = Number(s.value);
+                            dirty = isDirty();
+                            keepDraft();
+                            drawActions();
+                            run();
+                        });
+                        return s;
+                    };
+                    m.appendChild(el('div', { 'class': 'cl-mrow' }, ['Canvas ', sel('w'), ' × ', sel('h')]));
+                }
+                var n = bytes(files);
+                m.appendChild(el('div', { 'class': 'cl-mrow cl-space' }, [
+                    el('div', { text: 'Code: ' + kb(n) + ' of 1 MB' }),
+                    el('div', { 'class': 'cl-bar' }, [el('i', { style: 'width:' + Math.min(100, n / MAX * 100).toFixed(1) + '%' + (n > MAX ? ';background:#fd3a40' : '') })]),
+                    el('div', { 'class': 'cl-note', text: n > MAX ? 'Too big to save: take out ' + kb(n - MAX) + '.' : kb(MAX - n) + ' left' })
+                ]));
+                if (p && p.mine) {
+                    m.appendChild(el('hr'));
+                    m.appendChild(menuItem('Edit title & description', function () { close(); editDetails(); }, '', 'pencil'));
+                    if (!p.modHidden) m.appendChild(menuItem(p.hidden ? 'Show in lists' : 'Hide from lists', function () { close(); doHide(); }, '', p.hidden ? 'eye' : 'hide'));
+                    var mePr = { id: p.author.id, name: p.author.name, sub: subInfo ? subInfo.s : null };
+                    if (isSubpage()) m.appendChild(menuItem('Stop being my subpage', function () { close(); endSub(subInfo.s, function () { subInfo = null; drawHead(); drawBelow(); }); }, '', 'news'));
+                    else m.appendChild(menuItem('Make this my subpage', function () {
+                        close();
+                        if (subInfo && !confirm('Make this program your subpage instead of “' + subInfo.s.title + '”? Its subscribers and updates come along.')) return;
+                        S.call('/lab/sub/new', { pid: p.id }).then(function (j) { hoverCache = {}; toast('This program is your subpage now: post updates in its Updates tab.'); subInfo = { pr: subInfo ? subInfo.pr : mePr, s: j.sub }; subInfo.pr.sub = j.sub; tab = 'updates'; drawHead(); drawBelow(); }, function (e) { toast(errText(e), true); });
+                    }, '', 'news'));
+                    m.appendChild(menuItem('Edit together…', function () { close(); inviteBox(); }, '', 'user'));
+                    m.appendChild(menuItem('Delete program', function () { close(); doDelete(); }, 'bad', 'trash'));
+                } else if (p && p.collab) {
+                    m.appendChild(el('hr'));
+                    m.appendChild(menuItem('Stop editing this program', function () { close(); leaveEditing(); }, 'bad', 'logout'));
+                } else if (p) {
+                    m.appendChild(el('hr'));
+                    m.appendChild(menuItem('Report program', function () { close(); doReport(); }, 'bad', 'flag'));
+                }
+            }, 'cl-settings');
+        }
+        // [2026-12-17] p5.js and HTML: the program as it is now, in a tab of its own (full.html)
+        function fullTab() {
+            try { localStorage.setItem('dk-codelab-full', JSON.stringify({ format: format, files: files, title: p ? p.title : 'New program', store: p ? p.id : 'new-' + format, at: Date.now() })); } catch (e) { return toast('Your browser wouldn’t let Code Lab open it.', true); }
+            window.open(CL + 'full.html', '_blank', 'noopener');
+        }
+
+        // [2026-12-17] below: About (the description and comments), Documentation, Guidelines
+        // and Spin-offs, one at a time
+        var tab = 'about';
+        function drawBelow() {
+            below.innerHTML = '';
+            var list = [['about', 'About']];
+            if (isSubpage()) list.push(['updates', 'Updates (' + subInfo.s.posts.length + ')']);
+            else if (tab === 'updates') tab = 'about';
+            list.push(['docs', 'Documentation'], ['rules', 'Guidelines']);
+            if (p) list.push(['spin', 'Spin-offs (' + p.spinoffs + ')']);
+            below.appendChild(el('div', { 'class': 'cl-tabs cl-ptabs', role: 'tablist' }, list.map(function (t) {
+                return el('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === t[0]), 'class': 'cl-tab' + (tab === t[0] ? ' on' : ''), text: t[1], onclick: function () { tab = t[0]; drawBelow(); } });
+            })));
+            var box = el('div', { 'class': 'cl-pane' });
+            below.appendChild(box);
+            if (tab === 'docs') return docs(box, format);
+            if (tab === 'rules') return guidelines(box);
+            if (tab === 'updates') {
+                var setSub = function (ns) { subInfo.pr.sub = ns; subInfo.s = ns; drawHead(); drawBelow(); };
+                box.appendChild(el('h2', { text: 'Updates' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: subInfo.s.mine ? 'This program is your subpage. Each update you post here reaches your ' + subsText(subInfo.s.subs) + ' as a notification.' : 'This program is ' + shownName(subInfo.pr) + '’s subpage. Subscribe to get a notification when they post an update.' }));
+                if (subInfo.s.mine) subWrite(box, setSub);
+                subUpdates(box, subInfo.pr, subInfo.s, setSub);
+                return;
+            }
+            if (tab === 'spin') {
+                if (p.spinoffs) listInto(box, function (pg) { return '/lab/spinoffs?id=' + p.id + '&page=' + pg; }, 'No spin-offs yet.');
+                else box.appendChild(el('p', { 'class': 'cl-empty', text: 'No spin-offs yet. Change the code and press Spin-off to make your own version.' }));
+                return;
+            }
+            if (!p) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'Error Guy checks your code as you type, and the program waits until he’s happy. To turn him off, put //ignore errors at the top of the code. Loops that run over 2.5 seconds get stopped; to allow them, put //forever loops at the top.' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). getImage("...") and getSound("...") use Code Lab’s own pictures and sounds: click inside the quotes to pick one. Click a number in the code for a slider.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
+                return;
+            }
+            if (p.description) box.appendChild(rich(p.description, 'cl-desc'));
+            else if (p.mine) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No description yet: add one in Settings (the gear under the program).' }));
+            var cs = el('section', { 'class': 'cl-sec' });
+            box.appendChild(cs);
+            comments(cs, p);
+        }
+        drawBelow();
+
+        // ---- what the buttons do ----
+        function useProgram(np, keepFiles) {
+            p = np;
+            if (np.files) { saved = np.files; if (!keepFiles) FILES[format].forEach(function (k) { files[k] = np.files[k]; if (sessions[k] && sessions[k].getValue() !== files[k]) sessions[k].setValue(files[k]); }); }
+            else saved = JSON.parse(JSON.stringify(files));
+            dirty = isDirty();
+            document.title = p.title + ' · Code Lab';
+            drawHead();
+            drawActions();
+        }
+        function doSave() {
+            if (bytes(files) > MAX) return toast('That program is too big: a program’s code can be up to 1 MB.', true);
+            var sent = JSON.parse(JSON.stringify(files)), had = dirty;
+            R.shot().then(function (thumb) {
+                var body = { id: p.id, v: p.v, files: sent };
+                if (thumb) body.thumb = thumb;
+                if (format === 'pjs') body.canvas = canvas;
+                return S.call('/lab/save', body, 60000);
+            }).then(function (j) {
+                j.program.files = null;
+                saved = sent;
+                useProgram(j.program, true);
+                toast(j.same ? 'No changes to save.' : had ? 'Saved.' : 'Saved a new thumbnail.');
+            }, function (e) {
+                if (e.data && e.data.stale) toast('This program was saved from another tab or device meanwhile. Copy your changes, then reload the page to get that version.', true);
+                else toast(errText(e), true);
+            });
+        }
+        function doHide() {
+            S.call('/lab/hide', { id: p.id, hidden: !p.hidden }).then(function (j) { useProgram(j.program, true); toast(j.program.hidden ? 'Hidden from the lists: only people with the link can open it.' : 'It’s in the lists again.'); }, function (e) { toast(errText(e), true); });
+        }
+        function doDelete() {
+            dialog('Delete “' + p.title + '”?', function (box, close) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'It goes for good, with its comments and votes. Spin-offs of it stay (they keep its name in their credit). This can’t be undone.' }));
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Delete', 'bad', function () {
+                    S.call('/lab/delete', { id: p.id }).then(function () { close(); dirty = false; toast('Deleted.'); if (config.me) location.href = profileUrl(config.me.name); else go(''); }, function (e) { toast(errText(e), true); });
+                })]));
+            });
+        }
+        function doVote() {
+            if (needSignIn('Sign in to vote.')) return;
+            S.call('/lab/vote', { id: p.id, on: !p.voted }).then(function (j) { p.votes = j.votes; p.voted = j.voted; drawActions(); }, function (e) { toast(errText(e), true); });
+        }
+        function doReport() {
+            if (needSignIn('Sign in to report a program.')) return;
+            dialog('Report this program', function (box, close) {
+                var sel = el('select', { 'class': 'cl-input' }, [el('option', { value: '', text: 'Pick a reason' })].concat(Object.keys(config.reasons).map(function (k) { return el('option', { value: k, text: config.reasons[k] }); })));
+                var note = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'Anything the moderators should know (a link to the original, for example)' });
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(el('label', { text: 'Reason' }));
+                box.appendChild(sel);
+                box.appendChild(el('label', { text: 'Details (optional)' }));
+                box.appendChild(note);
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Report', 'go', function () {
+                    if (!sel.value) { err.textContent = 'Pick a reason.'; return; }
+                    S.call('/lab/report', { id: p.id, reason: sel.value, note: note.value }).then(function (j) { close(); toast(j.text); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }
+        function editDetails() {
+            dialog('Title and description', function (box, close) {
+                var t = el('input', { 'class': 'cl-input', maxlength: String(config.titleMax), value: p.title });
+                var d = el('textarea', { 'class': 'cl-text', maxlength: String(config.descMax) });
+                d.value = p.description || '';
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(el('label', { text: 'Title' }));
+                box.appendChild(t);
+                box.appendChild(el('label', { text: 'Description' }));
+                box.appendChild(d);
+                box.appendChild(el('div', { 'class': 'cl-note', text: FORMAT_HELP }));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Save', 'go', function () {
+                    S.call('/lab/save', { id: p.id, v: p.v, title: t.value, description: d.value }).then(function (j) { close(); j.program.files = null; useProgram(j.program, true); drawBelow(); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }
+        // publish a new program, or a spin-off of `of` (with the code as it is in the editor)
+        function publish(of) {
+            if (needSignIn(of ? 'Sign in to make a spin-off.' : 'Sign in to publish your program.')) return;
+            if (bytes(files) > MAX) return toast('That program is too big: a program’s code can be up to 1 MB.', true);
+            dialog(of ? 'Spin-off of “' + of.title + '”' : 'Publish your program', function (box, close) {
+                var t = el('input', { 'class': 'cl-input', maxlength: String(config.titleMax), value: of ? ('Spin-off of ' + of.title).slice(0, config.titleMax) : tpl ? tpl.title : '', placeholder: 'My program' });
+                var d = el('textarea', { 'class': 'cl-text', maxlength: String(config.descMax), placeholder: 'What it is, how to use it (optional)' });
+                if (tpl && !of) d.value = tpl.description;
+                var hid = el('input', { type: 'checkbox' });
+                var mit = el('input', { type: 'checkbox' });
+                var err = el('div', { 'class': 'cl-err' });
+                var go2 = btn(of ? 'Make spin-off' : 'Publish', 'go', function () {
+                    if (!mit.checked) { err.textContent = 'Tick the box to agree to the MIT license and the guidelines first.'; return; }
+                    go2.disabled = true;
+                    var body = { title: t.value, description: d.value, hidden: hid.checked, files: files };
+                    if (of) body.id = of.id; else body.format = format;
+                    if (format === 'pjs') body.canvas = canvas;
+                    R.shot().then(function (thumb) {
+                        if (thumb) body.thumb = thumb;
+                        return S.call(of ? '/lab/spinoff' : '/lab/create', body, 60000);
+                    }).then(function (j) {
+                        close();
+                        if (!of && !tpl) try { localStorage.removeItem(DRAFT(format)); } catch (e) {}
+                        dirty = false;
+                        // ([2026-12-18] written from an entry's template: sent to the moderators)
+                        if (tpl && !of) {
+                            return S.call('/lab/docs/submit', { entry: tpl.doc, pid: j.program.id }).then(function (r) { toast(r.state === 'approved' ? 'Published, and it\u2019s the documentation now!' : 'Published, and sent to the moderators to check.'); go('?doc=' + encodeURIComponent(tpl.doc)); }, function (e) { toast('Published, but it couldn\u2019t be sent for the docs: ' + errText(e), true); go('?p=' + j.program.id); });
+                        }
+                        toast(of ? 'Your spin-off is saved.' : 'Published!');
+                        go('?p=' + j.program.id);
+                    }, function (e) { go2.disabled = false; err.textContent = errText(e); });
+                });
+                box.appendChild(el('label', { text: 'Title' }));
+                box.appendChild(t);
+                box.appendChild(el('label', { text: 'Description' }));
+                box.appendChild(d);
+                box.appendChild(el('label', { 'class': 'cl-check' }, [hid, 'Hide it from the lists (people with the link can still open it)']));
+                box.appendChild(el('div', { 'class': 'cl-mit' }, [
+                    el('p', { text: 'This program is released under the MIT license.' }),
+                    el('div', { 'class': 'cl-note' }, [
+                        'Anyone can use, copy, change and share it, as long as the copyright lines stay at the top. ',
+                        of ? 'Your spin-off keeps ' + shownName(of.author) + '’s copyright line and adds yours. ' : 'The server puts a copyright line with your name at the top of each file. ',
+                        el('a', { 'class': 'cl-link', href: 'https://opensource.org/licenses/MIT', target: '_blank', rel: 'noopener', text: 'Read the MIT license' }),
+                        ' · ',
+                        el('a', { 'class': 'cl-link', href: '#', text: 'Read the guidelines', onclick: function (e) { e.preventDefault(); dialog('Guidelines', function (b2, c2) { guidelines(b2); b2.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', 'go', c2)])); }); } })
+                    ]),
+                    el('label', { 'class': 'cl-check' }, [mit, 'I agree: this is my own work (or MIT-licensed work I credit and build on), it follows the guidelines, and I release it under the MIT license.'])
+                ]));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), go2]));
+            });
+        }
+        // leaving with changes not saved
+        var unload = function (e) { if (dirty && editable()) { e.preventDefault(); e.returnValue = ''; } };
+        window.addEventListener('beforeunload', unload);
+        // ([2026-12-17] left anyway (Leave site, or leaving in Code Lab): a new program's unsaved
+        // code goes with it, so it isn't back on the next visit asking again)
+        var discard = function () { if (!p && !tpl) try { localStorage.removeItem(DRAFT(format)); } catch (e) {} };
+        window.addEventListener('pagehide', discard);
+        var onTheme = function () { if (editor) editor.setTheme(aceTheme()); };
+        window.addEventListener('cl-theme', onTheme);
+        leave = function () {
+            if (dirty && editable() && !confirm('Leave without saving your changes?' + (live ? ' (The others editing it still have them.)' : ''))) return false;
+            discard();
+            window.removeEventListener('pagehide', discard);
+            stopLive();
+            window.removeEventListener('cl-theme', onTheme);
+            R.stop();
+            window.removeEventListener('beforeunload', unload);
+            if (editor) editor.destroy();
+            if (menuOpen) menuOpen.close();
+            leave = null;
+            return true;
+        };
+        if (p) useProgram(p);
+        loadSub();
+        // signed in or out: the same code stays in the editor, only the buttons change
+        onWho = function () {
+            if (!p) { drawHead(); return; }
+            S.call('/lab/program?id=' + p.id, undefined, 30000).then(function (j) {
+                p.mine = j.program.mine; p.voted = j.program.voted; p.votes = j.program.votes;
+                if (live && !j.program.mine && !j.program.collab) stopLive();
+                p.collab = j.program.collab; p.editors = j.program.editors;
+                startLive();
+                dirty = isDirty();
+                drawActions(); drawBelow();
+                loadSub();
+            }, function () {});
+        };
+    }
+
+    // ---- comments: Tips & Thanks and Questions. [2026-12-17] Like Khan Academy's: each with its
+    // votes, report and a ... menu at the top; its replies hidden under a Comment button; the box
+    // for a new one at the bottom ----
+    function writeBox(placeholder, label, send, cancel) {
+        var t = el('textarea', { 'class': 'cl-text', maxlength: String(config.commentMax), placeholder: placeholder });
+        var b = btn(label, 'go small', function () {
+            if (!t.value.trim()) return;
+            b.disabled = true;
+            send(t.value).then(function () { b.disabled = false; t.value = ''; }, function (e) { b.disabled = false; toast(errText(e), true); });
+        });
+        return { box: el('div', { 'class': 'cl-write' }, [t, el('div', { 'class': 'cl-row space' }, [el('span', { 'class': 'cl-note', text: FORMAT_HELP }), el('div', { 'class': 'cl-row' }, [cancel ? btn('Cancel', 'small', cancel) : null, b])])]), text: t };
+    }
+    function comments(box, p) {
+        box.innerHTML = '';
+        var kind = 'tip', data = null, open = {}, order = 'top';
+        var KINDS = [['tip', 'Tips & Thanks'], ['q', 'Questions']];
+        var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
+        var list = el('div', { 'class': 'cl-cms' }), foot = el('div');
+        // ([2026-12-18] Top (by votes, as it was) or Recent (newest first); pinned ones stay first)
+        var sorter = el('div', { 'class': 'cl-sorter' });
+        box.appendChild(el('div', { 'class': 'cl-row space cl-cmtop' }, [tabs, sorter]));
+        // ([2026-12-17] the box for a new one at the top, under the tabs; the Comment button is
+        // for replies)
+        box.appendChild(foot);
+        box.appendChild(list);
+        // (from a notification: ?p=ID#c-COMMENT opens that comment's thread)
+        var want = /^#c-([a-z0-9]{10})$/.exec(location.hash);
+        function load() {
+            return S.call('/lab/comments?id=' + p.id).then(function (j) {
+                data = j;
+                if (want) { var t = j.comments.find(function (c) { return c.id === want[1]; }); if (t) { kind = t.kind; open[t.id] = true; } }
+                draw();
+                if (want) {
+                    var n = document.getElementById('c-' + want[1]);
+                    if (n) { n.classList.add('flash'); n.scrollIntoView({ block: 'center' }); }
+                    want = null;
+                }
+            }, function (e) { list.textContent = errText(e); });
+        }
+        function draw() {
+            tabs.innerHTML = '';
+            KINDS.forEach(function (t) {
+                var n = data.comments.filter(function (c) { return c.kind === t[0]; }).length;
+                tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(kind === t[0]), 'class': 'cl-tab' + (kind === t[0] ? ' on' : ''), text: t[1] + ' (' + n + ')', onclick: function () { kind = t[0]; draw(); } }));
+            });
+            list.innerHTML = '';
+            var mine = data.comments.filter(function (c) { return c.kind === kind; });
+            if (order === 'recent') mine.sort(function (a, b) { return (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.at - a.at; });
+            sorter.innerHTML = '';
+            if (mine.length > 1) [['top', 'Top'], ['recent', 'Recent']].forEach(function (o) {
+                sorter.appendChild(el('button', { type: 'button', 'class': 'cl-sort' + (order === o[0] ? ' on' : ''), 'aria-pressed': String(order === o[0]), text: o[1], onclick: function () { order = o[0]; draw(); } }));
+            });
+            if (!mine.length) list.appendChild(el('p', { 'class': 'cl-empty', text: kind === 'q' ? 'No questions yet.' : 'No tips or thanks yet.' }));
+            mine.forEach(function (c) { list.appendChild(comment(c, false)); });
+            if (window.DKNames) DKNames.find(list);
+            // at the top: a new one
+            foot.innerHTML = '';
+            if (data.locked) foot.appendChild(el('p', { 'class': 'cl-note', text: 'Comments are locked: no new ones.' }));
+            else if (!signedIn()) foot.appendChild(el('p', { 'class': 'cl-note' }, ['Sign in to comment. ', btn('Sign in', 'small', function () { needSignIn(); })]));
+            else foot.appendChild(writeBox(kind === 'q' ? 'Ask a question about this program' : 'Say thanks, or give a tip', kind === 'q' ? 'Ask' : 'Post', function (text) {
+                return S.call('/lab/comment', { id: p.id, text: text, kind: kind }).then(load);
+            }).box);
+            if (data.mine) foot.appendChild(el('div', { 'class': 'cl-row', style: 'margin:10px 0' }, [btn(data.locked ? 'Unlock comments' : 'Lock comments', 'small', function () {
+                S.call('/lab/comments/lock', { id: p.id, lock: !data.locked }).then(load, function (e) { toast(errText(e), true); });
+            })]));
+        }
+        function comment(c, isReply) {
+            var own = !!c.mine;
+            var up = el('button', { type: 'button', 'class': 'cl-icon vup' + (c.myVote === 1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote up', 'aria-label': 'Vote up', disabled: own }, [svg('up')]);
+            var down = el('button', { type: 'button', 'class': 'cl-icon vdown' + (c.myVote === -1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote down', 'aria-label': 'Vote down', disabled: own }, [svg('down')]);
+            var score = el('b', { 'class': 'cl-score', text: String(c.score) });
+            var vote = function (v) {
+                if (needSignIn('Sign in to vote.')) return;
+                v = c.myVote === v ? 0 : v;
+                S.call('/lab/comment/vote', { id: p.id, cid: c.id, v: v }).then(function (j) {
+                    c.myVote = j.myVote; c.score = j.score;
+                    score.textContent = String(j.score);
+                    up.classList.toggle('on', j.myVote === 1); down.classList.toggle('on', j.myVote === -1);
+                }, function (e) { toast(errText(e), true); });
+            };
+            up.onclick = function () { vote(1); };
+            down.onclick = function () { vote(-1); };
+            var txt = rich(c.text);
+            subLinks(txt, c.author); // ("subscribe": their subpage)
+            var icons = el('div', { 'class': 'cl-cm-icons' }, [up, score, down]);
+            if (!own && signedIn()) icons.appendChild(iconBtn('flag', 'Report this comment', function () { reportComment(c); }, 'flag'));
+            // ... : edit and delete (yours), pin (the program's owner, not on a reply)
+            if (own || (data.mine && !isReply)) {
+                var more = iconBtn('more', 'More', function () {
+                    popMenu(more, function (m, close) {
+                        if (own) {
+                            m.appendChild(menuItem('Edit', function () {
+                                close();
+                                var w = writeBox('', 'Save', function (text) { return S.call('/lab/comment/edit', { id: p.id, cid: c.id, text: text }).then(load); }, function () { w.box.replaceWith(txt); });
+                                w.text.value = c.text;
+                                txt.replaceWith(w.box);
+                                w.text.focus();
+                            }, '', 'pencil'));
+                            m.appendChild(menuItem('Delete', function () {
+                                close();
+                                if (!confirm(isReply ? 'Delete your reply?' : 'Delete your comment? Its replies go out of sight with it.')) return;
+                                S.call('/lab/comment/delete', { id: p.id, cid: c.id }).then(load, function (e) { toast(errText(e), true); });
+                            }, 'bad', 'trash'));
+                        }
+                        if (data.mine && !isReply) m.appendChild(menuItem(c.pin ? 'Unpin' : 'Pin to the top', function () {
+                            close();
+                            S.call('/lab/comment/pin', { id: p.id, cid: c.id, pin: !c.pin }).then(load, function (e) { toast(errText(e), true); });
+                        }, '', 'pin'));
+                    });
+                });
+                icons.appendChild(more);
+            }
+            var node = el('div', { 'class': 'cl-cm' + (c.pin ? ' pin' : '') + (isReply ? ' reply' : ''), id: 'c-' + c.id }, [
+                el('div', { 'class': 'cl-cm-head' }, [
+                    avatar(c.author, isReply ? 26 : 32),
+                    el('div', { 'class': 'who' }, [
+                        nameLink(c.author),
+                        c.owner ? el('span', { 'class': 'cl-tag', text: 'creator' }) : null,
+                        c.pin ? el('span', { 'class': 'cl-tag', text: 'pinned' }) : null,
+                        el('span', { 'class': 'when', text: ago(c.at) + (c.edited ? ' (edited)' : '') })
+                    ]),
+                    icons
+                ]),
+                txt
+            ]);
+            if (isReply) return node;
+            // the replies: hidden under the Comment button
+            var n = (c.replies || []).length;
+            var thread = el('div', { 'class': 'cl-thread' });
+            var toggle = btn(n ? n + (n === 1 ? (c.kind === 'q' ? ' answer' : ' comment') : (c.kind === 'q' ? ' answers' : ' comments')) : (c.kind === 'q' ? 'Answer' : 'Comment'), 'small cl-open', function () {
+                open[c.id] = !open[c.id];
+                fill();
+                if (!n) toBox(); // (no replies yet: this is the reply button)
+            }, 'chat');
+            // the thread open, then down to its reply box, and into it
+            function toBox() {
+                var rt = open[c.id] && thread.querySelector('textarea');
+                if (rt) { try { rt.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { rt.scrollIntoView(false); } rt.focus({ preventScroll: true }); }
+            }
+            // ([2026-12-17] replies already: Post a reply, right of the N comments button)
+            var replyBtn = n && !data.locked ? btn(c.kind === 'q' ? 'Post an answer' : 'Post a reply', 'small', function () {
+                if (needSignIn('Sign in to reply.')) return;
+                if (!open[c.id]) { open[c.id] = true; fill(); }
+                toBox();
+            }) : null;
+            function fill() {
+                thread.innerHTML = '';
+                thread.hidden = !open[c.id];
+                toggle.classList.toggle('on', !!open[c.id]);
+                if (!open[c.id]) return;
+                (c.replies || []).forEach(function (r) { thread.appendChild(comment(r, true)); });
+                if (data.locked) thread.appendChild(el('p', { 'class': 'cl-note', text: 'Comments are locked.' }));
+                else if (!signedIn()) thread.appendChild(el('p', { 'class': 'cl-note', text: 'Sign in to reply.' }));
+                else {
+                    var w = writeBox(c.kind === 'q' ? 'Answer ' + shownName(c.author) + '’s question' : 'Reply to ' + shownName(c.author), c.kind === 'q' ? 'Answer' : 'Reply', function (text) {
+                        open[c.id] = true;
+                        return S.call('/lab/comment', { id: p.id, text: text, re: c.id }).then(load);
+                    });
+                    thread.appendChild(w.box);
+                }
+                if (window.DKNames) DKNames.find(thread);
+            }
+            fill();
+            node.appendChild(el('div', { 'class': 'cl-row' }, [toggle, replyBtn]));
+            node.appendChild(thread);
+            return node;
+        }
+        function reportComment(c) {
+            dialog('Report this comment', function (b2, close) {
+                var note = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'What’s wrong with it (optional)' });
+                var err = el('div', { 'class': 'cl-err' });
+                b2.appendChild(el('div', { 'class': 'cl-note', text: '“' + c.text.slice(0, 200) + '” by ' + shownName(c.author) }));
+                b2.appendChild(el('label', { text: 'Details (optional)' }));
+                b2.appendChild(note);
+                b2.appendChild(err);
+                b2.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Report', 'go', function () {
+                    S.call('/lab/comment/report', { id: p.id, cid: c.id, note: note.value }).then(function (j) { close(); toast(j.text); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }
+        load();
+    }
+
+    // ---- [2026-12-17] notifications: comments on your programs, replies to yours and in threads
+    // you wrote in, and posts on subpages you subscribe to ----
+    function noteText(n) {
+        var from = shownName(n.from);
+        if (n.kind === 'av') return ['Your profile picture'];
+        if (n.kind === 'sub') return [from + ' posted an update on ', el('b', { text: n.sub })];
+        if (n.kind === 'docs') return [n.text || 'Your documentation was checked.'];
+        if (n.kind === 'collab') return [from + ' let you edit ', el('b', { text: n.title || 'a program' }), ' with them'];
+        var on = [' on ', el('b', { text: n.title || 'a program' })];
+        if (n.kind === 'comment') return [from + (n.q ? ' asked a question' : ' commented')].concat(on);
+        if (n.kind === 'reply') return [from + (n.q ? ' answered your question' : ' replied to your comment')].concat(on);
+        return [from + ' replied in a thread you’re in'].concat(on);
+    }
+    function noteHref(n) {
+        return n.kind === 'docs' && !n.pid ? CL + '?docs=1' : n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
+    }
+    // [2026-12-17] the notifications into box, 20 at a time, the next ones as the end comes into
+    // view (scroller: what scrolls, null for the page). Not clicked yet: darker, with a dot.
+    // picked(): one was clicked
+    function noteList(box, scroller, picked) {
+        var foot = el('div', { 'class': 'cl-more-wait' }), last = '', busy = false, more = true, first = true, io = null;
+        box.appendChild(foot);
+        function item(n) {
+            var href = noteHref(n);
+            // ([2026-12-18] a new tab, so the page you were on stays as it was)
+            var a = el('a', { 'class': 'cl-noteitem' + (n.unread ? ' unread' : ''), href: href, target: '_blank', rel: 'noopener', onclick: function () {
+                if (n.unread) { n.unread = false; a.classList.remove('unread'); S.call('/lab/notes/read', { id: n.id }).catch(function () {}); }
+                if (picked) picked();
+            } }, [
+                avatar(n.from, 36),
+                el('div', { 'class': 'nb' }, [el('div', { 'class': 'h' }, noteText(n)), n.text ? el('div', { 'class': 'x', text: n.text }) : null, el('div', { 'class': 'when', text: ago(n.at) })]),
+                n.unread ? el('span', { 'class': 'dot', 'aria-label': 'Not read yet' }) : null
+            ]);
+            return a;
+        }
+        function load() {
+            if (busy || !more || !foot.isConnected) return;
+            busy = true;
+            foot.textContent = 'Loading…';
+            S.call('/lab/notes' + (last ? '?before=' + encodeURIComponent(last) : '')).then(function (j) {
+                busy = false;
+                foot.textContent = '';
+                more = !!j.more;
+                if (first && !j.notes.length) box.insertBefore(el('p', { 'class': 'cl-empty', text: 'Nothing yet. When someone comments on your programs, replies to you or posts an update you subscribed to, it shows here.' }), foot);
+                if (first && j.unseen) S.call('/lab/notes/seen', {}).then(function () { window.dispatchEvent(new CustomEvent('dk-notes', { detail: 0 })); }, function () {});
+                first = false;
+                j.notes.forEach(function (n) { box.insertBefore(item(n), foot); last = n.id; });
+                if (window.DKNames) DKNames.find(box);
+                if (!more) { if (io) io.disconnect(); foot.remove(); return; }
+                near();
+            }, function (e) {
+                busy = false;
+                foot.textContent = '';
+                foot.appendChild(el('span', { text: errText(e) + ' ' }));
+                foot.appendChild(btn('Try again', 'small', load));
+            });
+        }
+        // (started once it's on the page: a dropdown is built before it's shown. Scrolling
+        // checks too, in case the watcher misses it)
+        var near = function () { if (!foot.isConnected) return; var r = foot.getBoundingClientRect(), bottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight; if (r.top < bottom + 200) load(); };
+        setTimeout(function () {
+            if (window.IntersectionObserver) { io = new IntersectionObserver(function (es) { if (es.some(function (x) { return x.isIntersecting; })) load(); }, { root: scroller, rootMargin: '200px' }); io.observe(foot); }
+            if (scroller) scroller.addEventListener('scroll', near, { passive: true });
+            load();
+        }, 0);
+        return { readAll: function () { [].forEach.call(box.querySelectorAll('.cl-noteitem.unread'), function (a) { a.classList.remove('unread'); var d = a.querySelector('.dot'); if (d) d.remove(); }); } };
+    }
+    // the bell's dropdown
+    function notesMenu(anchor) {
+        popMenu(anchor, function (m, close) {
+            var list = el('div', { 'class': 'cl-notelist' });
+            var L = null;
+            m.appendChild(el('div', { 'class': 'cl-notehead' }, [
+                el('b', { text: 'Notifications' }),
+                el('button', { type: 'button', 'class': 'cl-linkbtn', text: 'Mark all as read', onclick: function () { S.call('/lab/notes/read', { all: true }).then(function () { if (L) L.readAll(); }, function (e) { toast(errText(e), true); }); } })
+            ]));
+            m.appendChild(list);
+            L = noteList(list, list, close);
+        }, 'cl-notemenu');
+    }
+    // (?notes=1, from older links: the same list on a page)
+    function notesPage() {
+        page.classList.remove('is-wide');
+        root.innerHTML = '';
+        document.title = 'Notifications · Code Lab';
+        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Notifications' }));
+        if (!signedIn()) {
+            root.appendChild(el('p', { 'class': 'cl-lede' }, ['Sign in to see your notifications. ', btn('Sign in', 'small', function () { needSignIn(); })]));
+            return;
+        }
+        var box = el('div', { 'class': 'cl-notes' });
+        root.appendChild(box);
+        noteList(box, null, null);
+    }
+
+    // ---- [2026-12-17] a profile: /profile/NAME. The display name, @username and bio, two pinned
+    // programs, the subpage (one at a time), and all their programs ----
+    function profileName() {
+        var m = /\/profile\/([^\/?#]+)\/?$/.exec(location.pathname);
+        if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+        if (/\/profile\/?$/.test(location.pathname)) return new URLSearchParams(location.search).get('u') || (config.me ? config.me.name : '');
+        return null;
+    }
+    function profilePage(name) {
+        page.classList.remove('is-wide');
+        root.innerHTML = '';
+        if (!name) {
+            root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Profiles' }));
+            root.appendChild(el('p', { 'class': 'cl-lede' }, ['Sign in to see your profile. ', btn('Sign in', 'small', function () { needSignIn(); })]));
+            return;
+        }
+        root.innerHTML = '<p class="cl-wait">Loading…</p>';
+        S.call('/lab/profile?name=' + encodeURIComponent(name)).then(function (j) { drawProfile(j.profile); }, function (e) {
+            root.innerHTML = '';
+            root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not found' }));
+            root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
+            root.appendChild(el('a', { 'class': 'cl-link cl-back-link', href: CL }, [svg('back'), 'Browse programs']));
+        });
+    }
+    function drawProfile(pr) {
+        root.innerHTML = '';
+        document.title = shownName(pr) + ' · Code Lab';
+        // (the address shows the username as it is now)
+        if (/\/profile\/?$/.test(location.pathname)) history.replaceState(null, '', profileUrl(pr.name) + location.hash);
+        var nm = el('h1', { 'class': 'cl-pname' });
+        nm.innerHTML = nameHtml(pr);
+        root.appendChild(el('div', { 'class': 'cl-phead' }, [
+            // ([2026-12-17] your new picture waiting for a moderator: said under it, to you only)
+            pr.mine && pr.avPending ? el('div', { 'class': 'cl-avwait' }, [avatar(pr, 84), el('span', { text: 'New picture waiting for a moderator' })]) : avatar(pr, 84),
+            el('div', {}, [nm, el('div', { 'class': 'cl-puser', text: '@' + pr.name + ' · ' + pr.programs + (pr.programs === 1 ? ' program' : ' programs') }), pr.bio ? rich(pr.bio, 'cl-bio') : (pr.mine ? el('p', { 'class': 'cl-empty', text: 'No bio yet.' }) : null)]),
+            pr.mine ? el('div', { 'class': 'cl-row' }, [btn('Edit profile', '', function () { editProfile(pr); })]) : null
+        ]));
+        if (window.DKNames) DKNames.find(root);
+        // pinned
+        if (pr.pins.length || pr.mine) {
+            var pins = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h2', { text: 'Pinned' }), pr.mine ? btn('Choose pinned programs', 'small', function () { choosePins(pr); }) : null])]);
+            if (pr.pins.length) pins.appendChild(el('div', { 'class': 'cl-grid' }, pr.pins.map(card)));
+            else pins.appendChild(el('p', { 'class': 'cl-empty', text: 'Pin up to two of your programs here.' }));
+            root.appendChild(pins);
+        }
+        // the subpage
+        if (pr.sub || pr.mine) {
+            var sub = el('section', { 'class': 'cl-sec cl-sub', id: 'sub' });
+            root.appendChild(sub);
+            subpage(sub, pr);
+        }
+        var all = el('section', { 'class': 'cl-sec' }, [el('h2', { text: pr.mine ? 'Your programs' : 'Programs' })]);
+        if (pr.mine) all.appendChild(el('p', { 'class': 'cl-note', text: 'Hidden ones too: only people with the link can open those.' }));
+        root.appendChild(all);
+        listInto(all, function (pg) { return '/lab/by?id=' + pr.id + '&page=' + pg; }, 'No programs yet.');
+        if (location.hash === '#sub' && sub) sub.scrollIntoView();
+    }
+    // [2026-12-17] a picture from the device, as a 256 x 256 JPEG (the middle square of it), small
+    // enough to send (60 KB at most)
+    function squareJpeg(file) {
+        return new Promise(function (ok, no) {
+            if (!/^image\//.test(file.type)) return no({ error: 'That isn’t a picture.' });
+            if (file.size > 15 * 1024 * 1024) return no({ error: 'That picture is too big (15 MB at most).' });
+            var url = URL.createObjectURL(file), img = new Image();
+            img.onload = function () {
+                URL.revokeObjectURL(url);
+                var side = Math.min(img.naturalWidth, img.naturalHeight);
+                if (!side) return no({ error: 'That picture couldn’t be read.' });
+                var c = document.createElement('canvas');
+                c.width = c.height = 256;
+                var g = c.getContext('2d');
+                g.fillStyle = '#fff';
+                g.fillRect(0, 0, 256, 256);
+                g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+                for (var q = 0.88; q > 0.3; q -= 0.12) {
+                    var d = c.toDataURL('image/jpeg', q);
+                    if (d.length * 0.75 < 58 * 1024) return ok(d);
+                }
+                no({ error: 'That picture couldn’t be made small enough. Try another one.' });
+            };
+            img.onerror = function () { URL.revokeObjectURL(url); no({ error: 'That picture couldn’t be read.' }); };
+            img.src = url;
+        });
+    }
+    function editProfile(pr) {
+        dialog('Edit your profile', function (box, close) {
+            // the picture: checked by a moderator before anyone sees it
+            var pic = el('div', { 'class': 'cl-row' });
+            var staff = pr.role === 'dev' || pr.role === 'helper';
+            var picNote = el('p', { 'class': 'cl-note', text: pr.avPending ? 'Your new picture is waiting for a moderator to check it. Until then, everyone sees your old one.' : staff ? 'Yours shows right away (staff pictures aren’t checked). Keep it friendly.' : 'Every picture is checked by a moderator before it shows. Keep it friendly: no real photos of yourself, nothing against the guidelines.' });
+            var file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', style: 'display:none' });
+            var preview = avatar(pr, 64);
+            file.addEventListener('change', function () {
+                var fl = file.files && file.files[0];
+                if (!fl) return;
+                squareJpeg(fl).then(function (d) {
+                    var shown = el('img', { 'class': 'cl-av', src: d, alt: '', style: 'width:64px;height:64px' });
+                    preview.replaceWith(shown);
+                    preview = shown;
+                    picNote.textContent = 'Sending…';
+                    return S.call('/lab/avatar', { image: d }, 30000);
+                }).then(function (j) {
+                    picNote.textContent = j.text;
+                    if (j.av) { pr.av = j.av; pr.avPending = false; hoverCache = {}; if (config.me && config.me.id === pr.id) config.me.av = j.av; drawTop(); }
+                    else { pr.avPending = true; toast('Sent. Your picture is waiting for a moderator.'); }
+                    // (the profile behind the box shows it too)
+                    profilePage(pr.name);
+                }, function (e) { picNote.textContent = errText(e); });
+                file.value = '';
+            });
+            pic.appendChild(preview);
+            pic.appendChild(btn(pr.av ? 'Change picture' : 'Upload a picture', 'small', function () { file.click(); }, 'upload'));
+            if (pr.av || pr.avPending) pic.appendChild(btn('Remove', 'small bad', function () {
+                S.call('/lab/avatar', { remove: true }).then(function () { close(); hoverCache = {}; toast('Your picture is removed.'); profilePage(pr.name); }, function (e) { toast(errText(e), true); });
+            }));
+            pic.appendChild(file);
+            box.appendChild(el('label', { text: 'Profile picture' }));
+            box.appendChild(pic);
+            box.appendChild(picNote);
+            var d = el('input', { 'class': 'cl-input', maxlength: '30', value: pr.display || '', placeholder: pr.name });
+            var b = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'A little about you and what you like to make' });
+            b.value = pr.bio || '';
+            var err = el('div', { 'class': 'cl-err' });
+            box.appendChild(el('label', { text: 'Display name' }));
+            box.appendChild(d);
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'Shown in Code Lab (on your programs and comments), not in the games. Your username, ' + pr.name + ', stays the same.' }));
+            box.appendChild(el('label', { text: 'Bio' }));
+            box.appendChild(b);
+            box.appendChild(el('div', { 'class': 'cl-note', text: FORMAT_HELP }));
+            box.appendChild(err);
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Save', 'go', function () {
+                S.call('/lab/profile', { display: d.value, bio: b.value }).then(function () { close(); hoverCache = {}; profilePage(pr.name); }, function (e) { err.textContent = errText(e); });
+            })]));
+        });
+    }
+    function choosePins(pr) {
+        S.call('/lab/by?id=' + pr.id).then(function (j) {
+            var shown = j.programs.filter(function (x) { return !x.hidden; });
+            var chosen = (pr.pinIds || []).slice();
+            dialog('Pinned programs', function (box, close) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'Pick up to two. (Hidden programs can’t be pinned.)' }));
+                var listBox = el('div');
+                box.appendChild(listBox);
+                var draw = function () {
+                    listBox.innerHTML = '';
+                    if (!shown.length) listBox.appendChild(el('p', { 'class': 'cl-empty', text: 'No programs in the lists yet.' }));
+                    shown.forEach(function (x) {
+                        var cb = el('input', { type: 'checkbox' });
+                        cb.checked = chosen.indexOf(x.id) >= 0;
+                        cb.disabled = !cb.checked && chosen.length >= 2;
+                        cb.onchange = function () { var i = chosen.indexOf(x.id); if (i >= 0) chosen.splice(i, 1); else chosen.push(x.id); draw(); };
+                        listBox.appendChild(el('label', { 'class': 'cl-check' }, [cb, x.title]));
+                    });
+                };
+                draw();
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Save', 'go', function () {
+                    S.call('/lab/pins', { pins: chosen }).then(function () { close(); profilePage(pr.name); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }, function (e) { toast(errText(e), true); });
+    }
+    // ---- [2026-12-17] SUBPAGES. A subpage is one of its owner's programs, with a little more:
+    // people subscribe to it, and its owner posts updates on it (its Updates tab), which reach
+    // the subscribers as notifications. Every one of the owner's programs has a button to it.
+    // (One from before this, with no program yet: its updates show on the profile until its
+    // owner picks a program.) ----
+    function subsText(n) { return n + (n === 1 ? ' subscriber' : ' subscribers'); }
+    // Subscribe / Unsubscribe; then redraw()
+    function subscribeBtn(pr, s, redraw, cls) {
+        if (s.mine) return null;
+        if (!signedIn()) return btn('Subscribe', 'small go', function () { needSignIn('Sign in to subscribe.'); }, 'bell');
+        var b = btn(s.subscribed ? 'Subscribed' : 'Subscribe', 'small ' + (s.subscribed ? 'on' : 'go') + (cls ? ' ' + cls : ''), function () {
+            S.call('/lab/sub/subscribe', { id: pr.id, on: !s.subscribed }).then(function (j) {
+                s.subscribed = j.subscribed; s.subs = j.subs;
+                redraw();
+                toast(j.subscribed ? 'Subscribed: you’ll get a notification when ' + shownName(pr) + ' posts an update on “' + s.title + '”.' : 'Unsubscribed.');
+            }, function (e) { toast(errText(e), true); });
+        }, s.subscribed ? 'check' : 'bell');
+        if (s.subscribed) b.title = 'Unsubscribe';
+        return b;
+    }
+    // one of your programs as your subpage (or another one instead)
+    function pickSubProgram(pr, done) {
+        S.call('/lab/by?id=' + pr.id).then(function (j) {
+            dialog(pr.sub ? 'Change your subpage’s program' : 'Make a subpage', function (box, close) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'Your subpage is one of your programs, with a little more: people can subscribe to it, and the updates you post on it reach them as notifications. All your programs get a button to it.' }));
+                if (!j.programs.length) {
+                    box.appendChild(el('p', { 'class': 'cl-note', text: 'You don’t have any programs yet. Make one (a page of news in HTML, a game, anything), then come back, or open it and pick “Make this my subpage” in its settings.' }));
+                    box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('New program', 'go', function () { close(); newProgram(); }, 'plus')]));
+                    return;
+                }
+                var sel = el('select', { 'class': 'cl-input' }, j.programs.map(function (x) { return el('option', { value: x.id, text: x.title + ' (' + FMT[x.format] + ')' }); }));
+                if (pr.sub && pr.sub.pid) sel.value = pr.sub.pid;
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(el('label', { text: 'Program' }));
+                box.appendChild(sel);
+                if (pr.sub) box.appendChild(el('p', { 'class': 'cl-note', text: 'Its subscribers and updates come along to the program you pick.' }));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn(pr.sub ? 'Use this one' : 'Make it my subpage', 'go', function () {
+                    S.call('/lab/sub/new', { pid: sel.value }).then(function (r) { close(); hoverCache = {}; toast('“' + r.sub.title + '” is your subpage now.'); done(r.sub); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }, function (e) { toast(errText(e), true); });
+    }
+    function endSub(s, done) {
+        if (!confirm('Stop “' + s.title + '” being your subpage? Its subscribers and updates go (the program stays).')) return;
+        S.call('/lab/sub/end', {}).then(function () { hoverCache = {}; toast('You have no subpage now.'); done(); }, function (e) { toast(errText(e), true); });
+    }
+    // the updates: newest first, the owner can delete them. setSub(sub) after a change
+    function subUpdates(box, pr, s, setSub) {
+        if (!s.posts.length) box.appendChild(el('p', { 'class': 'cl-empty', text: s.mine ? 'No updates yet.' : 'No updates yet. Subscribe to hear about the first one.' }));
+        s.posts.forEach(function (x) {
+            box.appendChild(el('div', { 'class': 'cl-cm' }, [
+                el('div', { 'class': 'cl-cm-head' }, [avatar(pr, 32), el('div', { 'class': 'who' }, [nameLink(pr), el('span', { 'class': 'when', text: ago(x.at) })]),
+                    s.mine ? el('div', { 'class': 'cl-cm-icons' }, [iconBtn('trash', 'Delete this update', function () {
+                        if (!confirm('Delete this update?')) return;
+                        S.call('/lab/sub/delete', { pid: x.id }).then(function (j) { setSub(j.sub); }, function (e) { toast(errText(e), true); });
+                    })]) : null]),
+                rich(x.text)
+            ]));
+        });
+        if (window.DKNames) DKNames.find(box);
+    }
+    function subWrite(box, setSub) {
+        var w = writeBox('What’s new? Paste a link to one of your Code Lab programs to show it here.', 'Post update', function (text) {
+            return S.call('/lab/sub/post', { text: text }).then(function (j) { setSub(j.sub); toast('Posted. Your subscribers will get a notification.'); });
+        });
+        w.text.setAttribute('aria-label', 'Write an update');
+        box.appendChild(el('div', { 'class': 'cl-postbox', id: 'post' }, [el('label', { text: 'Post an update' }), w.box]));
+        return w;
+    }
+    // on the profile
+    function subpage(box, pr) {
+        box.innerHTML = '';
+        var s = pr.sub;
+        var again = function (ns) { pr.sub = ns || null; hoverCache = {}; subpage(box, pr); };
+        if (!s) {
+            box.appendChild(el('div', { 'class': 'cl-kicker' }, [svg('news'), 'Subpage']));
+            box.appendChild(el('h2', { text: 'Your subpage' }));
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'Pick one of your programs to be your subpage: a page of news in HTML, a dev log, the game you’re working on.' }));
+            box.appendChild(el('ol', { 'class': 'cl-steps' }, [
+                el('li', {}, [el('b', { text: 'Pick a program ' }), '(or open one and choose “Make this my subpage” in its settings).']),
+                el('li', {}, [el('b', { text: 'People subscribe ' }), 'from it, from here, or from any of your other programs: they all get a button to it.']),
+                el('li', {}, [el('b', { text: 'Post updates ' }), 'in its Updates tab: each one reaches your subscribers as a notification.'])
+            ]));
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Pick a program', 'go', function () { pickSubProgram(pr, again); }, 'news'), btn('New program', '', newProgram, 'plus')]));
+            return;
+        }
+        box.appendChild(el('div', { 'class': 'cl-row space' }, [
+            el('div', {}, [el('div', { 'class': 'cl-kicker' }, [svg('news'), s.mine ? 'Your subpage' : 'Subpage']), el('h2', { text: s.title })]),
+            el('div', { 'class': 'cl-row' }, [
+                el('span', { 'class': 'cl-note', text: subsText(s.subs) }),
+                s.mine ? btn(s.program ? 'Change program' : 'Pick a program', s.program ? 'small' : 'small go', function () { pickSubProgram(pr, again); }) : null,
+                s.mine ? btn('Stop it', 'small bad', function () { endSub(s, again); }) : subscribeBtn(pr, s, function () { subpage(box, pr); })
+            ])
+        ]));
+        var row = el('div', { 'class': 'cl-grid', style: 'margin-top:12px' });
+        if (s.program) {
+            row.appendChild(card(s.program));
+            box.appendChild(row);
+            var latest = s.posts[0];
+            box.appendChild(el('p', { 'class': 'cl-note' }, [
+                latest ? 'Latest update ' + ago(latest.at) + ' · ' : '',
+                el('a', { 'class': 'cl-link', href: CL + '?p=' + s.program.id + '#updates', text: s.mine ? 'Post an update' : (s.posts.length ? 'Read the updates (' + s.posts.length + ')' : 'Open it') })
+            ]));
+            return;
+        }
+        // (from before subpages were programs, or its program is gone)
+        if (s.mine) box.appendChild(el('p', { 'class': 'cl-warnline', text: s.pid ? 'Its program is gone: pick another one.' : 'Subpages are programs now: pick one of yours, and these updates and subscribers move to it.' }));
+        if (s.mine) subWrite(box, again);
+        subUpdates(box, pr, s, again);
+    }
+    // a program's own button to its creator's subpage (on every one of their programs), or, on
+    // the subpage itself, what it is and Subscribe
+    function subChip(info, here, toUpdates) {
+        var pr = info.pr, s = info.s;
+        var holder = el('div');
+        var draw = function () {
+            holder.innerHTML = '';
+            var label = here ? (s.mine ? 'This is your subpage' : 'This is ' + shownName(pr) + '’s subpage') : (s.mine ? 'Your subpage: ' : shownName(pr) + '’s subpage: ') + s.title;
+            holder.appendChild(el('div', { 'class': 'cl-subchip' }, [
+                here ? el('a', { href: '#updates', onclick: function (e) { e.preventDefault(); toUpdates(); } }, [svg('news'), el('span', { text: label })])
+                    : link('?p=' + s.pid, '', null),
+                el('span', { 'class': 'cl-note', text: subsText(s.subs) }),
+                s.mine ? (here ? btn('Post an update', 'small', toUpdates, 'pencil') : null) : subscribeBtn(pr, s, draw)
+            ]));
+            if (!here) { var a = holder.querySelector('.cl-subchip > a'); a.removeAttribute('class'); a.title = 'Open the subpage'; a.appendChild(svg('news')); a.appendChild(el('span', { text: label })); }
+        };
+        draw();
+        return holder;
+    }
+
+    // ---- contests: Digits and Kineto and the helpers post them; people enter a program ----
+    function whenText(t) { return new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); }
+    function statusText(k) { return k.open ? (k.ends ? 'Open until ' + whenText(k.ends) : 'Open') : 'Closed'; }
+    // text with its web links made clickable (a contest's rules)
+    function linked(text) {
+        var box = el('div', { 'class': 'cl-desc' }), re = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g, last = 0, m;
+        while ((m = re.exec(text))) {
+            box.appendChild(document.createTextNode(text.slice(last, m.index)));
+            box.appendChild(el('a', { 'class': 'cl-link', href: m[0], target: '_blank', rel: 'noopener noreferrer', text: m[0] }));
+            last = m.index + m[0].length;
+        }
+        box.appendChild(document.createTextNode(text.slice(last)));
+        return box;
+    }
+    function contestDialog(k, done) {
+        dialog(k ? 'Edit the contest' : 'New contest', function (box, close) {
+            var t = el('input', { 'class': 'cl-input', maxlength: '100', value: k ? k.title : '', placeholder: 'Winter animation contest' });
+            var d = el('textarea', { 'class': 'cl-text', maxlength: '5000', placeholder: 'What to make, the rules, how it\u2019s judged, the prizes' });
+            d.value = k ? k.description : '';
+            d.style.minHeight = '160px';
+            var two = function (n) { return (n < 10 ? '0' : '') + n; };
+            var local = function (ms) { var x = new Date(ms); return x.getFullYear() + '-' + two(x.getMonth() + 1) + '-' + two(x.getDate()) + 'T' + two(x.getHours()) + ':' + two(x.getMinutes()); };
+            var ends = el('input', { 'class': 'cl-input', type: 'datetime-local', value: k && k.ends ? local(k.ends) : '' });
+            var closed = el('input', { type: 'checkbox' });
+            closed.checked = !!(k && k.closed);
+            // a starter program (optional): its link or id; the server checks it
+            var prog = el('input', { 'class': 'cl-input', value: k && k.program ? k.program.id : '', placeholder: 'Link or id of a program (optional)' });
+            var err = el('div', { 'class': 'cl-err' });
+            box.appendChild(el('label', { text: 'Title' })); box.appendChild(t);
+            box.appendChild(el('label', { text: 'Rules' })); box.appendChild(d);
+            box.appendChild(el('label', { text: 'Entries close (optional)' })); box.appendChild(ends);
+            box.appendChild(el('label', { text: 'Starter program (optional)' })); box.appendChild(prog);
+            if (k) box.appendChild(el('label', { 'class': 'cl-check' }, [closed, 'Closed now (no more entries)']));
+            box.appendChild(err);
+            var row = el('div', { 'class': 'cl-row' });
+            if (k) row.appendChild(btn('Delete contest', 'bad', function () {
+                if (!confirm('Delete \u201C' + k.title + '\u201D? Its entries stay as programs; the contest goes.')) return;
+                S.call('/lab/contest/delete', { id: k.id }).then(function () { close(); go('?contests=1'); }, function (e) { err.textContent = errText(e); });
+            }));
+            row.appendChild(btn('Cancel', '', close));
+            row.appendChild(btn(k ? 'Save' : 'Post contest', 'go', function () {
+                var body = { title: t.value, description: d.value, ends: ends.value ? new Date(ends.value).getTime() : 0 };
+                var pm = /[?&]p=([a-z0-9]+)/.exec(prog.value) || /^\s*([a-z0-9]+)\s*$/.exec(prog.value);
+                body.program = pm ? pm[1] : (prog.value.trim() ? prog.value.trim() : '');
+                if (k) { body.id = k.id; body.closed = closed.checked; }
+                S.call(k ? '/lab/contest/edit' : '/lab/contest/new', body).then(function (j) { close(); done(j.contest); }, function (e) { err.textContent = errText(e); });
+            }));
+            box.appendChild(row);
+        });
+    }
+    function contestsPage() {
+        page.classList.remove('is-wide');
+        root.innerHTML = '';
+        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Contests' }));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: 'The Code Lab team posts contests here. Make a program for one, then enter it from the contest\u2019s page.' }));
+        var top = el('div', { 'class': 'cl-row cl-new' }), box = el('div', { 'class': 'cl-clist' });
+        root.appendChild(top);
+        root.appendChild(box);
+        S.call('/lab/contests').then(function (j) {
+            if (j.staff) top.appendChild(btn('New contest', 'go', function () { contestDialog(null, function (k) { go('?contest=' + k.id); }); }));
+            if (!j.contests.length) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No contests yet.' }));
+            j.contests.forEach(function (k) {
+                box.appendChild(el('a', { 'class': 'cl-contest', href: location.pathname + '?contest=' + k.id, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('?contest=' + k.id); } }, [
+                    el('div', { 'class': 't', text: k.title }),
+                    el('div', { 'class': 'm' }, [
+                        el('span', { 'class': 'cl-tag' + (k.open ? ' open' : ''), text: statusText(k) }),
+                        el('span', { text: k.entries + (k.entries === 1 ? ' entry' : ' entries') }),
+                        el('span', { text: 'by ' + shownName(k.by) })
+                    ])
+                ]));
+            });
+        }, function (e) { box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+    }
+    function contestPage(id) {
+        page.classList.remove('is-wide');
+        root.innerHTML = '<p class="cl-wait">Loading the contest\u2026</p>';
+        S.call('/lab/contest?id=' + encodeURIComponent(id)).then(function (j) { drawContest(j.contest, j.staff); }, function (e) {
+            root.innerHTML = '';
+            root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
+            root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
+            root.appendChild(backLink('?contests=1', 'Contests'));
+        });
+    }
+    var PLACE = ['1st place', '2nd place', '3rd place'];
+    function drawContest(k, staff) {
+        root.innerHTML = '';
+        document.title = k.title + ' \u00B7 Code Lab';
+        root.appendChild(el('p', {}, [backLink('?contests=1', 'Contests')]));
+        root.appendChild(el('h1', { 'class': 'cl-title', text: k.title }));
+        root.appendChild(el('div', { 'class': 'cl-by' }, ['by ', nameLink(k.by), ' \u00B7 ', el('span', { 'class': 'cl-tag' + (k.open ? ' open' : ''), text: statusText(k) })]));
+        if (k.description) root.appendChild(linked(k.description));
+        // the starter program: open it, or spin it off (the program page opens the Spin-off box)
+        if (k.program) {
+            var pc = card(k.program);
+            root.appendChild(el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Start from this program' }), el('div', { 'class': 'cl-grid' }, [pc]),
+                el('div', { 'class': 'cl-row' }, [k.open ? btn('Spin off to enter', 'go', function () { go('?p=' + k.program.id + '&spinoff=1'); }) : null, btn('Open it', 'small', function () { go('?p=' + k.program.id); })].filter(Boolean))]));
+        }
+        var acts = el('div', { 'class': 'cl-row', style: 'margin:18px 0' });
+        root.appendChild(acts);
+        var again = function (c) { drawContest(c, staff); };
+        if (k.open && signedIn()) {
+            if (k.mine) {
+                var entry = (k.programs || []).find(function (x) { return x.id === k.mine; });
+                acts.appendChild(el('span', { 'class': 'cl-note' }, ['Your entry: ', link('?p=' + k.mine, entry ? entry.title : 'your program')]));
+                acts.appendChild(btn('Swap it', 'small', function () { enter(k, again); }));
+                acts.appendChild(btn('Take it out', 'small bad', function () {
+                    S.call('/lab/contest/enter', { id: k.id, out: true }).then(function (j) { toast('Your entry is out.'); again(j.contest); }, function (e) { toast(errText(e), true); });
+                }));
+            } else acts.appendChild(btn('Enter a program', 'go', function () { enter(k, again); }));
+        } else if (k.open) acts.appendChild(btn('Sign in to enter', '', function () { needSignIn('Sign in to enter the contest.'); }));
+        if (staff) {
+            acts.appendChild(btn('Edit contest', 'small', function () { contestDialog(k, again); }));
+            if (k.programs.length) acts.appendChild(btn('Pick winners', 'small', function () { pickWinners(k, again); }));
+        }
+        var sec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Entries (' + k.programs.length + ')' })]);
+        root.appendChild(sec);
+        if (!k.programs.length) sec.appendChild(el('p', { 'class': 'cl-empty', text: 'No entries yet.' }));
+        else {
+            var grid = el('div', { 'class': 'cl-grid' });
+            k.programs.forEach(function (x) {
+                var c = card(x);
+                if (x.winner) { c.classList.add('win'); c.querySelector('.pic').appendChild(el('span', { 'class': 'cl-place', text: PLACE[x.winner - 1] || x.winner + 'th place' })); }
+                grid.appendChild(c);
+            });
+            sec.appendChild(grid);
+        }
+    }
+    // enter one of your programs (not hidden ones: everyone should see an entry)
+    function enter(k, done) {
+        if (!config.me) return needSignIn('Sign in to enter the contest.');
+        S.call('/lab/by?id=' + config.me.id).then(function (j) {
+            var mine = j.programs.filter(function (x) { return !x.hidden; });
+            dialog('Enter \u201C' + k.title + '\u201D', function (box, close) {
+                if (!mine.length) {
+                    box.appendChild(el('p', { 'class': 'cl-note', text: 'You have no programs in the lists yet. Make one (or show a hidden one), then come back.' }));
+                    box.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', '', close)]));
+                    return;
+                }
+                var sel = el('select', { 'class': 'cl-input' }, mine.map(function (x) { return el('option', { value: x.id, text: x.title + ' (' + FMT[x.format] + ')' }); }));
+                var err = el('div', { 'class': 'cl-err' });
+                box.appendChild(el('label', { text: 'Your program' }));
+                box.appendChild(sel);
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'One entry each: entering another one swaps it.' }));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Enter it', 'go', function () {
+                    S.call('/lab/contest/enter', { id: k.id, pid: sel.value }).then(function (r) { close(); toast('You\u2019re in!'); done(r.contest); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }, function (e) { toast(errText(e), true); });
+    }
+    function pickWinners(k, done) {
+        dialog('Pick the winners', function (box, close) {
+            var order = (k.winners || []).slice();
+            var list = el('div');
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'Tick them in order: the first you tick is 1st place.' }));
+            box.appendChild(list);
+            function draw() {
+                list.innerHTML = '';
+                k.programs.forEach(function (x) {
+                    var cb = el('input', { type: 'checkbox' });
+                    cb.checked = order.indexOf(x.id) >= 0;
+                    cb.onchange = function () { var i = order.indexOf(x.id); if (i >= 0) order.splice(i, 1); else order.push(x.id); draw(); };
+                    var place = order.indexOf(x.id);
+                    list.appendChild(el('label', { 'class': 'cl-check' }, [cb, x.title + ' by ' + shownName(x.author) + (place >= 0 ? '  \u2014 ' + (PLACE[place] || (place + 1) + 'th place') : '')]));
+                });
+            }
+            draw();
+            var err = el('div', { 'class': 'cl-err' });
+            box.appendChild(err);
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Save winners', 'go', function () {
+                S.call('/lab/contest/winners', { id: k.id, winners: order }).then(function (j) { close(); done(j.contest); }, function (e) { err.textContent = errText(e); });
+            })]));
+        });
+    }
+
+    // ---- which page ----
+    function route() {
+        if (leave) { leave(); leave = null; }
+        onWho = null;
+        if (menuOpen) menuOpen.close();
+        hideHover();
+        var prof = profileName();
+        var q0 = new URLSearchParams(location.search);
+        markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : (q0.get('docs') || q0.get('doc')) && !q0.get('new') ? 'docs' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
+        if (prof !== null) return profilePage(prof);
+        if (!onLab()) return; // (the site's 404 page, not a profile: nothing for Code Lab to do)
+        var q = new URLSearchParams(location.search);
+        document.title = 'Code Lab';
+        if (q.get('p')) {
+            page.classList.add('is-wide');
+            root.innerHTML = '<p class="cl-wait">Loading the program…</p>';
+            var id = q.get('p');
+            S.call('/lab/program?id=' + encodeURIComponent(id), undefined, 30000).then(function (j) {
+                if (new URLSearchParams(location.search).get('p') === id) {
+                    bench(j.program);
+                    // from a contest's "Spin off to enter": open the Spin-off box
+                    if (q.get('spinoff') && signedIn()) setTimeout(function () {
+                        var b = Array.prototype.find.call(root.querySelectorAll('button'), function (x) { return x.textContent.trim() === 'Spin-off'; });
+                        if (b) b.click();
+                    }, 0);
+                }
+            }, function (e) {
+                page.classList.remove('is-wide');
+                root.innerHTML = '';
+                root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
+                root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
+                root.appendChild(backLink('', 'Browse programs'));
+            });
+        } else if (q.get('new') && FMT[q.get('new')]) { if (q.get('doc')) docTemplatePage(q.get('new'), q.get('doc')); else bench(null, q.get('new')); }
+        else if (q.get('doc')) docPage(q.get('doc'));
+        else if (q.get('docs')) docsPage(q);
+        else if (q.get('contest')) contestPage(q.get('contest'));
+        else if (q.get('contests')) contestsPage();
+        else if (q.get('notes')) notesPage();
+        else if (q.get('by')) creator(q.get('by'));
+        else browse(q);
+    }
+    window.addEventListener('popstate', function () { route(); });
+    var started = false;
+    function begin() {
+        S.call('/lab/config').then(function (j) { config = j; MAX = j.max || MAX; }, function () {}).then(function () {
+            drawTop();
+            pollNotes();
+            if (!started) { started = true; route(); }
+        });
+    }
+    if (!S) { root.textContent = 'Code Lab couldn’t load. Check your connection, then reload the page.'; return; }
+    drawTop();
+    drawFoot();
+    begin();
+    // [2026-12-17] the first time: light or dark? (Asked once on each device; the sun / moon in
+    // the header switches it any time)
+    (function () {
+        var had = null;
+        try { had = localStorage.getItem('dk-codelab-theme'); } catch (e) { return; }
+        if (had) return;
+        var choice = function (t, title, text) {
+            var pv = el('div', { 'class': 'cl-themepv ' + t }, [el('i', { 'class': 'bar' }), el('i', { 'class': 'code' }), el('i', { 'class': 'code s' }), el('i', { 'class': 'code' }), el('i', { 'class': 'run' })]);
+            return el('button', { type: 'button', 'class': 'cl-themeopt', onclick: function () { setTheme(t); drawTop(); closeIt(); } }, [pv, el('b', { text: title }), el('span', { text: text })]);
+        };
+        var closeIt = dialog('Light or dark?', function (box, close) {
+            box.classList.add('cl-themebox');
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'Pick how Code Lab looks. You can switch any time with the sun and moon at the top.' }));
+            box.appendChild(el('div', { 'class': 'cl-themeopts' }, [
+                choice('light', 'Light', 'Looks like Khan Academy’s programming pages: white and familiar, if that’s where you learned.'),
+                choice('dark', 'Dark', 'Made for coding: easier on your eyes for a long time, and the code’s colors stand out more.')
+            ]));
+        });
+        // (closed without picking: dark, and not asked again)
+        var keep = setInterval(function () { if (!document.querySelector('.cl-themebox')) { clearInterval(keep); try { if (!localStorage.getItem('dk-codelab-theme')) localStorage.setItem('dk-codelab-theme', themeNow()); } catch (e) {} } }, 500);
+    })();
+    // signing in or out: who "me" is changes (the program's buttons with it)
+    var who = S.player ? S.player.name : null;
+    S.on(function (pl) {
+        var now = pl ? pl.name : null;
+        if (now === who) return;
+        who = now;
+        if (config.me && config.me.name !== now) delete config.me;
+        noteCount = 0;
+        drawTop();
+        S.call('/lab/config').then(function (j) {
+            config = j;
+            hoverCache = {};
+            noteCount = 0;
+            drawTop();
+            pollNotes();
+            if (onWho) onWho();
+            else if (!new URLSearchParams(location.search).get('p')) route();
+        }, function () {});
+    });
+})();

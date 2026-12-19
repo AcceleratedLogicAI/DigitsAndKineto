@@ -47,7 +47,7 @@
     var PARTY = 'https://party.digitsandkineto.com';
     try { PARTY = localStorage.getItem('dk.party.api') || PARTY; } catch (e) {}
     var qs = new URLSearchParams(location.search);
-    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '' };
+    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '', labavatars: qs.get('labavatars') || '' };
 
     var me = null;       // { name, role }
     var tab = '';
@@ -197,6 +197,7 @@
         ['reports', 'Reports', 'dev'],
         ['bugs', 'Bugs', 'dev'], // [2026-12-12]
         ['codelab', 'Code Lab', 'dev'], // [2026-12-16] Code Lab's reports
+        ['chat', 'Chat', 'dev'], // [2026-12-18] Digits and Kineto's own live chat
         ['pi', 'Pi', 'dev'] // ([2026-12-09] Scores went: a score's Remove is in a player's dropdown, Wipe on the Pi tab)
     ];
     var bar, pane;
@@ -226,7 +227,7 @@
         host.appendChild(bar);
         pane = el('div', 'adm-pane');
         host.appendChild(pane);
-        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport) && me.role === 'dev' ? 'codelab' : 'runs');
+        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport || want.labavatars) && me.role === 'dev' ? 'codelab' : 'runs');
     }
     function show(name) {
         stopTimers();
@@ -239,7 +240,73 @@
         pane.innerHTML = '';
         var pg = document.querySelector('.adm-page');
         if (pg) pg.classList.toggle('is-wide', name === 'runs'); // (the runs: as big as the window allows)
-        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, codelab: codelabTab, pi: piTab })[name]();
+        ({ runs: runsTab, stats: statsTab, players: playersTab, resets: resetsTab, reports: reportsTab, bugs: bugsTab, codelab: codelabTab, chat: chatTab, pi: piTab })[name]();
+    }
+
+    // ---------------- Chat: Digits and Kineto, live ----------------
+    // [2026-12-18] A small chat for the two of us (the Pi checks the role: dev only). Messages come
+    // as they're sent: the page asks "anything new?" and the Pi answers when there is (or after
+    // 20 seconds, and the page asks again). The last 500 messages are kept on the Pi.
+    function chatTab() {
+        var box = el('div', 'adm-chat');
+        var here = el('div', 'adm-chathere', 'Connecting…');
+        var logEl = el('div', 'adm-chatlog');
+        var form = el('form', 'adm-chatform');
+        var ta = el('textarea', 'adm-chatin');
+        ta.rows = 2; ta.maxLength = 1000; ta.placeholder = 'Message (Enter sends, Shift+Enter makes a new line)';
+        var send = el('button', 'adm-btn', 'Send');
+        send.type = 'submit';
+        var err = el('div', 'adm-chaterr');
+        form.appendChild(ta); form.appendChild(send);
+        box.appendChild(here); box.appendChild(logEl); box.appendChild(err); box.appendChild(form);
+        pane.appendChild(box);
+        var last = 0, seen = {}, day = '', alive = true;
+        var live = function () { return alive && tab === 'chat' && box.isConnected; };
+        function add(m) {
+            if (seen[m.id]) return;
+            seen[m.id] = 1;
+            var d = new Date(m.at), dk = d.toDateString();
+            if (dk !== day) { day = dk; logEl.appendChild(el('div', 'adm-chatday', esc(d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })))); }
+            var row = el('div', 'adm-chatmsg' + (m.name === me.name ? ' mine' : ''));
+            row.appendChild(el('div', 'adm-chatmeta', '<b>' + esc(m.name) + '</b> ' + esc(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))));
+            var tx = el('div', 'adm-chattext');
+            tx.textContent = m.text; // (as text: nothing in it runs)
+            row.appendChild(tx);
+            logEl.appendChild(row);
+        }
+        function take(j) {
+            var low = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
+            (j.messages || []).forEach(add);
+            if (j.last > last) last = j.last;
+            if (j.here) { var others = j.here.filter(function (n) { return n !== me.name; });
+            here.innerHTML = others.length ? '<span class="adm-chatdot"></span>' + esc(others.join(', ')) + ' is here' : 'Only you are here right now'; }
+            if (low || !logEl.childNodes.length) logEl.scrollTop = logEl.scrollHeight;
+        }
+        function poll(first) {
+            if (!live()) return;
+            S.call('/admin/chat/poll', { after: last, wait: first ? 0 : 20000 }, 40000).then(function (j) {
+                err.textContent = '';
+                take(j);
+                poll(false);
+            }, function (e) {
+                err.textContent = 'Reconnecting…';
+                if (live()) setTimeout(function () { poll(false); }, 3000);
+            });
+        }
+        form.onsubmit = function (ev) {
+            ev.preventDefault();
+            var t = ta.value.trim();
+            if (!t || send.disabled) return;
+            send.disabled = true;
+            S.call('/admin/chat/send', { text: t }).then(function (j) {
+                send.disabled = false; err.textContent = ''; ta.value = '';
+                take({ messages: [j.message], last: j.message.id, here: null });
+                ta.focus();
+            }, function (e) { send.disabled = false; err.textContent = (e && e.error) || 'That didn\u2019t send.'; });
+        };
+        ta.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); form.requestSubmit(); } });
+        poll(true);
+        timers.push(setTimeout(function () { ta.focus(); }, 50));
     }
 
     // ---------------- Runs: watch, approve, deny ----------------
@@ -792,7 +859,7 @@
                 detail.appendChild(el('h3', '', 'Board scores'));
                 var sl = el('div', 'adm-pd-scores');
                 sc.forEach(function (x) {
-                    var line = el('div', 'adm-line', '<b>' + esc(x.game) + ' · ' + esc(x.what) + '</b> <span>' + esc(x.time ? S.time(x.s) : x.dur ? S.dur(x.s) : x.wave ? 'Wave ' + Math.floor(x.s / 1e9) + ' · ' + (x.s % 1e9) : x.s) + ' · ' + esc(day(x.at)) + '</span>');
+                    var line = el('div', 'adm-line', '<b>' + esc(x.game) + ' · ' + esc(x.what) + '</b> <span>' + esc(x.time ? S.time(x.s) : x.dur ? S.dur(x.s) : x.s) + ' · ' + esc(day(x.at)) + '</span>');
                     line.appendChild(sureButton('Remove', 'no small', function (b) {
                         b.disabled = true;
                         adm('/remove', { name: j.name, board: x.board }).then(function () {
@@ -993,13 +1060,134 @@
         timers.push(setInterval(function () { if (tab === 'reports' && !document.hidden) load(); }, 30000));
     }
 
+    // ---------------- [2026-12-12] Bugs: /bugreport in DASH (Digitsofpi and Kineto) ----------------
+    function bugsTab() {
+        var box = el('div', 'adm-box');
+        pane.appendChild(box);
+        box.appendChild(el('p', 'adm-small', 'A signed-in player typed <b>/bugreport</b> in DASH Parkour (3 an hour, 8 a day). The box warned them that anything that isn&rsquo;t a bug, or a suggestion, gets a ban: Temp ban and Ban are on each one.'));
+        var list = el('div', '');
+        box.appendChild(list);
+        var load = function () {
+            adm('/bugs').then(function (j) {
+                list.innerHTML = '';
+                var r = j.bugs || [];
+                if (!r.length) { list.appendChild(el('p', 'adm-empty', 'No bug reports.')); return; }
+                r.forEach(function (v) {
+                    var card = el('div', 'adm-reset' + (v.id === want.bug ? ' on' : ''));
+                    var stName = { open: 'open', fixed: 'fixed', notbug: 'not a bug' }[v.state] || v.state;
+                    card.appendChild(el('h3', '', esc(v.by) + ' <span class="adm-tag">' + esc(stName) + '</span>' + (v.byRole && v.byRole !== 'player' ? ' <span class="adm-tag">' + esc(v.byRole === 'dev' ? 'developer' : v.byRole) + '</span>' : '') + (v.account ? '' : ' <span class="adm-tag">no account now</span>')));
+                    var said = el('div', 'adm-said');
+                    String(v.text).split('\n').forEach(function (x) { said.appendChild(el('p', '', esc(x))); });
+                    card.appendChild(said);
+                    card.appendChild(el('p', 'adm-small', esc(when(v.at)) + (v.where ? ' · ' + esc(v.where) : '') + (v.decidedBy ? ' · ' + esc(stName) + ' by ' + esc(v.decidedBy) + ' ' + esc(when(v.decidedAt)) : '')));
+                    if (v.ua) card.appendChild(el('p', 'adm-small', 'Browser: ' + esc(v.ua)));
+                    var act = el('div', 'adm-act');
+                    var set = function (st) {
+                        return function () { adm('/bug', { id: v.id, state: st }).then(function () { load(); }, function (e) { note(box, errText(e), true); }); };
+                    };
+                    if (v.state === 'open') {
+                        act.appendChild(button('Fixed', 'ok', set('fixed')));
+                        act.appendChild(button('Not a bug', '', set('notbug')));
+                    } else act.appendChild(button('Open again', '', set('open')));
+                    if (v.account) {
+                        act.appendChild(button('Temp ban', 'no', function () {
+                            tempBanAsk(v.by, function (secs) {
+                                adm('/tempban', { name: v.by, secs: secs }).then(function (k) { note(box, k.text); if (v.state === 'open') set('notbug')(); }, function (e) { note(box, errText(e), true); });
+                            });
+                        }));
+                        act.appendChild(sureButton('Ban', 'no', function () {
+                            adm('/ban', { name: v.by }).then(function () { note(box, 'Banned ' + v.by + ': the account and all its times are gone, and nobody can use that username again.'); if (v.state === 'open') set('notbug')(); else load(); }, function (e) { note(box, errText(e), true); });
+                        }));
+                    }
+                    card.appendChild(act);
+                    list.appendChild(card);
+                });
+                var on = list.querySelector('.adm-reset.on');
+                if (on) { on.scrollIntoView({ block: 'center' }); want.bug = ''; }
+            }, function (e) { note(box, errText(e), true); });
+        };
+        load();
+        timers.push(setInterval(function () { if (tab === 'bugs' && !document.hidden) load(); }, 30000));
+    }
+
     // ---------------- [2026-12-16] Code Lab: reports on programs and on comments ----------------
     // (a program's code is only ever shown here as text: it never runs on the admin page)
     function codelabTab() {
         var box = el('div', 'adm-box');
         pane.appendChild(box);
         box.appendChild(el('p', 'adm-small', 'Reports from <b>Code Lab</b>. A program report keeps a copy of the program as it was when it was reported (Show the code). <b>Hide</b> takes it out of the lists and its owner can&rsquo;t show it again (Unhide here undoes that). <b>Delete</b> removes it for good, with its comments and votes. Nothing here bans anyone: for that, use the Players tab.'));
-        var progs = el('div', ''), coms = el('div', '');
+        var progs = el('div', ''), coms = el('div', ''), pics = el('div', '');
+        // [2026-12-18] accounts with no limit on how many programs they make (space is still limited)
+        var freeBox = el('div', '');
+        box.appendChild(el('h3', '', 'No program limit'));
+        box.appendChild(el('p', 'adm-small', 'Accounts here have no limit on programs, saves or documentation sends (normally 10 programs an hour and 30 a day, 60 saves an hour, 10 documentation sends an hour) and no cap on total space. They can upload 50 MB of code and pictures a day. If one of them starts to act like a script (a burst of changes, the same thing again and again, machine-regular timing), the normal limits come back for a while by themselves: 15 minutes, then 2 hours, then a day.'));
+        box.appendChild(freeBox);
+        var showFree = function (j) {
+            freeBox.innerHTML = '';
+            (j.accounts || []).forEach(function (a) {
+                var row = el('div', 'adm-act');
+                row.appendChild(el('span', '', '<b>' + esc(a.name) + '</b> '));
+                if (a.script) {
+                    row.appendChild(el('span', 'adm-small', '\u26A0 looked like a script (' + esc(a.script.why) + '): limits are back for ' + Math.max(1, Math.ceil((a.script.until - Date.now()) / 60000)) + ' min '));
+                    row.appendChild(sureButton('Not a script', '', function () { adm('/lab/unlimited', { name: a.name, clear: true }).then(showFree, function (e) { note(box, (e && e.error) || 'That didn\u2019t work.'); }); }));
+                }
+                row.appendChild(sureButton('Put the limit back', '', function () { adm('/lab/unlimited', { name: a.name, on: false }).then(showFree, function (e) { note(box, (e && e.error) || 'That didn\u2019t work.'); }); }));
+                freeBox.appendChild(row);
+            });
+            if (!(j.accounts || []).length) freeBox.appendChild(el('p', 'adm-empty', 'Nobody: everyone has the normal limit.'));
+            var f = el('form', 'adm-act'), inp = el('input', 'adm-input');
+            inp.placeholder = 'Username'; inp.maxLength = 20;
+            var go = el('button', 'adm-btn', 'Remove their limit'); go.type = 'submit';
+            f.appendChild(inp); f.appendChild(go);
+            f.onsubmit = function (ev) { ev.preventDefault(); if (!inp.value.trim()) return; adm('/lab/unlimited', { name: inp.value.trim(), on: true }).then(showFree, function (e) { note(box, (e && e.error) || 'That didn\u2019t work.'); }); };
+            freeBox.appendChild(f);
+        };
+        adm('/lab/unlimited').then(showFree, function () {});
+        // [2026-12-18] the site's own defence: addresses and accounts held off for hitting limits again and again
+        var guardBox = el('div', '');
+        box.appendChild(el('h3', '', 'Held off'));
+        box.appendChild(el('p', 'adm-small', 'Limits move by themselves: an address or account that keeps hitting them gets lower limits, and is held off for a while if it carries on (a minute, doubling each time; 10 minutes at most for an address). When many are hitting limits at once, the sign-in and new-account limits drop for everyone. You are never held off.'));
+        box.appendChild(guardBox);
+        var showGuard = function (g) {
+            guardBox.innerHTML = '';
+            guardBox.appendChild(el('p', 'adm-small', g.pressure < 1 ? '<b>The site is under pressure</b>: sign-in and new-account limits are at ' + Math.round(g.pressure * 100) + '%.' : 'Normal: no pressure on the limits.'));
+            (g.held || []).forEach(function (h) {
+                var row = el('div', 'adm-act');
+                row.appendChild(el('span', '', '<b>' + esc(h.who) + '</b> held for ' + h.secs + ' s '));
+                row.appendChild(sureButton('Let through', '', function () { adm('/guard', { unblock: h.who }).then(showGuard, function () {}); }));
+                guardBox.appendChild(row);
+            });
+            if (!(g.held || []).length) guardBox.appendChild(el('p', 'adm-empty', 'Nobody is held off.'));
+            if ((g.warm || []).length) guardBox.appendChild(el('p', 'adm-small', 'Getting warm: ' + g.warm.map(function (w) { return esc(w.who) + ' (' + w.heat + ')'; }).join(', ')));
+        };
+        adm('/guard', {}).then(showGuard, function () {});
+        // [2026-12-17] profile pictures: none shows until it's approved here
+        box.appendChild(el('h3', '', 'Profile pictures to check'));
+        box.appendChild(pics);
+        var loadPics = function () {
+            adm('/lab/avatars').then(function (j) {
+                pics.innerHTML = '';
+                if (!j.avatars.length) pics.appendChild(el('p', 'adm-empty', 'None waiting.'));
+                j.avatars.forEach(function (v) {
+                    var card = el('div', 'adm-reset');
+                    var img = document.createElement('img');
+                    img.src = v.image; img.alt = 'Profile picture from ' + v.name; img.width = 128; img.height = 128;
+                    img.style.cssText = 'border-radius:50%;display:block;margin:4px 0 8px;object-fit:cover';
+                    card.appendChild(el('h3', '', esc(v.name) + (v.had ? ' <span class="adm-tag">replacing one</span>' : '')));
+                    card.appendChild(img);
+                    card.appendChild(el('p', 'adm-small', 'Sent ' + esc(when(v.at))));
+                    var act = el('div', 'adm-act');
+                    var decide = function (action) { return function () { adm('/lab/avatar', { id: v.id, action: action }).then(function (k) { note(box, k.text); loadPics(); }, function (e) { note(box, errText(e), true); }); }; };
+                    act.appendChild(sureButton('Approve', '', decide('approve')));
+                    act.appendChild(sureButton('Reject', 'no', decide('reject')));
+                    card.appendChild(act);
+                    pics.appendChild(card);
+                });
+                if (want.labavatars) { pics.scrollIntoView({ block: 'start' }); want.labavatars = ''; }
+            }, function (e) { note(box, errText(e), true); });
+        };
+        loadPics();
+        timers.push(setInterval(function () { if (tab === 'codelab' && !document.hidden) loadPics(); }, 30000));
         box.appendChild(el('h3', '', 'Programs'));
         box.appendChild(progs);
         box.appendChild(el('h3', '', 'Comments'));
@@ -1078,55 +1266,6 @@
         timers.push(setInterval(function () { if (tab === 'codelab' && !document.hidden) load(); }, 30000));
     }
 
-    // ---------------- [2026-12-12] Bugs: /bugreport in DASH (Digitsofpi and Kineto) ----------------
-    function bugsTab() {
-        var box = el('div', 'adm-box');
-        pane.appendChild(box);
-        box.appendChild(el('p', 'adm-small', 'A signed-in player typed <b>/bugreport</b> in DASH Parkour (3 an hour, 8 a day). The box warned them that anything that isn&rsquo;t a bug, or a suggestion, gets a ban: Temp ban and Ban are on each one.'));
-        var list = el('div', '');
-        box.appendChild(list);
-        var load = function () {
-            adm('/bugs').then(function (j) {
-                list.innerHTML = '';
-                var r = j.bugs || [];
-                if (!r.length) { list.appendChild(el('p', 'adm-empty', 'No bug reports.')); return; }
-                r.forEach(function (v) {
-                    var card = el('div', 'adm-reset' + (v.id === want.bug ? ' on' : ''));
-                    var stName = { open: 'open', fixed: 'fixed', notbug: 'not a bug' }[v.state] || v.state;
-                    card.appendChild(el('h3', '', esc(v.by) + ' <span class="adm-tag">' + esc(stName) + '</span>' + (v.byRole && v.byRole !== 'player' ? ' <span class="adm-tag">' + esc(v.byRole === 'dev' ? 'developer' : v.byRole) + '</span>' : '') + (v.account ? '' : ' <span class="adm-tag">no account now</span>')));
-                    var said = el('div', 'adm-said');
-                    String(v.text).split('\n').forEach(function (x) { said.appendChild(el('p', '', esc(x))); });
-                    card.appendChild(said);
-                    card.appendChild(el('p', 'adm-small', esc(when(v.at)) + (v.where ? ' · ' + esc(v.where) : '') + (v.decidedBy ? ' · ' + esc(stName) + ' by ' + esc(v.decidedBy) + ' ' + esc(when(v.decidedAt)) : '')));
-                    if (v.ua) card.appendChild(el('p', 'adm-small', 'Browser: ' + esc(v.ua)));
-                    var act = el('div', 'adm-act');
-                    var set = function (st) {
-                        return function () { adm('/bug', { id: v.id, state: st }).then(function () { load(); }, function (e) { note(box, errText(e), true); }); };
-                    };
-                    if (v.state === 'open') {
-                        act.appendChild(button('Fixed', 'ok', set('fixed')));
-                        act.appendChild(button('Not a bug', '', set('notbug')));
-                    } else act.appendChild(button('Open again', '', set('open')));
-                    if (v.account) {
-                        act.appendChild(button('Temp ban', 'no', function () {
-                            tempBanAsk(v.by, function (secs) {
-                                adm('/tempban', { name: v.by, secs: secs }).then(function (k) { note(box, k.text); if (v.state === 'open') set('notbug')(); }, function (e) { note(box, errText(e), true); });
-                            });
-                        }));
-                        act.appendChild(sureButton('Ban', 'no', function () {
-                            adm('/ban', { name: v.by }).then(function () { note(box, 'Banned ' + v.by + ': the account and all its times are gone, and nobody can use that username again.'); if (v.state === 'open') set('notbug')(); else load(); }, function (e) { note(box, errText(e), true); });
-                        }));
-                    }
-                    card.appendChild(act);
-                    list.appendChild(card);
-                });
-                var on = list.querySelector('.adm-reset.on');
-                if (on) { on.scrollIntoView({ block: 'center' }); want.bug = ''; }
-            }, function (e) { note(box, errText(e), true); });
-        };
-        load();
-        timers.push(setInterval(function () { if (tab === 'bugs' && !document.hidden) load(); }, 30000));
-    }
 
     // ---------------- Pi: dash-party commands ----------------
     var QUICK = [['Status', 'status'], ['Update', 'update'], ['Restart', 'restart'], ['Fix', 'fix'], ['Errors', 'errors'], ['Log', 'log'], ['Stats', 'stats'], ['History', 'history'], ['Bans', 'bans'], ['Relay', 'turn'], ['Test notice', 'notify test']];

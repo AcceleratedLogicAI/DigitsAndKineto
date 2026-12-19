@@ -1,0 +1,118 @@
+# DK CODE LAB DOCUMENTATION
+# [2026-12-18] The Docs page (Code Lab's Docs tab) now lists the entries from the server, which
+# first read its list from this file (dash-server/lab-docs-seed.json, made from it). To add one
+# for good, a moderator can press "Add an entry" on the Docs page: no push needed. This file
+# stays as the fallback when the server can't be reached.
+#
+# This file is the Documentation tab under every program. To add a page for something:
+#   1. Make a Code Lab program that shows how to use it (say, ellipse).
+#   2. Copy its id: the 12 letters and numbers after ?p= in its address.
+#   3. Put it after the = on that name's line below, like this:
+#        ellipse = abc123def456 | Draw a circle or an oval
+#      (The words after | are optional: they show under the name.)
+#   4. Push. Names with no id show as "coming soon" until they get one.
+#
+# A line starting with "## pjs", "## p5" or "## html" starts a category for that language
+# (the rest of the line is its name). Add, move or rename lines freely. Lines starting with
+# one # (like these) are notes for you: Code Lab skips them.
+
+## pjs Drawing shapes
+rect = | Rectangles and squares
+ellipse = | Circles and ovals
+line = | A straight line
+point = | One dot
+triangle = | Three corners
+quad = | Four corners
+arc = | Part of a circle
+bezier = | A curve
+beginShape = | Your own shape, with vertex
+rectMode = | Where a rectangle starts from
+ellipseMode = | Where an ellipse starts from
+
+## pjs Colors
+background = | Fill the whole canvas
+fill = | The inside color
+noFill = | No inside color
+stroke = | The outline color
+noStroke = | No outline
+strokeWeight = | How thick outlines are
+color = | Keep a color in a variable
+
+## pjs Text
+text = | Words on the canvas
+textSize = | How big text is
+textAlign = | Left, center or right
+textFont = | Another font
+
+## pjs Images
+getImage = | Load one of Code Lab's pictures (click inside the quotes to pick)
+image = | Draw an image
+get = | Take part of the canvas as an image
+mask = | Cut an image out with another
+
+## pjs Sound
+playSound = | Play a sound
+getSound = | Load one of Code Lab's sounds (click inside the quotes to pick)
+
+## pjs Transforms
+translate = | Move where (0, 0) is
+rotate = | Turn (in degrees)
+scale = | Grow or shrink
+pushMatrix = | Save the transforms
+popMatrix = | Go back to the saved ones
+
+## pjs Animation
+draw = | Runs 60 times a second
+frameRate = | How many frames a second
+frameCount = | Frames drawn so far
+millis = | Milliseconds since it started
+
+## pjs Mouse and keyboard
+mouseX = | Where the mouse is
+mouseIsPressed = | Is the mouse pressed?
+mouseClicked = | When the mouse is clicked
+keyPressed = | When a key is pressed
+keyCode = | Which key (arrows and others)
+
+## pjs Math
+random = | A random number
+dist = | How far apart two points are
+constrain = | Keep a number between two
+map = | One range to another
+sin = | Waves and circles (degrees)
+PVector = | A point or a direction, with x and y
+lerp = | A number part of the way between two
+
+## p5 Getting started
+setup = | Runs once at the start
+draw = | Runs every frame
+createCanvas = | Make the canvas
+
+## p5 Drawing shapes
+rect = | Rectangles and squares
+circle = | Circles
+ellipse = | Circles and ovals
+line = | A straight line
+
+## p5 Colors
+background = | Fill the whole canvas
+fill = | The inside color
+stroke = | The outline color
+
+## html HTML
+headings = | h1 to h6
+links = | a href
+images = | img
+buttons = | button
+lists = | ul, ol and li
+
+## html CSS
+selectors = | Picking what to style
+colors = | color and background
+box model = | margin, border, padding
+flexbox = | Lining things up
+
+## html JavaScript
+getElementById = | Find something on the page
+addEventListener = | Do something on a click
+textContent = | Change the words

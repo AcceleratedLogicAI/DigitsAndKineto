@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta name="robots" content="noindex, nofollow">
+    <script src="../assets/test-gate.js"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Code Lab</title>
+    <link rel="icon" type="image/svg+xml" href="../logo.svg">
+    <!-- [2026-12-17] DK CODE LAB: a program in a tab of its own (the full-tab button, for p5.js
+         and HTML programs). Code Lab leaves the program in this browser's storage
+         ("dk-codelab-full"), and this page runs it the same way Code Lab does: in a sandboxed
+         frame made from runner.html (an origin of its own: nothing of this site's). -->
+    <style>
+        html, body { margin: 0; height: 100%; background: #15171f; overflow: hidden; font: 14px system-ui, sans-serif; color: #dfe4f0; }
+        iframe { border: 0; width: 100%; height: 100%; display: block; }
+        .bar { position: fixed; top: 10px; right: 10px; display: flex; gap: 6px; opacity: .25; transition: opacity .2s; z-index: 2; }
+        .bar:hover, .bar:focus-within { opacity: 1; }
+        .bar button { appearance: none; border: 0; border-radius: 9px; padding: 7px 11px; background: rgba(21,23,31,.85); color: #fff; font: 600 13px system-ui, sans-serif; cursor: pointer; }
+        .msg { padding: 24px; }
+    </style>
+</head>
+<body>
+    <script src="program-store.js"></script>
+    <div class="bar"><button type="button" id="restart">Restart</button><button type="button" id="fs">Fullscreen</button></div>
+    <script>
+    (function () {
+        'use strict';
+        var job = null;
+        try { job = JSON.parse(localStorage.getItem('dk-codelab-full')); } catch (e) {}
+        if (!job || !job.files || ['pjs', 'p5', 'html'].indexOf(job.format) < 0) {
+            document.body.innerHTML = '<p class="msg">Nothing to show here: open a program in Code Lab, then press its full-tab button.</p>';
+            return;
+        }
+        document.title = String(job.title || 'Program') + ' · Code Lab';
+        var html = null, frame = null, nonce = '';
+        // ([2026-12-17] the program's own localStorage: the same one it has in Code Lab)
+        var PS = window.DKProgramStore || { get: function () { return {}; }, put: function () {} };
+        var storeT = 0, storeNext = null;
+        var storeFlush = function () { clearTimeout(storeT); storeT = 0; if (storeNext) { PS.put(job.store, storeNext); storeNext = null; } };
+        window.addEventListener('pagehide', storeFlush);
+        window.addEventListener('message', function (e) {
+            if (!frame || e.source !== frame.contentWindow) return;
+            var d = e.data;
+            if (d && d.type === 'ready' && !frame.sent) {
+                frame.sent = true;
+                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: job.format, files: job.files, canvas: job.canvas || null, full: true, store: PS.get(job.store) }, '*');
+            } else if (d && d.nonce === nonce && d.type === 'store') {
+                storeNext = d.data;
+                if (!storeT) storeT = setTimeout(storeFlush, 500);
+            } else if (d && d.nonce === nonce && d.type === 'restart') run();
+            else if (d && d.nonce === nonce && (d.type === 'log' || d.type === 'error')) (d.type === 'error' ? console.error : console.log)(d.message || d.text);
+        });
+        function run() {
+            storeFlush();
+            if (frame) frame.remove();
+            nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+            frame = document.createElement('iframe');
+            frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock');
+            frame.setAttribute('referrerpolicy', 'no-referrer');
+            frame.title = 'The program';
+            // (a program that sends its frame to another page or site: stopped)
+            var f = frame, loads = 0;
+            f.addEventListener('load', function () {
+                if (++loads < 2 || frame !== f) return;
+                f.remove();
+                document.body.insertAdjacentHTML('beforeend', '<p class="msg">This program tried to open another page, so it was stopped. Programs stay inside Code Lab.</p>');
+            });
+            frame.srcdoc = html;
+            document.body.appendChild(frame);
+            frame.focus();
+        }
+        // ([2026-12-17] with media.js, Code Lab's own pictures and sounds, in it: as codelab.js does)
+        Promise.all([fetch('runner.html', { cache: 'no-cache' }).then(function (r) { return r.text(); }), fetch('media.js', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }, function () { return ''; })]).then(function (x) {
+            // (the tags are written in pieces: "<!--" then "<script" inside this page's own script
+            // would make the browser read on past its end)
+            var O = '<' + '!--', SC = '<' + 'script>', SE = '<' + '/script>';
+            html = x[1] ? x[0].replace(O + 'DK-MEDIA', function () { return SC + x[1].replace(/<\/script/gi, function () { return '<\\/script'; }) + SE + O; }) : x[0];
+            run();
+        }, function () {
+            document.body.innerHTML = '<p class="msg">The program runner couldn’t load (offline?).</p>';
+        });
+        document.getElementById('restart').onclick = function () { if (html) run(); };
+        document.getElementById('fs').onclick = function () {
+            if (document.fullscreenElement) document.exitFullscreen();
+            else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {});
+        };
+    })();
+    </script>
+</body>
+</html>

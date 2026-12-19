@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<!-- [2026-12-16] DK CODE LAB: THE RUNNER. People's programs run here, and nowhere else.
+     Code Lab (codelab.js) makes each run's frame from this page's text: an
+     <iframe sandbox="allow-scripts" srcdoc="(this page)">, no
+     allow-same-origin, so it has an origin of its own that matches nothing ("null"). The
+     program can't read the website's storage (the D&K key), cookies or pages, can't open
+     windows, move the page or send forms, and this policy lets it reach nothing on the
+     internet but the pinned ProcessingJS, p5.js and Acorn files.
+     Opened any other way (on its own, or in someone else's page without the sandbox) it runs
+     nothing: then it would have the website's own origin.
+     (This page should move to a site of its own, as Khan Academy's kasandbox.org: see
+     docs/code-lab.)
+
+     [2026-12-17] Also: a ProcessingJS program's canvas size (400, 500 or 600 wide and high),
+     the thumbnail (Code Lab asks for one when the program is saved: the canvas, 250 x 250, as
+     a JPEG), and the full-tab view (full.html: the program fills the tab).
+
+     Live editing: while a ProcessingJS or p5.js program runs, Code Lab sends each edit here.
+     When only functions changed (draw, a screen's function, anything written as
+     function f() {} or f = function () {}), or only what a var starts as, just those are put
+     into the running program: it keeps going, with its variables as they are. Any other
+     change runs it again from the start.
+
+     [2026-12-18] Also Google Fonts (a stylesheet from fonts.googleapis.com, the fonts from
+     fonts.gstatic.com), and the cursor lock (allow-pointer-lock in the frame's sandbox).
+
+     [2026-12-17] What a program can reach: nothing on the internet (no fetch, WebSockets,
+     images, fonts or sounds from elsewhere; WebRTC taken away; a program that sends its
+     frame to another site is stopped by Code Lab), except scripts from jsDelivr
+     (cdn.jsdelivr.net, which also serves any GitHub repository: /gh/USER/REPO@VERSION/FILE)
+     and GitHub Pages sites (*.github.io). Code Lab's own files come from jsDelivr too.
+     localStorage: each program has its own (100 KB), kept by Code Lab under the program's
+     id, never the website's storage. sessionStorage: its own too, gone when it stops. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://*.github.io; style-src 'unsafe-inline' https://fonts.googleapis.com; img-src data: blob:; media-src data: blob:; font-src data: https://fonts.gstatic.com; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Code Lab runner</title>
+<style>
+html, body { margin: 0; padding: 0; background: #fff; overflow: hidden; width: 100%; height: 100%; }
+canvas { display: block; outline: none; }
+iframe { border: 0; width: 100%; height: 100%; display: block; background: #fff; }
+.cl-stop { font: 14px system-ui, sans-serif; color: #333; padding: 16px; }
+/* (the full-tab view: a canvas in the middle) */
+body.full { display: flex; align-items: center; justify-content: center; background: #15171f; }
+body.full.html { display: block; background: #fff; }
+</style>
+</head>
+<body>
+<!--DK-MEDIA: codelab.js and full.html put media.js here (Code Lab's own pictures and sounds)-->
+<script>
+(function () {
+    // (not strict: Khan Academy's programs need "with", see runPjs)
+    // the pinned files (never an unversioned address)
+    // ([2026-12-17] from jsDelivr, the same files cdnjs had: scripts load only from there and GitHub)
+    var CDN = 'https://cdn.jsdelivr.net/npm/';
+    var PJS = CDN + 'processing-js@1.6.6/processing.min.js';
+    var P5 = CDN + 'p5@1.11.1/lib/p5.min.js';
+    var ACORN = CDN + 'acorn@8.14.0/dist/acorn.js';
+    // only inside Code Lab's sandbox: there, this page's origin is "null"
+    if (window.origin !== 'null' || window.parent === window) {
+        document.body.innerHTML = '<p class="cl-stop">This page only runs programs inside DK Code Lab.</p>';
+        return;
+    }
+    var up = window.parent, nonce = null, started = false, seen = {}, nSeen = 0;
+    var format = '', flags = {}, size = { w: 400, h: 400 };
+    var LIVE = null; // (a running ProcessingJS or p5.js program: see live editing)
+    function post(type, data) {
+        data = data || {};
+        data.type = type;
+        data.nonce = nonce;
+        try { up.postMessage(data, '*'); } catch (e) {}
+    }
+    // an error, with its line in the program when the browser says (program.js: see below)
+    function lineOf(err) {
+        var m = err && err.stack && /(?:program|js-file)\.js:(\d+)/.exec(err.stack);
+        return m ? Number(m[1]) : 0;
+    }
+    function report(err, line) {
+        var msg = err && err.message ? (err.name && err.name !== 'Error' ? err.name + ': ' : '') + err.message : String(err);
+        line = line || lineOf(err);
+        var k = msg + '|' + line;
+        if (seen[k] || nSeen > 30) return; // (an error in draw would come 60 times a second)
+        seen[k] = 1; nSeen++;
+        post('error', { message: msg.slice(0, 500), line: line, runtime: true });
+    }
+    var checking = false;
+    window.addEventListener('error', function (ev) {
+        ev.preventDefault();
+        if (checking) return;
+        // (a runtime's own error with no details: the program's error came through it)
+        if (!ev.error && /^Script error\.?$/.test(ev.message)) return report('Error (no details from the browser).');
+        report(ev.error || ev.message, ev.error ? 0 : ev.lineno);
+    });
+    window.addEventListener('unhandledrejection', function (ev) { report(ev.reason); });
+    // console.log and the rest show under the program
+    ['log', 'info', 'warn', 'error'].forEach(function (k) {
+        var was = console[k];
+        console[k] = function () {
+            var t = [].map.call(arguments, function (a) { try { return typeof a === 'object' ? JSON.stringify(a) : String(a); } catch (e) { return String(a); } }).join(' ');
+            post('log', { text: t.slice(0, 1000), level: k });
+            try { was.apply(console, arguments); } catch (e) {}
+        };
+    });
+
+    // ---- what the program asks for at its top, in comments before any code:
+    // //ignore errors (Error Guy keeps quiet) and //forever loops (no loop protection) ----
+    function flagsOf(src) {
+        var out = {}, block = false, lines = String(src || '').split('\n');
+        for (var i = 0; i < lines.length; i++) {
+            var l = lines[i].trim();
+            if (block) { var e = l.indexOf('*/'); if (e < 0) continue; block = false; l = l.slice(e + 2).trim(); }
+            if (!l) continue;
+            if (l.slice(0, 2) === '/*') { var e2 = l.indexOf('*/', 2); if (e2 < 0) { block = true; continue; } l = l.slice(e2 + 2).trim(); if (!l) continue; }
+            var m = /^\/\/\s*(ignore errors|forever loops)\s*$/i.exec(l);
+            if (m) { out[/ignore/i.test(m[1]) ? 'ignore' : 'forever'] = true; continue; }
+            if (l.slice(0, 2) === '//') continue;
+            break;
+        }
+        return out;
+    }
+
+    // ---- loop protection: loops that keep the program busy for 2.5 seconds without a break
+    // (one run of its code: the start, one draw, one click...) are stopped (an endless loop
+    // would freeze Code Lab's page too). //forever loops: off ----
+    // [2026-12-17] Timed from the first loop of each run of the program's code to the end of
+    // that run (a promise's callback runs once the code has finished), not from the last frame
+    // drawn: a browser stops drawing frames in a hidden tab, or in a frame scrolled out of
+    // sight, so then every loop looked 2.5 seconds long.
+    // Also Khan Academy's LoopProtector, by name: a program that switches it off there
+    // (LoopProtector.prototype.leave = function () {}) switches ours off too.
+    function LoopProtector() {}
+    var lpLeave = LoopProtector.prototype.leave = function () {};
+    window.LoopProtector = LoopProtector;
+    var lpStart = 0, lpDone = Promise.resolve(), lpThen = Promise.prototype.then;
+    var lpEnd = function () { lpStart = 0; };
+    window.__lp = function () {
+        if (LoopProtector.prototype.leave !== lpLeave) return;
+        var now = Date.now();
+        if (!lpStart) { lpStart = now; lpThen.call(lpDone, lpEnd); return; }
+        if (now - lpStart > 2500) { lpStart = 0; throw new Error('A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).'); }
+    };
+    function parse(src) {
+        return window.acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: true, allowHashBang: true, locations: true });
+    }
+    // every node of a parse tree
+    function walk(node, fn) {
+        if (!node || typeof node.type !== 'string') return;
+        fn(node);
+        for (var k in node) {
+            if (k === 'loc') continue;
+            var v = node[k];
+            if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) if (v[i] && typeof v[i].type === 'string') walk(v[i], fn); }
+            else if (v && typeof v.type === 'string') walk(v, fn);
+        }
+    }
+    // text put in at places (no new lines, so every line stays where it was)
+    function insert(src, adds) {
+        adds.sort(function (a, b) { return b[0] - a[0]; });
+        for (var i = 0; i < adds.length; i++) src = src.slice(0, adds[i][0]) + adds[i][1] + src.slice(adds[i][0]);
+        return src;
+    }
+    var LOOPS = { ForStatement: 1, ForInStatement: 1, ForOfStatement: 1, WhileStatement: 1, DoWhileStatement: 1 };
+    // [2026-12-17] ProcessingJS, Khan Academy's way with names: there, a name in a function is
+    // the function's own variable only from the line that declares it on (var line = ...).
+    // Above that line, and in functions written above it, it is still Processing's line() (or
+    // the program's own global), where JavaScript alone would make it the variable from the
+    // start of the function (undefined until then). Programs made on Khan Academy count on
+    // this, so those names become __ka.name: the program's names, then Processing's.
+    // has(name): whether the program's scope (__ka) has the name.
+    function kaNames(ast, has) {
+        var adds = [], scopes = [];
+        var scope = function (fn) { var s = { fn: fn, v: Object.create(null) }; scopes.push(s); return s; };
+        var fnScope = function () { for (var i = scopes.length - 1; i >= 0; i--) if (scopes[i].fn) return scopes[i]; return scopes[0]; };
+        var mine = function (k) { for (var i = scopes.length - 1; i >= 0; i--) if (scopes[i].v[k]) return true; return false; };
+        var name = function (k, s) { s.v[k] = true; };
+        // the names a pattern declares (var {a, b: [c]} = ...)
+        function names(pat, out) {
+            if (!pat) return out;
+            if (pat.type === 'Identifier') out.push(pat.name);
+            else if (pat.type === 'ObjectPattern') pat.properties.forEach(function (q) { names(q.type === 'RestElement' ? q.argument : q.value, out); });
+            else if (pat.type === 'ArrayPattern') pat.elements.forEach(function (q) { names(q, out); });
+            else if (pat.type === 'RestElement') names(pat.argument, out);
+            else if (pat.type === 'AssignmentPattern') names(pat.left, out);
+            return out;
+        }
+        // (a function declared in a block is the function's, as JavaScript has always done)
+        function hoist(list) { list.forEach(function (s) { if (s && s.type === 'FunctionDeclaration' && s.id) name(s.id.name, fnScope()); }); }
+        // in a pattern only what's worked out is code: defaults, [computed] keys, a.b targets,
+        // and (set: [a, b] = ...) the names set
+        function pattern(p, set) {
+            if (!p) return;
+            if (p.type === 'Identifier') { if (set) ref(p); }
+            else if (p.type === 'AssignmentPattern') { pattern(p.left, set); visit(p.right); }
+            else if (p.type === 'ObjectPattern') p.properties.forEach(function (q) {
+                if (q.type === 'RestElement') return pattern(q.argument, set);
+                if (q.computed) visit(q.key);
+                if (q.shorthand && set) {
+                    var id = q.value.type === 'AssignmentPattern' ? q.value.left : q.value;
+                    if (!mine(id.name) && has(id.name)) adds.push([id.start, id.name + ': __ka.']);
+                    if (q.value.type === 'AssignmentPattern') visit(q.value.right);
+                } else pattern(q.value, set);
+            });
+            else if (p.type === 'ArrayPattern') p.elements.forEach(function (q) { pattern(q, set); });
+            else if (p.type === 'RestElement') pattern(p.argument, set);
+            else visit(p);
+        }
+        function ref(n) { if (!mine(n.name) && has(n.name)) adds.push([n.start, '__ka.']); }
+        function visit(n) {
+            if (!n || typeof n.type !== 'string') return;
+            switch (n.type) {
+                case 'Identifier': ref(n); return;
+                case 'FunctionDeclaration': case 'FunctionExpression': case 'ArrowFunctionExpression':
+                    var s = scope(true);
+                    if (n.type === 'FunctionExpression' && n.id) name(n.id.name, s);
+                    n.params.forEach(function (q) { names(q, []).forEach(function (k) { name(k, s); }); });
+                    n.params.forEach(function (q) { pattern(q); });
+                    if (n.body.type === 'BlockStatement') { hoist(n.body.body); n.body.body.forEach(visit); } else visit(n.body);
+                    scopes.pop(); return;
+                case 'VariableDeclaration':
+                    n.declarations.forEach(function (d) {
+                        visit(d.init); pattern(d.id);
+                        var at = n.kind === 'var' ? fnScope() : scopes[scopes.length - 1];
+                        names(d.id, []).forEach(function (k) { name(k, at); });
+                    });
+                    return;
+                case 'ClassDeclaration': if (n.id) name(n.id.name, scopes[scopes.length - 1]); visit(n.superClass); visit(n.body); return;
+                case 'ClassExpression': scope(false); if (n.id) name(n.id.name, scopes[scopes.length - 1]); visit(n.superClass); visit(n.body); scopes.pop(); return;
+                case 'BlockStatement': scope(false); hoist(n.body); n.body.forEach(visit); scopes.pop(); return;
+                case 'ForStatement': scope(false); visit(n.init); visit(n.test); visit(n.update); visit(n.body); scopes.pop(); return;
+                case 'ForInStatement': case 'ForOfStatement':
+                    scope(false);
+                    if (n.left.type === 'VariableDeclaration') visit(n.left); else pattern(n.left, true);
+                    visit(n.right); visit(n.body); scopes.pop(); return;
+                case 'CatchClause': var c = scope(false); names(n.param, []).forEach(function (k) { name(k, c); }); pattern(n.param); visit(n.body); scopes.pop(); return;
+                case 'MemberExpression': visit(n.object); if (n.computed) visit(n.property); return;
+                case 'Property':
+                    if (n.computed) visit(n.key);
+                    if (n.shorthand && n.value.type === 'Identifier') { if (!mine(n.value.name) && has(n.value.name)) adds.push([n.value.start, n.value.name + ': __ka.']); }
+                    else visit(n.value);
+                    return;
+                case 'MethodDefinition': case 'PropertyDefinition': if (n.computed) visit(n.key); visit(n.value); return;
+                case 'AssignmentExpression': pattern(n.left, true); visit(n.right); return;
+                case 'LabeledStatement': visit(n.body); return;
+                case 'BreakStatement': case 'ContinueStatement': case 'MetaProperty': case 'Literal': return;
+            }
+            for (var k in n) {
+                if (k === 'loc') continue;
+                var v = n[k];
+                if (Array.isArray(v)) v.forEach(visit); else if (v && typeof v.type === 'string') visit(v);
+            }
+        }
+        scope(true);
+        hoist(ast.body);
+        ast.body.forEach(visit);
+        return adds;
+    }
+    var kaHas = null; // (set by runPjs)
+    // __lp(); at the start of every loop's body, with { } or not; ProcessingJS: Khan Academy's names
+    function guard(src) {
+        if (flags.forever && !(format === 'pjs' && kaHas)) return src;
+        var ast;
+        try { ast = parse(src); } catch (e) { return src; }
+        // (Khan Academy's names first: where both go at one place, __lp(); comes before)
+        var adds = format === 'pjs' && kaHas ? kaNames(ast, kaHas) : [];
+        if (!flags.forever) walk(ast, function (n) {
+            if (!LOOPS[n.type]) return;
+            var b = n.body;
+            if (b.type === 'BlockStatement') adds.push([b.start + 1, '__lp();']);
+            else { adds.push([b.end, '}']); adds.push([b.start, '{__lp();']); }
+        });
+        return insert(src, adds);
+    }
+    // code that can't be read (a typo): its line, from Acorn
+    function readable(src) {
+        try { parse(src); return true; } catch (e) {
+            report({ name: 'SyntaxError', message: String(e.message).replace(/ \(\d+:\d+\)$/, '') }, e.loc ? e.loc.line : 0);
+            return false;
+        }
+    }
+    function load(src, done) {
+        var s = document.createElement('script');
+        s.src = src;
+        s.crossOrigin = 'anonymous';
+        s.onload = done;
+        s.onerror = function () { report('Couldn’t load the program’s runtime (offline?).'); };
+        document.head.appendChild(s);
+    }
+
+    // ---- live editing: the program's top-level statements ----
+    // fn: a function (function f() {}, f = function () {}, var f = function () {});
+    // var: a var/let/const (every name a plain name); other: anything else
+    var isFn = function (n) { return n && (n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression'); };
+    function pieces(src, ast) {
+        return ast.body.map(function (n) {
+            var p = { src: src.slice(n.start, n.end), start: n.start, end: n.end, line: n.loc.start.line, node: n, kind: 'other', names: [] };
+            if (n.type === 'FunctionDeclaration') { p.kind = 'fn'; p.decl = true; p.names = [n.id.name]; }
+            else if (n.type === 'ExpressionStatement' && n.expression.type === 'AssignmentExpression' && n.expression.operator === '=' && n.expression.left.type === 'Identifier') {
+                p.names = [n.expression.left.name];
+                p.assign = true;
+                if (isFn(n.expression.right)) p.kind = 'fn';
+            } else if (n.type === 'VariableDeclaration') {
+                if (!n.declarations.every(function (d) { return d.id.type === 'Identifier'; })) { p.bad = true; return p; }
+                p.names = n.declarations.map(function (d) { return d.id.name; });
+                // (var x; with no starting value: [2026-12-17] for ProcessingJS, a name Processing
+                // already has stays Processing's, as on Khan Academy: var externals; then
+                // externals.context is the canvas's 2D context)
+                p.bare = n.declarations.filter(function (d) { return !d.init; }).map(function (d) { return d.id.name; });
+                p.kind = n.declarations.length === 1 && isFn(n.declarations[0].init) ? 'fn' : 'var';
+            }
+            return p;
+        });
+    }
+    // a statement as it runs in the program's own scope, its lines kept: a declaration's
+    // keyword blanked out (ProcessingJS: the names live in the program's scope; p5.js: let and
+    // const become var, so a later edit sees the same variable)
+    function asRun(p, kind) {
+        var n = p.node, s = p.src;
+        if (n.type === 'FunctionDeclaration') return kind === 'pjs' ? n.id.name + ' = ' + s + ';' : s;
+        if (n.type === 'VariableDeclaration') return (kind === 'pjs' ? new Array(n.kind.length + 1).join(' ') : 'var' + new Array(n.kind.length - 2).join(' ')) + s.slice(n.kind.length);
+        return s;
+    }
+    var pad = function (line) { return new Array(line).join('\n'); };
+    // the whole program: its function declarations first (as JavaScript does), then the rest
+    function program(src, ps, kind) {
+        var hoist = '', main = '', last = 0;
+        ps.forEach(function (p) {
+            var between = src.slice(last, p.start);
+            var blank = function (t) { return t.replace(/[^\n]/g, ' '); };
+            main += between;
+            hoist += blank(between);
+            if (p.decl && kind === 'pjs') { hoist += asRun(p, kind); main += blank(p.src); }
+            else { main += asRun(p, kind); hoist += blank(p.src); }
+            last = p.end;
+        });
+        main += src.slice(last);
+        return { hoist: hoist, main: main };
+    }
+    // an edit: what changed goes into the running program, or 'rerun' (from the start)
+    function update(src) {
+        var f = flagsOf(src);
+        if (!!f.forever !== !!flags.forever || !!f.ignore !== !!flags.ignore) return 'rerun';
+        var ast;
+        try { ast = parse(src); } catch (e) { readable(src); return 'kept'; }
+        var now = pieces(src, ast), was = LIVE.pieces;
+        if (now.some(function (p) { return p.bad; })) return 'rerun';
+        var other = function (list) { return list.filter(function (p) { return p.kind !== 'fn'; }); };
+        var a = other(was), b = other(now), run = [];
+        if (a.length !== b.length) return 'rerun';
+        for (var i = 0; i < a.length; i++) {
+            if (a[i].src === b[i].src) continue;
+            if (a[i].kind === 'var' && b[i].kind === 'var' && a[i].names.join() === b[i].names.join()) { run.push(b[i]); continue; }
+            return 'rerun';
+        }
+        var before = {};
+        was.forEach(function (p) { if (p.kind === 'fn') before[p.src] = 1; });
+        var fns = now.filter(function (p) { return p.kind === 'fn' && !before[p.src]; });
+        // (setup already ran: a new setup means starting again)
+        if (fns.some(function (p) { return p.names[0] === 'setup'; })) return 'rerun';
+        run = fns.concat(run).sort(function (x, y) { return x.start - y.start; });
+        LIVE.pieces = now;
+        if (!run.length) return 'same';
+        LIVE.declare(now);
+        try {
+            run.forEach(function (p) { LIVE.exec(pad(p.line) + guard(asRun(p, format)) + '\n//# sourceURL=program.js'); });
+        } catch (err) { report(err); }
+        seen = {}; nSeen = 0;
+        return 'swapped';
+    }
+
+    // ---- ProcessingJS, as close to Khan Academy as we can: angles in degrees, draw =
+    // function () {...} and the other events set by assignment, mouseIsPressed and
+    // keyIsPressed, println and debug to the console under the program ----
+    var EVENTS = ['draw', 'mouseClicked', 'mousePressed', 'mouseReleased', 'mouseMoved', 'mouseDragged', 'mouseOver', 'mouseOut', 'mouseScrolled', 'keyPressed', 'keyReleased', 'keyTyped'];
+    var KA = ['mouseIsPressed', 'keyIsPressed', 'println', 'debug', 'getImage', 'getSound', 'playSound', 'Program', 'angleMode'];
+    var told = {};
+    function once(k, t) { if (!told[k]) { told[k] = 1; post('log', { text: t, level: 'warn' }); } }
+    function ka(p) {
+        p.angleMode = 'degrees';
+        var D = function () { return p.angleMode === 'degrees' ? Math.PI / 180 : 1; };
+        ['sin', 'cos', 'tan'].forEach(function (k) { p[k] = function (a) { return Math[k](a * D()); }; });
+        ['asin', 'acos', 'atan'].forEach(function (k) { p[k] = function (x) { return Math[k](x) / D(); }; });
+        p.atan2 = function (y, x) { return Math.atan2(y, x) / D(); };
+        var rotate = p.rotate, arc = p.arc;
+        p.rotate = function (a) { return rotate.call(p, a * D()); };
+        p.arc = function (x, y, w, h, a, b, m) { return arc.call(p, x, y, w, h, a * D(), b * D(), m); };
+        p.println = p.print = p.debug = function () { post('log', { text: [].map.call(arguments, String).join(' ').slice(0, 1000) }); };
+        Object.defineProperty(p, 'mouseIsPressed', { get: function () { return !!p.__mousePressed; }, configurable: true });
+        Object.defineProperty(p, 'keyIsPressed', { get: function () { return !!p.__keyPressed; }, configurable: true });
+        // [2026-12-17] Code Lab's own pictures and sounds (media.js); a name it doesn't have (one
+        // of Khan Academy's) gives the closest of ours, and says so once
+        var M = window.DKMedia;
+        p.getImage = function (name) {
+            if (!M) { once('img', 'Code Lab’s pictures didn’t load: getImage gives a blank image.'); return p.createImage(1, 1, p.ARGB); }
+            name = String(name);
+            var got = M.imageName(name);
+            if (got !== name) once('img:' + name, 'getImage("' + name + '"): Code Lab has its own pictures, so this is "' + got + '". Click inside the quotes in the code to pick one.');
+            var c = M.canvas(got), im = null;
+            try { im = new p.PImage(c); } catch (e) {}
+            if (!im || !im.width) {
+                im = p.createImage(c.width, c.height, p.ARGB);
+                try { im.fromImageData(c.getContext('2d').getImageData(0, 0, c.width, c.height)); } catch (e) {}
+            }
+            return im;
+        };
+        p.getSound = function (name) {
+            name = String(name);
+            var got = M ? M.soundName(name) : name;
+            if (M && got !== name) once('snd:' + name, 'getSound("' + name + '"): Code Lab has its own sounds, so this is "' + got + '". Click inside the quotes in the code to pick one.');
+            return { name: got, audio: { play: function () { if (M) M.play(got); } } };
+        };
+        p.playSound = function (s, volume) { if (M && s) M.play(s.name || String(s), volume); };
+        // [2026-12-18] tint() then noTint(): ProcessingJS tints the image's own pixels in place when it
+        // draws (it works on image.toImageData(), not a copy), so the image stayed tinted after noTint()
+        // and each tinted draw darkened it more. While a tint is on, image() draws a copy; the program's
+        // image stays as it was. (pushStyle and popStyle keep and bring back the tint, as in Processing.)
+        var tinted = false, tintStack = [];
+        var tint = p.tint, noTint = p.noTint, image = p.image, pushStyle = p.pushStyle, popStyle = p.popStyle;
+        p.tint = function () { tinted = true; return tint.apply(p, arguments); };
+        p.noTint = function () { tinted = false; return noTint.apply(p, arguments); };
+        p.pushStyle = function () { tintStack.push(tinted); return pushStyle.apply(p, arguments); };
+        p.popStyle = function () { if (tintStack.length) tinted = tintStack.pop(); return popStyle.apply(p, arguments); };
+        p.image = function (img) {
+            var args = arguments;
+            if (tinted && img && img.width > 0 && typeof img.toImageData === 'function') {
+                try {
+                    var from = img.toImageData(), copy = p.createImage(img.width, img.height, p.ARGB);
+                    copy.toImageData().data.set(from.data);
+                    args = [].slice.call(arguments); args[0] = copy;
+                } catch (e) {}
+            }
+            return image.apply(p, args);
+        };
+        p.Program = { restart: function () { post('restart'); } };
+        // (Khan Academy's: empties the console under the program)
+        p._clearLogs = function () { post('clearlogs'); };
+    }
+    function runPjs(code) {
+        if (!readable(code)) return;
+        var ps = pieces(code, parse(code));
+        load(PJS, function () {
+            var canvas = document.createElement('canvas');
+            canvas.width = size.w; canvas.height = size.h;
+            canvas.tabIndex = 0;
+            canvas.id = 'output-canvas'; // (Khan Academy's canvas has this id: programs find it by it)
+            document.body.appendChild(canvas);
+            try {
+                new Processing(canvas, function (p) {
+                    p.size(size.w, size.h);
+                    // (Khan Academy's: the canvas, its 2D context and the sketch)
+                    if (!p.externals || !p.externals.context) p.externals = { canvas: canvas, context: canvas.getContext('2d'), sketch: p.externals && p.externals.sketch };
+                    p.frameRate(60);
+                    ka(p);
+                    // [2026-12-18] noSmooth() makes ProcessingJS set image-rendering: optimizeSpeed on the
+                    // canvas, so a canvas shown at another size than it was drawn at (full tab, small
+                    // frame) is scaled without smoothing and every stroke looks jagged. Khan Academy
+                    // shows it 1:1, where that does nothing. Only the page's scaling is kept smooth.
+                    ['smooth', 'noSmooth'].forEach(function (k) {
+                        var was = p[k];
+                        p[k] = function () { var r = was.apply(this, arguments); canvas.style.setProperty('image-rendering', 'auto', 'important'); return r; };
+                    });
+                    var names = {};
+                    for (var k in p) names[k] = 1;
+                    Object.getOwnPropertyNames(p).concat(KA).forEach(function (k) { names[k] = 1; });
+                    post('names', { names: Object.keys(names).filter(function (k) { return k.charAt(0) !== '_' || k === '_clearLogs'; }) /* ([2026-12-19] _clearLogs is Khan Academy's: Error Guy said it wasn't defined) */ });
+                    // the program's own variables and functions (they outlive an edit)
+                    var G = Object.create(null);
+                    // __ka: the program's names, its own first, then Processing's functions and
+                    // values, as on Khan Academy: kaNames makes each name the program uses
+                    // __ka.name, and here it gets a getter and a setter. ([2026-12-17] Before, the
+                    // program ran inside with (a Proxy): every name it used went through the
+                    // Proxy, and a program that draws pixel by pixel ran 10 times slower.)
+                    var E = Object.create(null), own = Object.prototype.hasOwnProperty;
+                    var exec = function () { var __ka = E; return eval(arguments[0]); };
+                    kaHas = function (k) {
+                        if (k === '__ka' || !(k in G || (EVENTS.indexOf(k) < 0 && k in p))) return false;
+                        if (!own.call(E, k)) Object.defineProperty(E, k, {
+                            get: function () { return k in G ? G[k] : p[k]; },
+                            set: function (v) { if (k in G || !(k in p)) G[k] = v; else p[k] = v; },
+                            configurable: true
+                        });
+                        return true;
+                    };
+                    // ([2026-12-17] line = pg.line; (no var) changes Processing's own line, as on
+                    // Khan Academy, rather than making a variable of the program's that hides it)
+                    var declare = function (list) { list.forEach(function (x) { x.names.forEach(function (n) { if (!(n in G) && !(x.bare && x.bare.indexOf(n) >= 0 && n in p) && !(x.assign && n in p && EVENTS.indexOf(n) < 0)) G[n] = undefined; }); }); };
+                    LIVE = { pieces: ps, exec: exec, declare: declare };
+                    declare(ps);
+                    var run = program(code, ps, 'pjs');
+                    try {
+                        exec(guard(run.hoist) + '\n//# sourceURL=program.js');
+                        exec(guard(run.main) + '\n//# sourceURL=program.js');
+                    } catch (err) { report(err); }
+                    EVENTS.forEach(function (k) {
+                        p[k] = function () {
+                            var f = G[k];
+                            if (typeof f !== 'function') f = window[k];
+                            if (typeof f === 'function') try { return f.apply(this, arguments); } catch (err) { report(err); }
+                        };
+                    });
+                });
+            } catch (err) { report(err); }
+            try { canvas.focus({ preventScroll: true }); } catch (e) {} // (not scrolling Code Lab's page to it)
+        });
+    }
+    // ---- p5.js: the program's setup and draw at the top level, as in p5's own editor ----
+    function runP5(code) {
+        if (!readable(code)) return;
+        var ps = pieces(code, parse(code));
+        load(P5, function () {
+            var names = [];
+            for (var k in window.p5.prototype) if (k.charAt(0) !== '_') names.push(k);
+            post('names', { names: names.concat(['p5', 'preload', 'setup', 'draw', 'windowResized']) });
+            var exec = function (t) { return (0, eval)(t); };
+            LIVE = { pieces: ps, exec: exec, declare: function () {} };
+            try { exec(guard(program(code, ps, 'p5').main) + '\n//# sourceURL=program.js'); } catch (err) { report(err); return; }
+            if (typeof window.setup === 'function' || typeof window.draw === 'function') {
+                try { new window.p5(); } catch (err) { report(err); }
+            }
+        });
+    }
+    // ---- HTML: the page in a frame of its own (with the same rules), its CSS and JS put in ----
+    function runHtml(files) {
+        var policy = document.querySelector('meta[http-equiv]').getAttribute('content');
+        var boot = '<meta http-equiv="Content-Security-Policy" content="' + policy + '"><script>(function(){' +
+            'var up=parent,seen={};' +
+            'function post(d){try{up.postMessage(d,"*")}catch(e){}}' +
+            'addEventListener("error",function(ev){var e=ev.error,m=e&&e.stack&&/js-file\\.js:(\\d+)/.exec(e.stack),t=e&&e.message?e.message:String(ev.message);if(seen[t])return;seen[t]=1;post({type:"error",message:t,line:m?Number(m[1]):0,file:m?"js":"html"})});' +
+            '["log","info","warn","error"].forEach(function(k){var w=console[k];console[k]=function(){post({type:"log",level:k,text:[].map.call(arguments,function(a){try{return typeof a==="object"?JSON.stringify(a):String(a)}catch(e){return String(a)}}).join(" ").slice(0,1000)});try{w.apply(console,arguments)}catch(e){}}});' +
+            // [2026-12-18] a link to a place on the page (href="#section") scrolls there: in this frame it
+            // would otherwise load the page again, which is what the "tried to open another page" check stops
+            'addEventListener("click",function(ev){if(ev.defaultPrevented||ev.button)return;var a=ev.target&&ev.target.closest&&ev.target.closest("a[href],area[href]");if(!a||(a.target&&a.target!=="_self"))return;var h=a.getAttribute("href");if(h.charAt(0)!=="#")return;ev.preventDefault();var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var t=id&&id!=="top"?document.getElementById(id)||document.getElementsByName(id)[0]:document.scrollingElement||document.documentElement;if(t)try{t.scrollIntoView({behavior:"smooth"})}catch(e){t.scrollIntoView()}},false);' +
+            'var s=0,pd=Promise.resolve(),pt=Promise.prototype.then,pe=function(){s=0};' +
+            'window.__lp=function(){var n=Date.now();if(!s){s=n;pt.call(pd,pe);return}if(n-s>2500){s=0;throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
+            'var shot=' + SHOT + ',pageShot=(' + String(pageShot) + ');addEventListener("message",function(e){if(e.source===up&&e.data&&e.data.type==="shot")pageShot(shot).then(function(u){post({type:"shot",url:u})})});' +
+            '(' + KEEP + ')(' + JSON.stringify(store0).replace(/</g, '\\u003c') + ',function(o){post({type:"store",data:o})});' +
+            '})();<\/script>';
+        var html = String(files.html || '');
+        var css = '<style>\n' + String(files.css || '').replace(/<\/style/gi, '<\\/style') + '\n</style>';
+        var js = '<script>' + guard(String(files.js || '')).replace(/<\/script/gi, '<\\/script') + '\n//# sourceURL=js-file.js\n<\/script>';
+        html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + boot; }) : boot + html;
+        html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, css + '</head>') : html.replace(boot, boot + css);
+        html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, js + '</body>') : html + js;
+        var f = document.createElement('iframe');
+        f.setAttribute('sandbox', 'allow-scripts allow-pointer-lock'); // ([2026-12-18] cursor lock)
+        f.title = 'Program';
+        window.addEventListener('message', function (e) {
+            if (e.source !== f.contentWindow) return;
+            var d = e.data;
+            if (d && d.type === 'log') post('log', { text: String(d.text || ''), level: d.level });
+            else if (d && d.type === 'error') post('error', { message: String(d.message || ''), line: Number(d.line) || 0, file: d.file === 'js' ? 'js' : 'html', runtime: true });
+            else if (d && d.type === 'shot') post('shot', { url: String(d.url || '') });
+            else if (d && d.type === 'store') post('store', { data: d.data });
+        });
+        // (it went to another page, or another site: stopped, so it can't reach the internet that way)
+        var loads = 0;
+        f.addEventListener('load', function () {
+            if (++loads < 2) return;
+            f.remove();
+            post('error', { message: 'This program tried to open another page, so it was stopped. Programs stay inside Code Lab (links can\u2019t leave it).', line: 0, file: 'html', runtime: true });
+        });
+        inner = f;
+        f.srcdoc = html;
+        document.body.appendChild(f);
+    }
+
+    // ---- a thumbnail: the canvas (the biggest one), 250 x 250, cropped to the middle, as a
+    // JPEG of at most about 60 KB. (The same code goes into an HTML program's frame.) ----
+    var SHOT = 'function(){var cs=[].slice.call(document.querySelectorAll("canvas")).filter(function(c){return c.width>0&&c.height>0});' +
+        'if(!cs.length)return"";cs.sort(function(a,b){return b.width*b.height-a.width*a.height});var c=cs[0],o=document.createElement("canvas");o.width=o.height=250;' +
+        'var x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,250,250);var k=Math.max(250/c.width,250/c.height);' +
+        'try{x.drawImage(c,(250-c.width*k)/2,(250-c.height*k)/2,c.width*k,c.height*k);var q=.72,u=o.toDataURL("image/jpeg",q);while(u.length>78000&&q>.2){q-=.15;u=o.toDataURL("image/jpeg",q)}return u}catch(e){return""}}';
+    var shot = (0, eval)('(' + SHOT + ')');
+    // [2026-12-17] an HTML program's thumbnail: its biggest canvas if that fills a good part of
+    // the page, otherwise the page itself (its top-left corner), drawn through an SVG image of it
+    // (nothing is downloaded). '' if the browser won't. (Its text goes into the program's frame:
+    // it uses nothing from here.)
+    function pageShot(shot) {
+        var big = [].slice.call(document.querySelectorAll('canvas')).some(function (c) { var r = c.getBoundingClientRect(); return r.width * r.height >= innerWidth * innerHeight * 0.25; });
+        if (big) return Promise.resolve(shot());
+        try {
+            var w = Math.max(50, innerWidth), h = Math.max(50, innerHeight);
+            var copy = document.documentElement.cloneNode(true);
+            [].slice.call(copy.querySelectorAll('script')).forEach(function (n) { n.remove(); });
+            var bg = getComputedStyle(document.body || document.documentElement).backgroundColor;
+            var x = new XMLSerializer().serializeToString(copy);
+            var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject x="0" y="0" width="100%" height="100%">' + x + '</foreignObject></svg>';
+            return new Promise(function (ok) {
+                var im = new Image();
+                im.onload = function () {
+                    try {
+                        var o = document.createElement('canvas'), g = o.getContext('2d'), side = Math.min(w, h), k = 250 / side;
+                        o.width = o.height = 250;
+                        g.fillStyle = '#fff'; g.fillRect(0, 0, 250, 250);
+                        if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') { g.fillStyle = bg; g.fillRect(0, 0, 250, 250); }
+                        g.drawImage(im, 0, 0, w * k, h * k);
+                        var q = 0.72, u = o.toDataURL('image/jpeg', q);
+                        while (u.length > 78000 && q > 0.2) { q -= 0.15; u = o.toDataURL('image/jpeg', q); }
+                        ok(u);
+                    } catch (e) { ok(''); }
+                };
+                im.onerror = function () { ok(''); };
+                setTimeout(function () { ok(''); }, 1200);
+                im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+            });
+        } catch (e) { return Promise.resolve(''); }
+    }
+
+    // ---- [2026-12-17] a program's own localStorage (100 KB: kept by Code Lab, see codelab.js)
+    // and sessionStorage (gone when it stops), and no WebRTC (it can reach other computers
+    // whatever this page's policy says). keep(d0, save): d0 what it had, save(all) on change.
+    // (Text, as SHOT: the same code goes into an HTML program's frame.) ----
+    var KEEP = 'function(d0,save){' +
+        'function mk(d0,save){var d=Object.create(null),MAX=102400,q=false;' +
+        'if(d0&&typeof d0==="object")for(var k in d0)if(typeof d0[k]==="string")d[k]=d0[k];' +
+        'function size(){var n=0;for(var k in d)n+=k.length+d[k].length;return n}' +
+        'function later(){if(!save||q)return;q=true;Promise.resolve().then(function(){q=false;var o={};for(var k in d)o[k]=d[k];save(o)})}' +
+        'function full(){try{return new DOMException("This program\u2019s storage is full (100 KB).","QuotaExceededError")}catch(x){return new Error("This program\u2019s storage is full (100 KB).")}}' +
+        'var s={getItem:function(k){k=String(k);return k in d?d[k]:null},' +
+        'setItem:function(k,v){k=String(k);v=String(v);var had=k in d,was=d[k];d[k]=v;if(size()>MAX){if(had)d[k]=was;else delete d[k];throw full()}later()},' +
+        'removeItem:function(k){k=String(k);if(k in d){delete d[k];later()}},' +
+        'clear:function(){for(var k in d)delete d[k];later()},' +
+        'key:function(i){var ks=Object.keys(d);i=Math.floor(i);return i>=0&&i<ks.length?ks[i]:null}};' +
+        'Object.defineProperty(s,"length",{get:function(){return Object.keys(d).length}});return s}' +
+        'try{Object.defineProperty(window,"localStorage",{value:mk(d0,save),configurable:false,enumerable:true})}catch(e){}' +
+        'try{Object.defineProperty(window,"sessionStorage",{value:mk({},null),configurable:false,enumerable:true})}catch(e){}' +
+        '["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate","RTCRtpSender","RTCRtpReceiver"].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,configurable:false,writable:false})}catch(e){}})}';
+    var keep = (0, eval)('(' + KEEP + ')');
+    var store0 = {}; // (what the program had: from Code Lab with "run")
+    var inner = null; // (an HTML program's frame)
+
+    // ---- messages from Code Lab's page (and only from it): one "run" per frame, then
+    // "update" with each edit (live editing) ----
+    window.addEventListener('message', function (e) {
+        if (e.source !== up) return;
+        var d = e.data;
+        if (!d || typeof d !== 'object') return;
+        if (d.type === 'shot') {
+            if (!started || d.nonce !== nonce) return;
+            if (inner) { try { inner.contentWindow.postMessage({ type: 'shot' }, '*'); } catch (err) { post('shot', { url: '' }); } return; }
+            return post('shot', { url: shot() });
+        }
+        if (d.type === 'update') {
+            if (!started || d.nonce !== nonce || !d.files) return;
+            if (!LIVE || format === 'html') return post('live', { result: 'rerun' });
+            var r;
+            try { r = update(String(d.files.js || '')); } catch (err) { r = 'rerun'; }
+            return post('live', { result: r });
+        }
+        if (d.type !== 'run' || started || typeof d.nonce !== 'string' || !d.files) return;
+        started = true;
+        nonce = d.nonce;
+        format = d.format;
+        flags = flagsOf(d.files.js);
+        if (d.canvas && [400, 500, 600].indexOf(d.canvas.w) >= 0 && [400, 500, 600].indexOf(d.canvas.h) >= 0) size = { w: d.canvas.w, h: d.canvas.h };
+        if (d.full) document.body.className = 'full ' + format;
+        store0 = d.store && typeof d.store === 'object' ? d.store : {};
+        if (format !== 'html') keep(store0, function (o) { post('store', { data: o }); });
+        // ([2026-12-18] Code Lab's pictures of the owner's own art decoded first, so a program's
+        // getImage in setup gets the picture and not a blank)
+        var mediaReady = window.DKMedia && window.DKMedia.ready ? Promise.race([window.DKMedia.ready, new Promise(function (r) { setTimeout(r, 1500); })]) : Promise.resolve();
+        mediaReady.then(function () { load(ACORN, function () {
+            try {
+                if (d.format === 'pjs') runPjs(String(d.files.js || ''));
+                else if (d.format === 'p5') runP5(String(d.files.js || ''));
+                else if (d.format === 'html') runHtml(d.files);
+            } catch (err) { report(err); }
+        }); });
+    });
+    up.postMessage({ type: 'ready' }, '*');
+})();
+</script>
+</body>
+</html>
