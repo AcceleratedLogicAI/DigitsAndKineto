@@ -78,6 +78,10 @@
                 sub: 'The wave reached; the score breaks ties. This week: Sunday to Saturday, the top 10.' }] },
             stats('aero')
         ],
+        'fph': [
+            { title: 'Speedrun Time', kind: 'time', pages: [{ cols: [['fph', 'Fastest time']], sub: 'Start to portal, by the game’s own timer.' }] },
+            stats('fph')
+        ],
         'wumpus-hunt': [
             { title: 'Longest Win Streak', kind: 'num', pages: [{ cols: [['wumpus', 'Points']] }] },
             stats('wumpus', { name: 'Rooms entered', kind: 'num', cols: [['wumpus-rooms', 'All time']] })
