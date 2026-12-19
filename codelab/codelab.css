@@ -564,3 +564,6 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-contrib .cl-av { width: 40px; height: 40px; border-radius: 50%; background: var(--btn-purple, #6d4cff); color: #fff; display: grid; place-items: center; font-weight: 800; flex: none; }
 .cl-contrib-docs { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 13.5px; }
 .cl-contrib .who b, .cl-contrib .cl-name { unicode-bidi: isolate; }
+
+/* [2026-12-19] a name never reorders the text around it */
+.cl-name, .cl-subchip a span, .cl-by, .cl-title, .cl-hover .n, .cl-pname { unicode-bidi: isolate; }

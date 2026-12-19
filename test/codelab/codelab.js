@@ -315,7 +315,7 @@
             shown = people; at = -1;
             if (!people.length) { list.appendChild(el('div', { 'class': 'cl-pickempty', text: 'Nobody like that.' })); list.hidden = false; return; }
             people.forEach(function (x) {
-                var row = el('button', { type: 'button', 'class': 'cl-pickrow', role: 'option', onmousedown: function (e) { e.preventDefault(); pick(x); } }, [avatar(x, 26), el('span', { 'class': 'who' }, [el('b', { text: x.display || x.name }), el('i', { text: '@' + x.name })])]);
+                var row = el('button', { type: 'button', 'class': 'cl-pickrow', role: 'option', onmousedown: function (e) { e.preventDefault(); pick(x); } }, [avatar(x, 26), el('span', { 'class': 'who' }, [el('b', { text: shownName(x) }), el('i', { text: '@' + x.name })])]);
                 list.appendChild(row);
             });
             list.hidden = false;
@@ -344,7 +344,8 @@
 
     // ---- [2026-12-17] people: names (display name, with the special looks and DEV / HELPER),
     // a coloured circle for now (profile pictures later), and a card on hover ----
-    function shownName(a) { return a.display || a.name; }
+    // ([2026-12-19] text-direction overrides taken out: a name could turn what follows it around)
+    function shownName(a) { return String(a.display || a.name).replace(/[\u202a-\u202e\u2066-\u2069]/g, ''); }
     function nameHtml(a) {
         return window.DKNames ? DKNames.html({ name: shownName(a), key: a.name, role: a.role, dev: a.dev }) + (DKNames.tag(a) ? ' ' + DKNames.tag(a) : '') : esc(shownName(a));
     }
@@ -3007,7 +3008,7 @@
             var label = here ? (s.mine ? 'This is your subpage' : 'This is ' + shownName(pr) + '’s subpage') : (s.mine ? 'Your subpage: ' : shownName(pr) + '’s subpage: ') + s.title;
             holder.appendChild(el('div', { 'class': 'cl-subchip' }, [
                 here ? el('a', { href: '#updates', onclick: function (e) { e.preventDefault(); toUpdates(); } }, [svg('news'), el('span', { text: label })])
-                    : link('?p=' + s.pid, '', null),
+                    : link('?p=' + s.pid + '#updates', '', null),
                 el('span', { 'class': 'cl-note', text: subsText(s.subs) }),
                 s.mine ? (here ? btn('Post an update', 'small', toUpdates, 'pencil') : null) : subscribeBtn(pr, s, draw)
             ]));
