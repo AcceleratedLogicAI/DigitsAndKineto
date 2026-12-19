@@ -3197,7 +3197,19 @@
     }
     return { s: s, map: map };
   };
+  // [2026-12-19] "he'll" is "hell" with the apostrophe taken out: it is put aside as plain letters while the rest is checked
+  // (the same as scores-filter.js on the server: change both together)
   var txtBuiltin = function txtBuiltin(s) {
+    var mask = [];
+    var t = s.replace(/\bhe['\u2019]ll\b/gi, function (m, at) {
+      mask.push([at, m.length]);
+      return "zzzzz".slice(0, m.length);
+    });
+    if (mask.length) {
+      var r = txtBuiltin(t).split("");
+      for (var q = 0; q < mask.length; q++) for (var j = mask[q][0]; j < mask[q][0] + mask[q][1]; j++) r[j] = s.charAt(j);
+      return r.join("");
+    }
     if (!TXT_RX) {
       txtCompile();
     }
