@@ -512,3 +512,5 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-thumblink { display: inline-block; max-width: 100%; vertical-align: top; margin: 2px 6px 2px 0; }
 .cl-thumblink img { display: block; max-width: 100%; max-height: 220px; border-radius: 10px; border: 1px solid var(--border); }
 .cl-emoji { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+
+.cl-cm.cl-hidden { opacity: .7; border-style: dashed; }

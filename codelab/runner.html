@@ -55,7 +55,10 @@ body.full.html { display: block; background: #fff; }
     // the pinned files (never an unversioned address)
     // ([2026-12-17] from jsDelivr, the same files cdnjs had: scripts load only from there and GitHub)
     var CDN = 'https://cdn.jsdelivr.net/npm/';
-    var PJS = CDN + 'processing-js@1.6.6/processing.min.js';
+    // [2026-12-19] ProcessingJS 1.6.6 with one change (our copy, pinned to a commit of the site's repo, served by jsDelivr): arc() keeps its points
+    // exact instead of rounding them to whole pixels, so thick arcs aren't jagged. The npm file is the fallback.
+    var PJS_NPM = CDN + 'processing-js@1.6.6/processing.min.js';
+    var PJS = 'https://cdn.jsdelivr.net/gh/ActuallyDigitsofpi314159/DigitsAndKineto@b109c15b1f897f49a5cc26c9afce80b5daa85d3e/codelab/lib/processing-1.6.6-arc.min.js';
     var P5 = CDN + 'p5@1.11.1/lib/p5.min.js';
     var ACORN = CDN + 'acorn@8.14.0/dist/acorn.js';
     // only inside Code Lab's sandbox: there, this page's origin is "null"
@@ -279,12 +282,12 @@ body.full.html { display: block; background: #fff; }
             return false;
         }
     }
-    function load(src, done) {
+    function load(src, done, alt) {
         var s = document.createElement('script');
         s.src = src;
         s.crossOrigin = 'anonymous';
         s.onload = done;
-        s.onerror = function () { report('Couldn’t load the program’s runtime (offline?).'); };
+        s.onerror = function () { if (alt) load(alt, done); else report('Couldn’t load the program’s runtime (offline?).'); };
         document.head.appendChild(s);
     }
 
@@ -502,7 +505,7 @@ body.full.html { display: block; background: #fff; }
                 });
             } catch (err) { report(err); }
             try { canvas.focus({ preventScroll: true }); } catch (e) {} // (not scrolling Code Lab's page to it)
-        });
+        }, PJS_NPM);
     }
     // ---- p5.js: the program's setup and draw at the top level, as in p5's own editor ----
     function runP5(code) {

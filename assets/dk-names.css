@@ -57,3 +57,16 @@
     75% { transform: translateY(-0.6px) rotate(3deg); }
 }
 @media (prefers-reduced-motion: reduce) { .nm.alive .ch > span { animation: none; } }
+
+/* [2026-12-19] CODERGUY: earned with the Code Lab documentation. Teal into violet, with a bright glint that crosses it every few seconds */
+.nm .cg {
+    display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis;
+    font-weight: 800; color: #5ee6d0;
+    background: linear-gradient(105deg, #2fd6c0 0%, #7aa2ff 35%, #ffffff 48%, #c9b8ff 52%, #9a7bff 70%, #2fd6c0 100%);
+    background-size: 300% 100%; background-position: 100% 0;
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 3px rgba(122, 162, 255, .45));
+    animation: lb-cg-glint 3.8s ease-in-out infinite;
+}
+@keyframes lb-cg-glint { 0% { background-position: 100% 0; } 40% { background-position: 0% 0; } 100% { background-position: 0% 0; } }
+@media (prefers-reduced-motion: reduce) { .nm .cg { animation: none; background-position: 40% 0; } }

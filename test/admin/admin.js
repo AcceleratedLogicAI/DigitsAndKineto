@@ -47,7 +47,7 @@
     var PARTY = 'https://party.digitsandkineto.com';
     try { PARTY = localStorage.getItem('dk.party.api') || PARTY; } catch (e) {}
     var qs = new URLSearchParams(location.search);
-    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '', labavatars: qs.get('labavatars') || '' };
+    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '', labsreport: qs.get('labsreport') || '', labavatars: qs.get('labavatars') || '' };
 
     var me = null;       // { name, role }
     var tab = '';
@@ -196,7 +196,7 @@
         ['resets', 'Resets', 'dev'],
         ['reports', 'Reports', 'dev'],
         ['bugs', 'Bugs', 'dev'], // [2026-12-12]
-        ['codelab', 'Code Lab', 'dev'], // [2026-12-16] Code Lab's reports
+        ['codelab', 'Code Lab'], // [2026-12-16] Code Lab's reports ([2026-12-19] the helpers too: what they decide has an Undo)
         ['chat', 'Chat', 'dev'], // [2026-12-18] Digits and Kineto's own live chat
         ['pi', 'Pi', 'dev'] // ([2026-12-09] Scores went: a score's Remove is in a player's dropdown, Wipe on the Pi tab)
     ];
@@ -227,7 +227,7 @@
         host.appendChild(bar);
         pane = el('div', 'adm-pane');
         host.appendChild(pane);
-        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport || want.labavatars) && me.role === 'dev' ? 'codelab' : 'runs');
+        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport || want.labsreport || want.labavatars) ? 'codelab' : 'runs');
     }
     function show(name) {
         stopTimers();
@@ -1117,6 +1117,7 @@
         pane.appendChild(box);
         box.appendChild(el('p', 'adm-small', 'Reports from <b>Code Lab</b>. A program report keeps a copy of the program as it was when it was reported (Show the code). <b>Hide</b> takes it out of the lists and its owner can&rsquo;t show it again (Unhide here undoes that). <b>Delete</b> removes it for good, with its comments and votes. Nothing here bans anyone: for that, use the Players tab.'));
         var progs = el('div', ''), coms = el('div', ''), pics = el('div', '');
+        if (me.role === 'dev') { // (the limits and the guard stay with Digits and Kineto)
         // [2026-12-18] accounts with no limit on how many programs they make (space is still limited)
         var freeBox = el('div', '');
         box.appendChild(el('h3', '', 'No program limit'));
@@ -1161,6 +1162,7 @@
             if ((g.warm || []).length) guardBox.appendChild(el('p', 'adm-small', 'Getting warm: ' + g.warm.map(function (w) { return esc(w.who) + ' (' + w.heat + ')'; }).join(', ')));
         };
         adm('/guard', {}).then(showGuard, function () {});
+        }
         // [2026-12-17] profile pictures: none shows until it's approved here
         box.appendChild(el('h3', '', 'Profile pictures to check'));
         box.appendChild(pics);
@@ -1168,6 +1170,19 @@
             adm('/lab/avatars').then(function (j) {
                 pics.innerHTML = '';
                 if (!j.avatars.length) pics.appendChild(el('p', 'adm-empty', 'None waiting.'));
+                // [2026-12-19] the last week's decisions: Undo puts one back to waiting
+                if ((j.recent || []).length) {
+                    pics.appendChild(el('h3', '', 'Decided this week (Undo puts it back to waiting)'));
+                    j.recent.forEach(function (v) {
+                        var row = el('div', 'adm-act');
+                        var im = document.createElement('img');
+                        im.src = v.image; im.alt = ''; im.width = 40; im.height = 40; im.style.cssText = 'border-radius:50%;object-fit:cover';
+                        row.appendChild(im);
+                        row.appendChild(el('span', '', ' <b>' + esc(v.name) + '</b> ' + (v.action === 'approve' ? 'approved' : 'rejected') + ' by ' + esc(v.by) + ' ' + esc(when(v.at)) + ' '));
+                        row.appendChild(sureButton('Undo', '', function () { adm('/lab/avatar', { id: v.id, action: 'undo' }).then(function (k) { note(box, k.text); loadPics(); }, function (e) { note(box, errText(e), true); }); }));
+                        pics.appendChild(row);
+                    });
+                }
                 j.avatars.forEach(function (v) {
                     var card = el('div', 'adm-reset');
                     var img = document.createElement('img');
@@ -1192,6 +1207,9 @@
         box.appendChild(progs);
         box.appendChild(el('h3', '', 'Comments'));
         box.appendChild(coms);
+        var subsBox = el('div', '');
+        box.appendChild(el('h3', '', 'Subpage updates'));
+        box.appendChild(subsBox);
         var roleText = function (r) { return r === 'player' ? ' (a player)' : r === 'helper' ? ' (helper)' : r === 'dev' ? ' (developer)' : ''; };
         var decided = function (v) { return v.decidedBy ? ' · ' + esc(v.state) + ' by ' + esc(v.decidedBy) + ' ' + esc(when(v.decidedAt)) : ''; };
         var open = function (id) { var a = el('a', 'adm-btn', 'Open in Code Lab'); a.href = '../codelab/?p=' + encodeURIComponent(id); a.target = '_blank'; a.rel = 'noopener'; return a; };
@@ -1228,9 +1246,10 @@
                     var decide = function (action) { return function () { adm('/lab/report', { id: v.id, action: action }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
                     if (v.state === 'open') {
                         if (v.now) act.appendChild(sureButton('Hide', 'no', decide('hide')));
-                        if (v.now) act.appendChild(sureButton('Delete', 'no', decide('delete'), 2));
+                        if (v.now && me.role === 'dev') act.appendChild(sureButton('Delete', 'no', decide('delete'), 2));
                         act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
                     }
+                    if (v.state !== 'open' && v.state !== 'deleted') act.appendChild(sureButton('Undo', '', decide('undo')));
                     if (v.now && v.now.mod) act.appendChild(sureButton('Unhide', '', function () { adm('/lab/unhide', { id: v.pid }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }));
                     card.appendChild(act);
                     card.appendChild(code);
@@ -1254,12 +1273,31 @@
                     if (v.state === 'open') {
                         act.appendChild(sureButton('Delete comment', 'no', decide('delete')));
                         act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
-                    }
+                    } else act.appendChild(sureButton('Undo', '', decide('undo')));
                     card.appendChild(act);
                     coms.appendChild(card);
                 });
+                subsBox.innerHTML = '';
+                if (!(j.subs || []).length) subsBox.appendChild(el('p', 'adm-empty', 'No subpage update reports.'));
+                (j.subs || []).forEach(function (v) {
+                    var card = el('div', 'adm-reset' + (v.id === want.labsreport ? ' on' : ''));
+                    card.appendChild(el('h3', '', esc(v.owner.name) + '&rsquo;s subpage <span class="adm-tag">' + esc(v.state) + '</span>' + (v.auto ? ' <span class="adm-tag">hidden without a report</span>' : '') + (v.now ? '' : ' <span class="adm-tag">update deleted</span>')));
+                    var said = el('div', 'adm-said');
+                    said.appendChild(el('p', 'adm-them', esc(v.text)));
+                    if (v.now && v.now.text !== v.text) said.appendChild(el('p', 'adm-small', 'Now says: ' + esc(v.now.text)));
+                    card.appendChild(said);
+                    card.appendChild(el('p', 'adm-small', 'On &ldquo;' + esc(v.sub) + '&rdquo; · ' + (v.auto ? 'hidden' : 'reported') + ' by ' + esc(v.by) + roleText(v.byRole) + ' ' + esc(when(v.at)) + decided(v)));
+                    var act = el('div', 'adm-act');
+                    var decide = function (action) { return function () { adm('/lab/sreport', { id: v.id, action: action }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
+                    if (v.state === 'open') {
+                        if (v.now) act.appendChild(sureButton('Hide', 'no', decide('hide')));
+                        act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
+                    } else act.appendChild(sureButton('Undo', '', decide('undo')));
+                    card.appendChild(act);
+                    subsBox.appendChild(card);
+                });
                 var on = box.querySelector('.adm-reset.on');
-                if (on) { on.scrollIntoView({ block: 'center' }); want.labreport = want.labcreport = ''; }
+                if (on) { on.scrollIntoView({ block: 'center' }); want.labreport = want.labcreport = want.labsreport = ''; }
             }, function (e) { note(box, errText(e), true); });
         };
         load();

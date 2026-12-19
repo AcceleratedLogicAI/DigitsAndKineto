@@ -2625,13 +2625,35 @@
     // the updates: newest first, the owner can delete them. setSub(sub) after a change
     function subUpdates(box, pr, s, setSub) {
         if (!s.posts.length) box.appendChild(el('p', { 'class': 'cl-empty', text: s.mine ? 'No updates yet.' : 'No updates yet. Subscribe to hear about the first one.' }));
+        // [2026-12-19] anyone signed in can report an update; Digits, Kineto and the helpers can hide one (it's put on the admin page
+        // too, with an Undo there) and show it again
+        function reportPost(x) {
+            dialog('Report this update', function (b2, close) {
+                var note = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'What’s wrong with it (optional)' });
+                var err = el('div', { 'class': 'cl-err' });
+                b2.appendChild(el('div', { 'class': 'cl-note', text: '“' + x.text.slice(0, 200) + '” on ' + shownName(pr) + '’s subpage' }));
+                b2.appendChild(el('label', { text: 'Details (optional)' }));
+                b2.appendChild(note);
+                b2.appendChild(err);
+                b2.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Report', 'go', function () {
+                    S.call('/lab/sub/report', { owner: pr.id, post: x.id, note: note.value }).then(function (j) { close(); toast(j.text); }, function (e) { err.textContent = errText(e); });
+                })]));
+            });
+        }
         s.posts.forEach(function (x) {
-            box.appendChild(el('div', { 'class': 'cl-cm' }, [
+            var icons = [];
+            if (s.mine) icons.push(iconBtn('trash', 'Delete this update', function () {
+                if (!confirm('Delete this update?')) return;
+                S.call('/lab/sub/delete', { pid: x.id }).then(function (j) { setSub(j.sub); }, function (e) { toast(errText(e), true); });
+            }));
+            else if (signedIn()) icons.push(iconBtn('flag', 'Report this update', function () { reportPost(x); }, 'flag'));
+            if (s.staff) icons.push(btn(x.hidden ? 'Show again' : 'Hide', 'small', function () {
+                S.call(x.hidden ? '/lab/sub/unhide' : '/lab/sub/hide', { owner: pr.id, post: x.id }).then(function (j) { setSub(j.sub); toast(j.text); }, function (e) { toast(errText(e), true); });
+            }));
+            box.appendChild(el('div', { 'class': 'cl-cm' + (x.hidden ? ' cl-hidden' : '') }, [
                 el('div', { 'class': 'cl-cm-head' }, [avatar(pr, 32), el('div', { 'class': 'who' }, [nameLink(pr), el('span', { 'class': 'when', text: ago(x.at) })]),
-                    s.mine ? el('div', { 'class': 'cl-cm-icons' }, [iconBtn('trash', 'Delete this update', function () {
-                        if (!confirm('Delete this update?')) return;
-                        S.call('/lab/sub/delete', { pid: x.id }).then(function (j) { setSub(j.sub); }, function (e) { toast(errText(e), true); });
-                    })]) : null]),
+                    icons.length ? el('div', { 'class': 'cl-cm-icons' }, icons) : null]),
+                x.hidden ? el('p', { 'class': 'cl-note', text: s.staff ? 'Hidden by ' + (x.hiddenBy || 'a moderator') + '. Only its owner and the staff see it.' : 'A moderator hid this update. Only you see it.' }) : null,
                 rich(x.text)
             ]));
         });
