@@ -2324,6 +2324,7 @@
         if (n.kind === 'av') return ['Your profile picture'];
         if (n.kind === 'sub') return [from + ' posted an update on ', el('b', { text: n.sub })];
         if (n.kind === 'docs') return [n.text || 'Your documentation was checked.'];
+        if (n.kind === 'contest') return [from + ' ' + (n.text || 'did something in') + ' ', el('b', { text: n.ctitle || 'a contest' })];
         if (n.kind === 'collab') return [from + ' let you edit ', el('b', { text: n.title || 'a program' }), ' with them'];
         var on = [' on ', el('b', { text: n.title || 'a program' })];
         if (n.kind === 'comment') return [from + (n.q ? ' asked a question' : ' commented')].concat(on);
@@ -2331,7 +2332,7 @@
         return [from + ' replied in a thread you’re in'].concat(on);
     }
     function noteHref(n) {
-        return n.kind === 'docs' && !n.pid ? CL + '?docs=1' : n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
+        return n.kind === 'contest' ? CL + '?contest=' + n.con : n.kind === 'docs' && !n.pid ? CL + '?docs=1' : n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
     }
     // [2026-12-17] the notifications into box, 20 at a time, the next ones as the end comes into
     // view (scroller: what scrolls, null for the page). Not clicked yet: darker, with a dot.
@@ -2730,7 +2731,13 @@
 
     // ---- contests: Digits and Kineto and the helpers post them; people enter a program ----
     function whenText(t) { return new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); }
-    function statusText(k) { return k.open ? (k.ends ? 'Open until ' + whenText(k.ends) : 'Open') : 'Closed'; }
+    function statusText(k) {
+        if (k.status === 'pending') return 'Waiting for a moderator';
+        if (k.status === 'rejected') return 'Not approved';
+        if (k.phase === 'finished') return 'Finished';
+        if (k.phase === 'active') return 'Running';
+        return k.ends ? 'Sign up until ' + whenText(k.ends) : 'Sign up open';
+    }
     // text with its web links made clickable (a contest's rules)
     function linked(text) {
         var box = el('div', { 'class': 'cl-desc' }), re = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g, last = 0, m;
@@ -2753,13 +2760,22 @@
             var ends = el('input', { 'class': 'cl-input', type: 'datetime-local', value: k && k.ends ? local(k.ends) : '' });
             var closed = el('input', { type: 'checkbox' });
             closed.checked = !!(k && k.closed);
+            var mode = el('select', { 'class': 'cl-input' }, [el('option', { value: 'solo', text: 'Solo: one person, one program' }), el('option', { value: 'team', text: 'Teams: each entry has a team name' })]);
+            var scoring = el('select', { 'class': 'cl-input' }, [el('option', { value: 'score', text: 'Scores: ranked by points' }), el('option', { value: 'bracket', text: 'Bracket: rounds, head to head' })]);
+            var reward = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'Rewards (optional): a shout-out, a pinned program, anything you\u2019ll give' });
+            if (k) { mode.value = k.mode || 'solo'; scoring.value = k.scoring || 'score'; reward.value = k.reward || ''; }
+            reward.style.minHeight = '70px';
             // a starter program (optional): its link or id; the server checks it
-            var prog = el('input', { 'class': 'cl-input', value: k && k.program ? k.program.id : '', placeholder: 'Link or id of a program (optional)' });
+            var prog = el('input', { 'class': 'cl-input', value: k && k.program ? k.program.id : '', placeholder: 'Link or id of the program the contest is about' });
             var err = el('div', { 'class': 'cl-err' });
             box.appendChild(el('label', { text: 'Title' })); box.appendChild(t);
             box.appendChild(el('label', { text: 'Rules' })); box.appendChild(d);
-            box.appendChild(el('label', { text: 'Entries close (optional)' })); box.appendChild(ends);
-            box.appendChild(el('label', { text: 'Starter program (optional)' })); box.appendChild(prog);
+            box.appendChild(el('label', { text: 'Who enters' })); box.appendChild(mode);
+            box.appendChild(el('label', { text: 'How it\u2019s decided' })); box.appendChild(scoring);
+            box.appendChild(el('label', { text: 'Sign-up closes (optional)' })); box.appendChild(ends);
+            box.appendChild(el('label', { text: 'Rewards' })); box.appendChild(reward);
+            box.appendChild(el('label', { text: 'Your program' + (config.staff ? ' (optional)' : '') })); box.appendChild(prog);
+            if (!k && !config.staff) box.appendChild(el('p', { 'class': 'cl-note', text: 'A moderator checks a contest before it\u2019s public. You\u2019ll get a notification.' }));
             if (k) box.appendChild(el('label', { 'class': 'cl-check' }, [closed, 'Closed now (no more entries)']));
             box.appendChild(err);
             var row = el('div', { 'class': 'cl-row' });
@@ -2769,7 +2785,7 @@
             }));
             row.appendChild(btn('Cancel', '', close));
             row.appendChild(btn(k ? 'Save' : 'Post contest', 'go', function () {
-                var body = { title: t.value, description: d.value, ends: ends.value ? new Date(ends.value).getTime() : 0 };
+                var body = { title: t.value, description: d.value, ends: ends.value ? new Date(ends.value).getTime() : 0, mode: mode.value, scoring: scoring.value, reward: reward.value };
                 var pm = /[?&]p=([a-z0-9]+)/.exec(prog.value) || /^\s*([a-z0-9]+)\s*$/.exec(prog.value);
                 body.program = pm ? pm[1] : (prog.value.trim() ? prog.value.trim() : '');
                 if (k) { body.id = k.id; body.closed = closed.checked; }
@@ -2782,29 +2798,40 @@
         page.classList.remove('is-wide');
         root.innerHTML = '';
         root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Contests' }));
-        root.appendChild(el('p', { 'class': 'cl-lede', text: 'The Code Lab team posts contests here. Make a program for one, then enter it from the contest\u2019s page.' }));
+        root.appendChild(el('p', { 'class': 'cl-lede', text: 'Contests by people like you. Sign up for one that\u2019s open, follow the ones running, see who won. Run your own: a moderator checks it first.' }));
         var top = el('div', { 'class': 'cl-row cl-new' }), box = el('div', { 'class': 'cl-clist' });
         root.appendChild(top);
         root.appendChild(box);
         S.call('/lab/contests').then(function (j) {
-            if (j.staff) top.appendChild(btn('New contest', 'go', function () { contestDialog(null, function (k) { go('?contest=' + k.id); }); }));
+            config.staff = !!j.staff;
+            if (signedIn()) top.appendChild(btn('Run a contest', 'go', function () { contestDialog(null, function (k) { toast(k.status === 'pending' ? 'Posted. A moderator will check it, then it\u2019s public.' : 'Posted.'); go('?contest=' + k.id); }); }));
             if (!j.contests.length) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No contests yet.' }));
-            j.contests.forEach(function (k) {
-                box.appendChild(el('a', { 'class': 'cl-contest', href: location.pathname + '?contest=' + k.id, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('?contest=' + k.id); } }, [
-                    el('div', { 'class': 't', text: k.title }),
-                    el('div', { 'class': 'm' }, [
-                        el('span', { 'class': 'cl-tag' + (k.open ? ' open' : ''), text: statusText(k) }),
-                        el('span', { text: k.entries + (k.entries === 1 ? ' entry' : ' entries') }),
-                        el('span', { text: 'by ' + shownName(k.by) })
-                    ])
-                ]));
+            var groups = [['Open for sign-up', function (k) { return k.phase === 'signup' && !k.status; }], ['Running now', function (k) { return k.phase === 'active' && !k.status; }], ['Finished', function (k) { return k.phase === 'finished' && !k.status; }], ['Yours and waiting', function (k) { return !!k.status; }]];
+            groups.forEach(function (g) {
+                var items = j.contests.filter(g[1]);
+                if (!items.length) return;
+                box.appendChild(el('h2', { 'class': 'cl-h2', text: g[0] }));
+                items.forEach(function (k) { contestRow(box, k); });
             });
         }, function (e) { box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+    }
+    function contestRow(box, k) {
+        box.appendChild(el('a', { 'class': 'cl-contest', href: location.pathname + '?contest=' + k.id, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('?contest=' + k.id); } }, [
+            el('div', { 'class': 't', text: k.title }),
+            el('div', { 'class': 'm' }, [
+                el('span', { 'class': 'cl-tag' + (k.phase === 'signup' && !k.status ? ' open' : ''), text: statusText(k) }),
+                el('span', { text: (k.mode === 'team' ? 'Teams' : 'Solo') + ' \u00B7 ' + (k.scoring === 'bracket' ? 'Bracket' : 'Scores') }),
+                el('span', { text: k.entries + (k.entries === 1 ? ' entry' : ' entries') }),
+                el('span', { text: 'by ' + shownName(k.by) }),
+                k.reward ? el('span', { text: '\uD83C\uDF81 Rewards' }) : null
+            ].filter(Boolean)),
+            k.podium && k.podium.length ? el('div', { 'class': 'm' }, k.podium.map(function (x, i) { return el('span', { text: ['\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49'][i] + ' ' + x.title + ' by ' + shownName(x.author) }); })) : null
+        ].filter(Boolean)));
     }
     function contestPage(id) {
         page.classList.remove('is-wide');
         root.innerHTML = '<p class="cl-wait">Loading the contest\u2026</p>';
-        S.call('/lab/contest?id=' + encodeURIComponent(id)).then(function (j) { drawContest(j.contest, j.staff); }, function (e) {
+        S.call('/lab/contest?id=' + encodeURIComponent(id)).then(function (j) { config.staff = !!j.staff; drawContest(j.contest, j.staff); }, function (e) {
             root.innerHTML = '';
             root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not here' }));
             root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
@@ -2817,8 +2844,11 @@
         document.title = k.title + ' \u00B7 Code Lab';
         root.appendChild(el('p', {}, [backLink('?contests=1', 'Contests')]));
         root.appendChild(el('h1', { 'class': 'cl-title', text: k.title }));
-        root.appendChild(el('div', { 'class': 'cl-by' }, ['by ', nameLink(k.by), ' \u00B7 ', el('span', { 'class': 'cl-tag' + (k.open ? ' open' : ''), text: statusText(k) })]));
+        root.appendChild(el('div', { 'class': 'cl-by' }, ['by ', nameLink(k.by), ' \u00B7 ', el('span', { 'class': 'cl-tag' + (k.phase === 'signup' && !k.status ? ' open' : ''), text: statusText(k) }), ' \u00B7 ', (k.mode === 'team' ? 'Teams' : 'Solo') + ' \u00B7 ' + (k.scoring === 'bracket' ? 'Bracket' : 'Scores')]));
+        if (k.status === 'pending') root.appendChild(el('p', { 'class': 'cl-note', text: 'A moderator is checking this contest. When it\u2019s approved it goes in the list for everyone. Changing its title, rules, rewards or program sends it back to be checked.' }));
+        if (k.status === 'rejected') root.appendChild(el('p', { 'class': 'cl-note', text: 'This contest wasn\u2019t approved. Change it (Edit contest) and it goes back to a moderator.' }));
         if (k.description) root.appendChild(linked(k.description));
+        if (k.reward) root.appendChild(el('section', { 'class': 'cl-sec' }, [el('h2', { text: '\uD83C\uDF81 Rewards' }), linked(k.reward)]));
         // the starter program: open it, or spin it off (the program page opens the Spin-off box)
         if (k.program) {
             var pc = card(k.program);
@@ -2828,19 +2858,67 @@
         var acts = el('div', { 'class': 'cl-row', style: 'margin:18px 0' });
         root.appendChild(acts);
         var again = function (c) { drawContest(c, staff); };
-        if (k.open && signedIn()) {
+        var manage = !!(staff || k.own);
+        if (k.open && signedIn() && !k.status) {
             if (k.mine) {
                 var entry = (k.programs || []).find(function (x) { return x.id === k.mine; });
-                acts.appendChild(el('span', { 'class': 'cl-note' }, ['Your entry: ', link('?p=' + k.mine, entry ? entry.title : 'your program')]));
+                acts.appendChild(el('span', { 'class': 'cl-note' }, ['Your entry: ', link('?p=' + k.mine, entry ? entry.title : 'your program'), k.myTeam ? ' (team ' + k.myTeam + ')' : '']));
                 acts.appendChild(btn('Swap it', 'small', function () { enter(k, again); }));
                 acts.appendChild(btn('Take it out', 'small bad', function () {
                     S.call('/lab/contest/enter', { id: k.id, out: true }).then(function (j) { toast('Your entry is out.'); again(j.contest); }, function (e) { toast(errText(e), true); });
                 }));
             } else acts.appendChild(btn('Enter a program', 'go', function () { enter(k, again); }));
-        } else if (k.open) acts.appendChild(btn('Sign in to enter', '', function () { needSignIn('Sign in to enter the contest.'); }));
-        if (staff) {
+        } else if (k.open && !k.status) acts.appendChild(btn('Sign in to enter', '', function () { needSignIn('Sign in to enter the contest.'); }));
+        if (manage) {
             acts.appendChild(btn('Edit contest', 'small', function () { contestDialog(k, again); }));
-            if (k.programs.length) acts.appendChild(btn('Pick winners', 'small', function () { pickWinners(k, again); }));
+            if (!k.status) {
+                if (k.programs.length) acts.appendChild(btn('Pick winners', 'small', function () { pickWinners(k, again); }));
+                acts.appendChild(btn(k.phase === 'finished' ? 'Open it again' : 'Finish contest', 'small', function () {
+                    S.call('/lab/contest/finish', { id: k.id, on: k.phase !== 'finished' }).then(function (j) { again(j.contest); }, function (e) { toast(errText(e), true); });
+                }));
+                if (k.phase === 'signup') acts.appendChild(btn('Close sign-up', 'small', function () {
+                    S.call('/lab/contest/edit', { id: k.id, closed: true }).then(function (j) { again(j.contest); }, function (e) { toast(errText(e), true); });
+                }));
+            }
+        }
+        // the stats
+        if (!k.status && k.stats) root.appendChild(el('div', { 'class': 'cl-stats' }, [
+            el('span', {}, [el('b', { text: String(k.stats.players) }), k.mode === 'team' ? ' teams/players in' : ' players in']),
+            k.stats.scored ? el('span', {}, ['Top score ', el('b', { text: String(k.stats.top) })]) : null,
+            el('span', {}, [el('b', { text: String(k.stats.updates) }), ' updates'])
+        ].filter(Boolean)));
+        // updates from the person running it
+        if (!k.status && (manage || k.updates.length)) {
+            var usec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Updates' })]);
+            root.appendChild(usec);
+            if (manage) {
+                var ut = el('textarea', { 'class': 'cl-text', maxlength: '1000', placeholder: 'Post an update: everyone signed up is notified' });
+                ut.style.minHeight = '70px';
+                usec.appendChild(ut);
+                usec.appendChild(el('div', { 'class': 'cl-row' }, [btn('Post update', 'go', function () {
+                    if (!ut.value.trim()) return;
+                    S.call('/lab/contest/update', { id: k.id, text: ut.value }).then(function (j) { toast('Posted. The players were told.'); again(j.contest); }, function (e) { toast(errText(e), true); });
+                })]));
+            }
+            if (!k.updates.length) usec.appendChild(el('p', { 'class': 'cl-empty', text: 'No updates yet.' }));
+            k.updates.forEach(function (u) { usec.appendChild(el('div', { 'class': 'cl-cm' }, [el('div', { 'class': 'cl-cm-head' }, [el('div', { 'class': 'who' }, [el('span', { 'class': 'when', text: ago(u.at) })])]), linked(u.text)])); });
+        }
+        // the bracket
+        if (!k.status && k.scoring === 'bracket' && (manage || k.bracket)) {
+            var bsec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Bracket' })]);
+            root.appendChild(bsec);
+            if (k.bracket) { var pre = el('pre', { 'class': 'cl-desc' }); pre.textContent = k.bracket; bsec.appendChild(pre); }
+            if (manage) bsec.appendChild(btn(k.bracket ? 'Edit the bracket' : 'Write the bracket', 'small', function () {
+                dialog('The bracket', function (box, close) {
+                    var bt = el('textarea', { 'class': 'cl-text', maxlength: '3000', placeholder: 'Round 1\nAnna vs Ben\nCleo vs Dev\n\nFinal: winner vs winner' });
+                    bt.value = k.bracket || ''; bt.style.minHeight = '220px';
+                    var err = el('div', { 'class': 'cl-err' });
+                    box.appendChild(bt); box.appendChild(err);
+                    box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Save', 'go', function () {
+                        S.call('/lab/contest/bracket', { id: k.id, text: bt.value }).then(function (j) { close(); again(j.contest); }, function (e) { err.textContent = errText(e); });
+                    })]));
+                });
+            }));
         }
         var sec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Entries (' + k.programs.length + ')' })]);
         root.appendChild(sec);
@@ -2849,10 +2927,32 @@
             var grid = el('div', { 'class': 'cl-grid' });
             k.programs.forEach(function (x) {
                 var c = card(x);
+                if (x.team) c.querySelector('.pic').appendChild(el('span', { 'class': 'cl-place', style: 'left:8px;right:auto;top:8px', text: 'Team ' + x.team }));
+                if (typeof x.score === 'number' && !x.winner) c.querySelector('.pic').appendChild(el('span', { 'class': 'cl-place', text: x.score + ' pts' }));
+                if (manage && !k.status) {
+                    var tools = el('div', { 'class': 'cl-row', style: 'padding:6px 10px' });
+                    var sc = el('input', { 'class': 'cl-input', type: 'number', value: typeof x.score === 'number' ? String(x.score) : '', placeholder: 'Score', style: 'width:90px' });
+                    sc.onchange = function () { S.call('/lab/contest/score', { id: k.id, pid: x.id, score: sc.value === '' ? null : Number(sc.value) }).then(function (j) { again(j.contest); }, function (e) { toast(errText(e), true); }); };
+                    tools.appendChild(sc);
+                    tools.appendChild(btn('Remove', 'small bad', function () {
+                        if (!confirm('Take \u201C' + x.title + '\u201D out of the contest? They can\u2019t sign up again unless you let them back in.')) return;
+                        S.call('/lab/contest/remove', { id: k.id, pid: x.id }).then(function (j) { again(j.contest); }, function (e) { toast(errText(e), true); });
+                    }));
+                    c.appendChild(tools);
+                }
                 if (x.winner) { c.classList.add('win'); c.querySelector('.pic').appendChild(el('span', { 'class': 'cl-place', text: PLACE[x.winner - 1] || x.winner + 'th place' })); }
                 grid.appendChild(c);
             });
             sec.appendChild(grid);
+        }
+        if (k.own && (k.removed || []).length) {
+            var rsec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Taken out' })]);
+            root.appendChild(rsec);
+            k.removed.forEach(function (u) {
+                rsec.appendChild(el('div', { 'class': 'cl-row' }, [el('span', { text: u.name }), btn('Let back in', 'small', function () {
+                    S.call('/lab/contest/remove', { id: k.id, user: u.id, undo: true }).then(function (j) { again(j.contest); }, function (e) { toast(errText(e), true); });
+                })]));
+            });
         }
     }
     // enter one of your programs (not hidden ones: everyone should see an entry)
@@ -2870,10 +2970,12 @@
                 var err = el('div', { 'class': 'cl-err' });
                 box.appendChild(el('label', { text: 'Your program' }));
                 box.appendChild(sel);
+                var team = el('input', { 'class': 'cl-input', maxlength: '40', value: k.myTeam || '', placeholder: 'Your team\u2019s name' });
+                if (k.mode === 'team') { box.appendChild(el('label', { text: 'Team name' })); box.appendChild(team); }
                 box.appendChild(el('p', { 'class': 'cl-note', text: 'One entry each: entering another one swaps it.' }));
                 box.appendChild(err);
                 box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Enter it', 'go', function () {
-                    S.call('/lab/contest/enter', { id: k.id, pid: sel.value }).then(function (r) { close(); toast('You\u2019re in!'); done(r.contest); }, function (e) { err.textContent = errText(e); });
+                    S.call('/lab/contest/enter', { id: k.id, pid: sel.value, team: team.value }).then(function (r) { close(); toast('You\u2019re in!'); done(r.contest); }, function (e) { err.textContent = errText(e); });
                 })]));
             });
         }, function (e) { toast(errText(e), true); });

@@ -517,3 +517,6 @@ a.cl-doc:hover { border-color: var(--accent); }
 
 /* [2026-12-19] a thumbnail that is not square is shown whole, with black bars (it was cropped) */
 .cl-card img.art { object-fit: contain; background: #000; }
+
+.cl-stats { display: flex; gap: 18px; flex-wrap: wrap; margin: 10px 0 18px; color: var(--text-2); font-size: 14px; }
+.cl-stats b { color: var(--text); font-size: 18px; }

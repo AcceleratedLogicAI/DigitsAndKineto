@@ -47,7 +47,7 @@
     var PARTY = 'https://party.digitsandkineto.com';
     try { PARTY = localStorage.getItem('dk.party.api') || PARTY; } catch (e) {}
     var qs = new URLSearchParams(location.search);
-    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '', labsreport: qs.get('labsreport') || '', labavatars: qs.get('labavatars') || '' };
+    var want = { run: qs.get('run') || '', reset: qs.get('reset') || '', report: qs.get('report') || '', bug: qs.get('bug') || '', labreport: qs.get('labreport') || '', labcreport: qs.get('labcreport') || '', labsreport: qs.get('labsreport') || '', labcontest: qs.get('labcontest') || '', labavatars: qs.get('labavatars') || '' };
 
     var me = null;       // { name, role }
     var tab = '';
@@ -227,7 +227,7 @@
         host.appendChild(bar);
         pane = el('div', 'adm-pane');
         host.appendChild(pane);
-        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport || want.labsreport || want.labavatars) ? 'codelab' : 'runs');
+        show(want.reset && me.role === 'dev' ? 'resets' : want.report && me.role === 'dev' ? 'reports' : want.bug && me.role === 'dev' ? 'bugs' : (want.labreport || want.labcreport || want.labsreport || want.labcontest || want.labavatars) ? 'codelab' : 'runs');
     }
     function show(name) {
         stopTimers();
@@ -1207,6 +1207,36 @@
         box.appendChild(progs);
         box.appendChild(el('h3', '', 'Comments'));
         box.appendChild(coms);
+        var contBox = el('div', '');
+        box.insertBefore(el('h3', '', 'Contests to check'), pics.previousSibling);
+        box.insertBefore(contBox, pics.previousSibling);
+        var loadCont = function () {
+            adm('/lab/contests').then(function (j) {
+                contBox.innerHTML = '';
+                if (!j.contests.length) contBox.appendChild(el('p', 'adm-empty', 'No contests waiting.'));
+                j.contests.forEach(function (v) {
+                    var card = el('div', 'adm-reset' + (v.id === want.labcontest ? ' on' : ''));
+                    card.appendChild(el('h3', '', esc(v.title) + ' <span class="adm-tag">' + esc(v.status === 'ok' ? 'approved' : v.status) + '</span> <span class="adm-tag">' + (v.mode === 'team' ? 'teams' : 'solo') + ' \u00B7 ' + (v.scoring === 'bracket' ? 'bracket' : 'scores') + '</span>'));
+                    card.appendChild(el('p', 'adm-small', 'By <b>' + esc(v.by) + '</b> ' + esc(when(v.at)) + (v.decidedBy ? ' \u00B7 ' + esc(v.status === 'ok' ? 'approved' : v.status) + ' by ' + esc(v.decidedBy) + ' ' + esc(when(v.decidedAt)) : '')));
+                    var said = el('div', 'adm-said');
+                    said.appendChild(el('p', 'adm-them', esc(v.description)));
+                    if (v.reward) said.appendChild(el('p', 'adm-small', 'Rewards: ' + esc(v.reward)));
+                    card.appendChild(said);
+                    var act = el('div', 'adm-act');
+                    var decide = function (action) { return function () { adm('/lab/contest', { id: v.id, action: action }).then(function (k) { note(box, k.text); loadCont(); }, function (e) { note(box, errText(e), true); }); }; };
+                    if (v.program) { var a = el('a', 'adm-btn', 'Open its program'); a.href = '../codelab/?p=' + encodeURIComponent(v.program.id); a.target = '_blank'; a.rel = 'noopener'; act.appendChild(a); }
+                    var b2 = el('a', 'adm-btn', 'Open the contest'); b2.href = '../codelab/?contest=' + encodeURIComponent(v.id); b2.target = '_blank'; b2.rel = 'noopener'; act.appendChild(b2);
+                    if (v.status === 'pending') { act.appendChild(sureButton('Approve', '', decide('approve'))); act.appendChild(sureButton('Reject', 'no', decide('reject'))); }
+                    else act.appendChild(sureButton('Undo', '', decide('undo')));
+                    card.appendChild(act);
+                    contBox.appendChild(card);
+                });
+                var on = contBox.querySelector('.adm-reset.on');
+                if (on) { on.scrollIntoView({ block: 'center' }); want.labcontest = ''; }
+            }, function (e) { note(box, errText(e), true); });
+        };
+        loadCont();
+        timers.push(setInterval(function () { if (tab === 'codelab' && !document.hidden) loadCont(); }, 30000));
         var subsBox = el('div', '');
         box.appendChild(el('h3', '', 'Subpage updates'));
         box.appendChild(subsBox);
