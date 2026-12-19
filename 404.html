@@ -16,7 +16,7 @@
         // codelab.js reads them from the address, as it reads a profile's name
         var CL_LAB = /^\/(?:test\/)?codelab\/(?:program|contest|subpage)\/[^\/]+\/?$/.test(location.pathname);
         var CL_BASE = /^\/test\//.test(location.pathname) ? '/test' : '';
-        var CL_PROFILE = /^\/profile\/[^\/]+\/?$/.test(location.pathname) || CL_LAB;
+        var CL_PROFILE = /^\/(?:test\/)?profile\/[^\/]+\/?$/.test(location.pathname) || CL_LAB; // (/test/profile/NAME too: the test copy of the site links its names there)
         if (CL_PROFILE) {
             try { document.documentElement.setAttribute('data-theme', localStorage.getItem('dk-codelab-theme') === 'light' ? 'light' : 'dark'); } catch (e) {}
             document.write('<link rel="icon" type="image/svg+xml" href="' + CL_BASE + '/codelab/icon.svg">' +

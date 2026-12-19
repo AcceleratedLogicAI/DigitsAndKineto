@@ -42,11 +42,14 @@
     // "?p=ID&spinoff=1" -> "program/ID?spinoff=1", "?contest=ID" -> "contest/ID"; anything else as it is
     function pretty(q) {
         if (typeof q !== 'string' || q.charAt(0) !== '?') return q;
+        // (a # part, as in ?p=ID#updates, is kept as it is: it isn't part of the id)
+        var hi = q.indexOf('#'), hash = hi >= 0 ? q.slice(hi) : '';
+        if (hi >= 0) q = q.slice(0, hi);
         var u = new URLSearchParams(q.slice(1)), key = u.get('p') ? 'p' : u.get('contest') ? 'contest' : '';
-        if (!key) return q;
+        if (!key) return q + hash;
         var id = u.get(key); u.delete(key);
         var rest = u.toString();
-        return (key === 'p' ? 'program/' : 'contest/') + encodeURIComponent(id) + (rest ? '?' + rest : '');
+        return (key === 'p' ? 'program/' : 'contest/') + encodeURIComponent(id) + (rest ? '?' + rest : '') + hash;
     }
     function profileUrl(name) { return SITE + 'profile/' + encodeURIComponent(name); }
 
