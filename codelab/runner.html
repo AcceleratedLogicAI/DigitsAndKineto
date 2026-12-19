@@ -618,12 +618,12 @@ body.full.html { display: block; background: #fff; }
         document.body.appendChild(f);
     }
 
-    // ---- a thumbnail: the canvas (the biggest one), 250 x 250, cropped to the middle, as a
+    // ---- a thumbnail: the canvas (the biggest one), 250 x 250, all of it (a canvas that is not square gets black bars; [2026-12-19] it was cropped), as a
     // JPEG of at most about 60 KB. (The same code goes into an HTML program's frame.) ----
     var SHOT = 'function(){var cs=[].slice.call(document.querySelectorAll("canvas")).filter(function(c){return c.width>0&&c.height>0});' +
         'if(!cs.length)return"";cs.sort(function(a,b){return b.width*b.height-a.width*a.height});var c=cs[0],o=document.createElement("canvas");o.width=o.height=250;' +
-        'var x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,250,250);var k=Math.max(250/c.width,250/c.height);' +
-        'try{x.drawImage(c,(250-c.width*k)/2,(250-c.height*k)/2,c.width*k,c.height*k);var q=.72,u=o.toDataURL("image/jpeg",q);while(u.length>78000&&q>.2){q-=.15;u=o.toDataURL("image/jpeg",q)}return u}catch(e){return""}}';
+        'var x=o.getContext("2d");x.fillStyle="#000";x.fillRect(0,0,250,250);var k=Math.min(250/c.width,250/c.height),dx=(250-c.width*k)/2,dy=(250-c.height*k)/2;x.fillStyle="#fff";x.fillRect(dx,dy,c.width*k,c.height*k);' +
+        'try{x.drawImage(c,dx,dy,c.width*k,c.height*k);var q=.72,u=o.toDataURL("image/jpeg",q);while(u.length>78000&&q>.2){q-=.15;u=o.toDataURL("image/jpeg",q)}return u}catch(e){return""}}';
     var shot = (0, eval)('(' + SHOT + ')');
     // [2026-12-17] an HTML program's thumbnail: its biggest canvas if that fills a good part of
     // the page, otherwise the page itself (its top-left corner), drawn through an SVG image of it
