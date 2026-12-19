@@ -282,7 +282,7 @@ function recStop() {
 function recCaption(text) { if (rec && text) { rec.caps.push({ t: Math.round(performance.now() - rec.t0) / 1000, text: text }); ui.recNote.textContent = 'Caption added at ' + fmt((performance.now() - rec.t0) / 1000) + '.'; } }
 
 // ================= the snowman challenge =================
-var STARTER = 'function setup() {\n  createCanvas(windowWidth, windowHeight);\n}\n\nfunction draw() {\n  background(255);\n  // your snowman goes here\n}\n\nfunction windowResized() {\n  resizeCanvas(windowWidth, windowHeight);\n}\n';
+var STARTER = 'function setup() {\n  createCanvas(windowWidth, windowHeight);\n}\n\nfunction draw() {\n  background(135, 206, 235);\n  fill(255);\n  noStroke();\n  // your three circles go here\n}\n\nfunction windowResized() {\n  resizeCanvas(windowWidth, windowHeight);\n}\n';
 // A spot is [x as a share of the width, plus a share of the HEIGHT, y as a share of the height]. Sizes are
 // all measured from the height, so a snowman keeps its shape on a phone, a wide screen and a square.
 var white = function (p) { return p[0] > 232 && p[1] > 232 && p[2] > 232 && p[3] > 200; };
@@ -290,18 +290,12 @@ var blueish = function (p) { return p[2] > p[0] + 30 && p[3] > 200; };
 var dark = function (p) { return p[0] < 110 && p[1] < 110 && p[2] < 110 && p[3] > 200; };
 var orange = function (p) { return p[0] > 200 && p[1] > 70 && p[1] < 200 && p[2] < 110 && p[3] > 200; };
 var STEPS = [
-    { name: 'Sky', body: ['Make the whole screen a sky blue (any blue you like). Use the background command with three numbers: red, green and blue, each from 0 to 255.'],
-      hint: 'background(135, 206, 235);', tests: [[[0.03, 0, 0.03], blueish, 'the top left corner is blue'], [[0.97, 0, 0.03], blueish, 'the top right corner is blue']] },
-    { name: 'The big bottom snowball', body: ['A white circle. Its middle is halfway across (width / 2) and 70% of the way down (height * 0.7). Its width is 40% of the height (height * 0.4).', 'Careful: circle(x, y, size) takes the SIZE across, not the radius. White needs fill(255) first, and noStroke() gets rid of the outline if you want.'],
+    { name: 'The big circle (bottom)', body: ['A white circle. Its middle is halfway across (width / 2) and 70% of the way down (height * 0.7). Its width is 40% of the height (height * 0.4).', 'Careful: circle(x, y, size) takes the SIZE across, not the radius. White needs fill(255) first, and noStroke() gets rid of the outline if you want.'],
       hint: 'fill(255);\ncircle(width / 2, height * 0.7, height * 0.4);', tests: [[[0.5, 0, 0.7], white, 'the middle of the ball is white'], [[0.5, 0, 0.86], white, 'its lower part is white'], [[0.5, 0.27, 0.7], blueish, 'beside it is sky (not too wide)'], [[0.5, 0, 0.94], blueish, 'under it is sky (not too low)']] },
-    { name: 'The middle snowball', body: ['Another white circle on top: middle at (width / 2, height * 0.48), and 30% of the height across.'],
+    { name: 'The medium circle (middle)', body: ['Another white circle on top: middle at (width / 2, height * 0.48), and 30% of the height across.'],
       hint: 'circle(width / 2, height * 0.48, height * 0.3);', tests: [[[0.5, 0, 0.48], white, 'the middle ball is white'], [[0.5, 0.2, 0.48], blueish, 'beside it is sky']] },
-    { name: 'The head', body: ['The head: middle at (width / 2, height * 0.3), 20% of the height across.'],
-      hint: 'circle(width / 2, height * 0.3, height * 0.2);', tests: [[[0.5, 0, 0.26], white, 'the head is white'], [[0.5, 0, 0.23], white, 'its top is white'], [[0.5, 0.15, 0.3], blueish, 'beside the head is sky'], [[0.5, 0, 0.15], blueish, 'above the head is sky']] },
-    { name: 'Eyes', body: ['Two small dark circles on the face, both 28% of the way down: one a little left of the middle (width / 2 - height * 0.03) and one a little right (width / 2 + height * 0.03). Each is 2.4% of the height across. You\u2019ll need fill(0) first!'],
-      hint: 'fill(0);\ncircle(width / 2 - height * 0.03, height * 0.28, height * 0.024);\ncircle(width / 2 + height * 0.03, height * 0.28, height * 0.024);', tests: [[[0.5, -0.03, 0.28], dark, 'the left eye is dark'], [[0.5, 0.03, 0.28], dark, 'the right eye is dark']] },
-    { name: 'A carrot nose', body: ['An orange triangle pointing right, from the middle of the face. Its three corners: (width / 2, height * 0.29), (width / 2, height * 0.31) and (width / 2 + height * 0.09, height * 0.30). The command is triangle(x1, y1, x2, y2, x3, y3). Orange is about fill(255, 140, 0).'],
-      hint: 'fill(255, 140, 0);\ntriangle(width / 2, height * 0.29, width / 2, height * 0.31, width / 2 + height * 0.09, height * 0.30);', tests: [[[0.5, 0.03, 0.30], orange, 'the nose is orange']] }
+    { name: 'The small circle (head)', body: ['The head: middle at (width / 2, height * 0.3), 20% of the height across.'],
+      hint: 'circle(width / 2, height * 0.3, height * 0.2);', tests: [[[0.5, 0, 0.26], white, 'the head is white'], [[0.5, 0, 0.23], white, 'its top is white'], [[0.5, 0.15, 0.3], blueish, 'beside the head is sky'], [[0.5, 0, 0.15], blueish, 'above the head is sky']] }
 ];
 var CHECK_SIZES = [[360, 640, 'phone'], [640, 360, 'wide'], [500, 500, 'square']];
 var checkRun = 0, checkT = 0, stepState = [], stepEls = [];
@@ -440,7 +434,7 @@ function buildTalk(side) {
 }
 function buildSnowman(side) {
     side.appendChild(el('h2', { text: 'Challenge: a snowman' }));
-    side.appendChild(el('p', { text: 'Draw a snowman with p5.js. The steps say what to draw and where. You work out the code.' }));
+    side.appendChild(el('p', { text: 'A snowman is three white circles: big, medium and small. The sky is already there. The steps say where each one goes. You work out the code.' }));
     side.appendChild(el('div', { 'class': 'note' }, [el('b', { text: 'One rule: it must look right on every screen. ' }), document.createTextNode('A phone is tall and a laptop is wide, so we never say \u201C200 pixels\u201D. We say \u201Chalf the width\u201D (width / 2) or \u201C70% of the height\u201D (height * 0.7). Try the Phone, Wide and Square buttons. Every step is checked on all three.')]));
     ui.prog = el('i'); ui.progText = el('div', { 'class': 'dim' });
     side.appendChild(el('div', { 'class': 'prog' }, [ui.prog])); side.appendChild(ui.progText);
@@ -454,7 +448,7 @@ function buildSnowman(side) {
         b.appendChild(el('div', { 'class': 'sz' }));
         n.appendChild(h); n.appendChild(b); side.appendChild(n); stepEls.push(n);
     });
-    ui.win = el('div', { 'class': 'win' }, [el('b', { text: 'Your snowman works on every screen!' }), el('div', { 'class': 'dim', text: 'Try the Phone, Wide and Square buttons. Then make it your own: a hat, buttons, a scarf.' })]);
+    ui.win = el('div', { 'class': 'win' }, [el('b', { text: 'Your snowman works on every screen!' }), el('div', { 'class': 'dim', text: 'Try the Phone, Wide and Square buttons. Then make it your own: add eyes, a nose, a hat.' })]);
     side.appendChild(ui.win);
     side.appendChild(el('button', { 'class': 'btn', text: 'Start over', onclick: function () {
         if (!confirm('Start over with an empty drawing?')) return;
