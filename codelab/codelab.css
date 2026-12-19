@@ -394,6 +394,15 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-pop { position: absolute; z-index: 30; background: var(--menu); color: var(--text); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 8px 10px; font: 13px var(--font-body); }
 .cl-scrub { position: absolute; z-index: 30; display: flex; padding: 2px 3px; color: var(--accent); cursor: ew-resize; touch-action: none; user-select: none; line-height: 0; }
 .cl-scrub:hover, .cl-scrub.on { color: var(--text); }
+.cl-colorpick { width: 224px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cl-cp-sv { width: 200px; height: 120px; border-radius: 8px; cursor: crosshair; touch-action: none; display: block; }
+.cl-cp-hue, .cl-cp-alpha { width: 200px; margin: 0; }
+.cl-cp-hue { -webkit-appearance: none; appearance: none; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.cl-cp-hue::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #000; }
+.cl-cp-hue::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid #000; }
+.cl-cp-row { display: flex; align-items: center; gap: 8px; }
+.cl-cp-chip { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border-strong); }
+.cl-cp-text { font: 13px var(--font-mono, monospace); color: var(--text-2); }
 .cl-pick { width: min(430px, calc(100% - 8px)); max-height: 320px; overflow: auto; padding: 10px; }
 .cl-pick-head { font-weight: 800; margin-bottom: 4px; }
 .cl-pick-group { font: 800 11px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin: 10px 0 5px; }

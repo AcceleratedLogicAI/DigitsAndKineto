@@ -1220,6 +1220,75 @@
             node.addEventListener('pointerup', stop);
             node.addEventListener('pointercancel', stop);
         }
+        // [2026-12-19] a color picker for fill(r, g, b), stroke, background, color and tint: click
+        // anywhere in the call (hue strip, then the square for how strong and how light); the numbers
+        // in the code change as you drag, and so does the program. A 4th number (see-through) gets a slider.
+        function colorPicker(row, a, b) {
+            var line = editor.getSession().getLine(row);
+            var nums = line.slice(a, b).split(',').map(function (x) { return Math.max(0, Math.min(255, Math.round(parseFloat(x)) || 0)); });
+            var alpha = nums.length > 3 ? nums[3] : null;
+            var h = 0, sat = 0, val = 0;
+            function toHsv(r, g, bl) {
+                r /= 255; g /= 255; bl /= 255;
+                var mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), d = mx - mn;
+                var hh = d === 0 ? 0 : mx === r ? ((g - bl) / d + 6) % 6 : mx === g ? (bl - r) / d + 2 : (r - g) / d + 4;
+                return { h: hh * 60, s: mx === 0 ? 0 : d / mx, v: mx };
+            }
+            function toRgb(hh, ss, vv) {
+                var c = vv * ss, x = c * (1 - Math.abs((hh / 60) % 2 - 1)), m = vv - c, p = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.min(5, Math.floor(hh / 60))];
+                return p.map(function (t) { return Math.round((t + m) * 255); });
+            }
+            var hv = toHsv(nums[0], nums[1], nums[2]);
+            h = hv.h; sat = hv.s; val = hv.v;
+            var W = 200, H = 120;
+            var node = el('div', { 'class': 'cl-pop cl-colorpick', role: 'dialog', 'aria-label': 'Pick a color' });
+            var sv = el('canvas', { width: String(W), height: String(H), 'class': 'cl-cp-sv' });
+            var hue = el('input', { type: 'range', min: '0', max: '359', value: String(Math.round(h)), 'class': 'cl-cp-hue', 'aria-label': 'Color' });
+            var chip = el('span', { 'class': 'cl-cp-chip' }), label = el('span', { 'class': 'cl-cp-text' });
+            var alp = null;
+            node.appendChild(sv); node.appendChild(hue);
+            if (alpha !== null) { alp = el('input', { type: 'range', min: '0', max: '255', value: String(alpha), 'class': 'cl-cp-alpha', 'aria-label': 'See-through' }); node.appendChild(alp); }
+            node.appendChild(el('div', { 'class': 'cl-cp-row' }, [chip, label]));
+            var g = sv.getContext('2d');
+            function paint() {
+                var gh = g.createLinearGradient(0, 0, W, 0);
+                gh.addColorStop(0, '#fff'); gh.addColorStop(1, 'rgb(' + toRgb(h, 1, 1).join(',') + ')');
+                g.fillStyle = gh; g.fillRect(0, 0, W, H);
+                var gv = g.createLinearGradient(0, 0, 0, H);
+                gv.addColorStop(0, 'rgba(0,0,0,0)'); gv.addColorStop(1, '#000');
+                g.fillStyle = gv; g.fillRect(0, 0, W, H);
+                var x = sat * W, y = (1 - val) * H;
+                g.beginPath(); g.arc(x, y, 6, 0, 7); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
+                g.beginPath(); g.arc(x, y, 7.5, 0, 7); g.lineWidth = 1; g.strokeStyle = '#000'; g.stroke();
+            }
+            function apply() {
+                var rgb = toRgb(h, sat, val);
+                if (alp) rgb.push(Number(alp.value));
+                var t = rgb.join(', ');
+                b = replace(row, a, b, t);
+                chip.style.background = 'rgb(' + rgb.slice(0, 3).join(',') + ')';
+                label.textContent = t;
+                paint();
+            }
+            var drag = false;
+            function at(e) {
+                var r = sv.getBoundingClientRect();
+                sat = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+                val = 1 - Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+                apply();
+            }
+            sv.addEventListener('mousedown', function (e) { e.preventDefault(); });
+            sv.addEventListener('pointerdown', function (e) { e.preventDefault(); drag = true; try { sv.setPointerCapture(e.pointerId); } catch (err) {} at(e); });
+            sv.addEventListener('pointermove', function (e) { if (drag) at(e); });
+            sv.addEventListener('pointerup', function () { drag = false; });
+            sv.addEventListener('pointercancel', function () { drag = false; });
+            hue.addEventListener('input', function () { h = Number(hue.value); apply(); });
+            if (alp) alp.addEventListener('input', apply);
+            chip.style.background = 'rgb(' + nums.slice(0, 3).join(',') + ')';
+            label.textContent = nums.join(', ');
+            paint();
+            put(node, row, a);
+        }
         function picker(kind, row, a, b, now, closed) {
             var M = window.DKMedia;
             if (!M) return;
@@ -1261,6 +1330,12 @@
                 // on a number (not in a comment or a string: Ace's tokens say)
                 var isNum = function (t) { return t && /numeric/.test(t.type) && /^\d*\.?\d+$/.test(t.value) ? t : null; };
                 var tok = isNum(editor.getSession().getTokenAt(pos.row, pos.column)) || isNum(editor.getSession().getTokenAt(pos.row, pos.column + 1));
+                // a color: fill(255, 0, 0) and the like, anywhere in the call (numbers too)
+                var cre = /\b(fill|stroke|background|color|tint)(\s*\(\s*)(\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?\s*,\s*\d{1,3}(?:\.\d+)?(?:\s*,\s*\d{1,3}(?:\.\d+)?)?)(\s*\))/g, cm;
+                while ((cm = cre.exec(line))) {
+                    var ca = cm.index + cm[1].length + cm[2].length, cb = ca + cm[3].length;
+                    if (pos.column >= cm.index && pos.column <= cb + cm[4].length) return colorPicker(pos.row, ca, cb);
+                }
                 if (!tok) return;
                 var start = tok.start, text = tok.value;
                 if (line.charAt(start - 1) === '-' && !/[\w)\]]\s*$/.test(line.slice(0, start - 1))) { start--; text = '-' + text; }
