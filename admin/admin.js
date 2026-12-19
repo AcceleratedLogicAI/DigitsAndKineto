@@ -1210,6 +1210,34 @@
         var contBox = el('div', '');
         box.insertBefore(el('h3', '', 'Contests to check'), pics.previousSibling);
         box.insertBefore(contBox, pics.previousSibling);
+        // [2026-12-19] outside addresses (pictures, sounds, videos, scripts, styles, links) that HTML programs name: only approved ones work
+        var assetBox = el('div', '');
+        box.insertBefore(el('h3', '', 'Outside addresses to check'), contBox);
+        box.insertBefore(assetBox, contBox);
+        var loadAssets = function () {
+            adm('/lab/assets').then(function (j) {
+                assetBox.innerHTML = '';
+                assetBox.appendChild(el('p', 'adm-small', 'HTML programs name pictures, sounds, videos, scripts, stylesheets and links from other sites. They load or open only after you say yes here (links to Digits and Kineto, Khan Academy and GitHub need no check). Look at the address itself: for a script, only approve one you trust, since it runs inside the program. Approving covers the address without its ?part.'));
+                if (!j.waiting.length) assetBox.appendChild(el('p', 'adm-empty', 'Nothing waiting.'));
+                var row = function (v) {
+                    var card = el('div', 'adm-reset');
+                    card.appendChild(el('h3', '', '<span class="adm-tag">' + esc(j.kinds[v.kind] || v.kind) + '</span> ' + esc(v.url) + (v.state !== 'wait' ? ' <span class="adm-tag">' + (v.state === 'ok' ? 'approved' : 'turned down') + '</span>' : '')));
+                    card.appendChild(el('p', 'adm-small', 'First named by <b>' + esc(v.name) + '</b> ' + esc(when(v.at)) + (v.decided ? ' \u00B7 ' + (v.state === 'ok' ? 'approved' : 'turned down') + ' by ' + esc(v.decided.name) + ' ' + esc(when(v.decided.at)) : '')));
+                    var act = el('div', 'adm-act');
+                    var decide = function (state) { return function () { adm('/lab/asset', { url: v.url, state: state }).then(function () { loadAssets(); }, function (e) { note(box, errText(e), true); }); }; };
+                    if (v.pid) { var a = el('a', 'adm-btn', 'Open its program'); a.href = '../codelab/?p=' + encodeURIComponent(v.pid); a.target = '_blank'; a.rel = 'noopener'; act.appendChild(a); }
+                    var t = el('a', 'adm-btn', 'Look at the address'); t.href = v.url; t.target = '_blank'; t.rel = 'noopener noreferrer'; act.appendChild(t);
+                    if (v.state === 'wait') { act.appendChild(sureButton('Approve', '', decide('ok'))); act.appendChild(sureButton('Turn down', 'no', decide('no'))); }
+                    else act.appendChild(sureButton('Undo', '', decide('wait')));
+                    card.appendChild(act);
+                    assetBox.appendChild(card);
+                };
+                j.waiting.forEach(row);
+                if (j.decided.length) { assetBox.appendChild(el('h3', '', 'Decided lately')); j.decided.forEach(row); }
+            }, function (e) { note(box, errText(e), true); });
+        };
+        loadAssets();
+        timers.push(setInterval(function () { if (tab === 'codelab' && !document.hidden) loadAssets(); }, 30000));
         var loadCont = function () {
             adm('/lab/contests').then(function (j) {
                 contBox.innerHTML = '';

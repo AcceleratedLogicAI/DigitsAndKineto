@@ -576,6 +576,8 @@ body.full.html { display: block; background: #fff; }
     // ---- HTML: the page in a frame of its own (with the same rules), its CSS and JS put in ----
     function runHtml(files) {
         var policy = document.querySelector('meta[http-equiv]').getAttribute('content');
+        // ([2026-12-19] the outside addresses a moderator approved, and the program names, are already in this policy: Code Lab put them
+        // into this page's, see withAllow in codelab.js)
         var boot = '<meta http-equiv="Content-Security-Policy" content="' + policy + '"><script>(function(){' +
             'var up=parent,seen={};' +
             'function post(d){try{up.postMessage(d,"*")}catch(e){}}' +
@@ -583,7 +585,7 @@ body.full.html { display: block; background: #fff; }
             '["log","info","warn","error"].forEach(function(k){var w=console[k];console[k]=function(){post({type:"log",level:k,text:[].map.call(arguments,function(a){try{return typeof a==="object"?JSON.stringify(a):String(a)}catch(e){return String(a)}}).join(" ").slice(0,1000)});try{w.apply(console,arguments)}catch(e){}}});' +
             // [2026-12-18] a link to a place on the page (href="#section") scrolls there: in this frame it
             // would otherwise load the page again, which is what the "tried to open another page" check stops
-            'addEventListener("click",function(ev){if(ev.defaultPrevented||ev.button)return;var a=ev.target&&ev.target.closest&&ev.target.closest("a[href],area[href]");if(!a||(a.target&&a.target!=="_self"))return;var h=a.getAttribute("href");if(h.charAt(0)!=="#")return;ev.preventDefault();var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var t=id&&id!=="top"?document.getElementById(id)||document.getElementsByName(id)[0]:document.scrollingElement||document.documentElement;if(t)try{t.scrollIntoView({behavior:"smooth"})}catch(e){t.scrollIntoView()}},false);' +
+            'addEventListener("click",function(ev){if(ev.defaultPrevented||ev.button)return;var a=ev.target&&ev.target.closest&&ev.target.closest("a[href],area[href]");if(!a)return;var h=a.getAttribute("href")||"";if(/^https:\\/\\//i.test(h)){ev.preventDefault();post({type:"open",url:a.href});return}if(a.target&&a.target!=="_self")return;if(h.charAt(0)!=="#")return;ev.preventDefault();var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var t=id&&id!=="top"?document.getElementById(id)||document.getElementsByName(id)[0]:document.scrollingElement||document.documentElement;if(t)try{t.scrollIntoView({behavior:"smooth"})}catch(e){t.scrollIntoView()}},false);' +
             'var s=0,pd=Promise.resolve(),pt=Promise.prototype.then,pe=function(){s=0};' +
             'window.__lp=function(){var n=Date.now();if(!s){s=n;pt.call(pd,pe);return}if(n-s>2500){s=0;throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
             'var shot=' + SHOT + ',pageShot=(' + String(pageShot) + ');addEventListener("message",function(e){if(e.source===up&&e.data&&e.data.type==="shot")pageShot(shot).then(function(u){post({type:"shot",url:u})})});' +
@@ -604,6 +606,7 @@ body.full.html { display: block; background: #fff; }
             if (d && d.type === 'log') post('log', { text: String(d.text || ''), level: d.level });
             else if (d && d.type === 'error') post('error', { message: String(d.message || ''), line: Number(d.line) || 0, file: d.file === 'js' ? 'js' : 'html', runtime: true });
             else if (d && d.type === 'shot') post('shot', { url: String(d.url || '') });
+            else if (d && d.type === 'open') post('open', { url: String(d.url || '').slice(0, 400) }); // (a link to outside: Code Lab asks the person)
             else if (d && d.type === 'store') post('store', { data: d.data });
         });
         // (it went to another page, or another site: stopped, so it can't reach the internet that way)

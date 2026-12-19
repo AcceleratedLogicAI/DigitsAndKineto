@@ -43,7 +43,14 @@
             var d = e.data;
             if (d && d.type === 'ready' && !frame.sent) {
                 frame.sent = true;
-                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: job.format, files: job.files, canvas: job.canvas || null, full: true, store: PS.get(job.store) }, '*');
+                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: job.format, files: job.files, canvas: job.canvas || null, full: true, allow: job.allow || [], store: PS.get(job.store) }, '*');
+            } else if (d && d.nonce === nonce && d.type === 'open') {
+                // (a link out of the program: to D&K, Khan Academy or GitHub, or one a moderator approved; after a question)
+                try {
+                    var u = new URL(String(d.url)), base = u.origin + u.pathname;
+                    var free = /^(?:[a-z0-9-]+\.)*(?:digitsandkineto\.com|khanacademy\.org|github\.com)$/.test(u.hostname) || (job.allow || []).some(function (a) { return a.k === 'link' && a.u === base; });
+                    if (u.protocol === 'https:' && !u.username && free && confirm('This program wants to open ' + u.hostname + ' in a new tab:\n' + u.href.slice(0, 200))) window.open(u.href, '_blank', 'noopener,noreferrer');
+                } catch (er) {}
             } else if (d && d.nonce === nonce && d.type === 'store') {
                 storeNext = d.data;
                 if (!storeT) storeT = setTimeout(storeFlush, 500);
@@ -65,7 +72,11 @@
                 f.remove();
                 document.body.insertAdjacentHTML('beforeend', '<p class="msg">This program tried to open another page, so it was stopped. Programs stay inside Code Lab.</p>');
             });
-            frame.srcdoc = html;
+            // ([2026-12-19] the approved outside addresses this program names go into the runner's policy: as withAllow in codelab.js)
+            var more = { image: [], media: [], script: [], style: [] };
+            if (job.format === 'html') (job.allow || []).slice(0, 60).forEach(function (a) { if (a && more[a.k] && /^https:\/\/[a-z0-9.-]+(\/[^\s"'<>`;,|\\]*)?$/i.test(String(a.u)) && String(a.u).length <= 300) more[a.k].push(a.u); });
+            var add = function (k) { return more[k].map(function (u) { return ' ' + u; }).join(''); };
+            frame.srcdoc = html.replace('img-src data: blob:', function (m) { return m + add('image'); }).replace('media-src data: blob:', function (m) { return m + add('media'); }).replace("script-src 'unsafe-inline'", function (m) { return m + add('script'); }).replace("style-src 'unsafe-inline'", function (m) { return m + add('style'); });
             document.body.appendChild(frame);
             frame.focus();
         }

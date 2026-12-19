@@ -183,6 +183,37 @@
         window.dispatchEvent(new CustomEvent('cl-theme', { detail: t }));
     }
     // wrap long lines in the editor (a setting kept on this device; off until chosen)
+    // [2026-12-19] Enter at the end of a finished line (a call like ellipse(200, 200, 50, 50) or a var, with nothing after it) puts the ;
+    // there first. Not after a { or , or an operator, not on if / for / while / function / else lines, and not in an HTML or CSS file.
+    function semiPref() { try { return localStorage.getItem('dk-codelab-semi') !== '0'; } catch (e) { return true; } }
+    function semiOnEnter(ed, fmt) {
+        ed.commands.on('exec', function (e) {
+            if (e.command.name !== 'insertstring' || e.args !== '\n' || !semiPref()) return;
+            var s = ed.getSession(), c = ed.getCursorPosition(), mode = s.getMode && s.getMode().$id;
+            if (mode && !/javascript/.test(mode)) return;
+            if (!ed.selection.isEmpty()) return;
+            var ln = s.getLine(c.row);
+            if (c.column !== ln.length) return;
+            var t = ln.replace(/\s+$/, '');
+            if (!t || /[;{},:(\[+\-*\/=&|?<>!.\\]$/.test(t) || /^\s*(\/\/|\/\*|\*|if\b|else\b|for\b|while\b|do\b|function\b|switch\b|case\b|default\b|try\b|catch\b|finally\b|class\b|import\b|export\b|@)/.test(t) || /\b(else|do)$/.test(t) || /\*\/\s*$/.test(t)) return;
+            if (/^\s*\}/.test(t) && !/[)\]]$/.test(t)) return;
+            // the brackets and quotes must be closed (a line that goes on, or sits inside a call, gets no ;)
+            var depth = 0, q = '', esc = false, i, ch;
+            for (i = 0; i < t.length; i++) {
+                ch = t.charAt(i);
+                if (q) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === q) q = ''; continue; }
+                if (ch === '"' || ch === "'" || ch === '`') q = ch;
+                else if (ch === '/' && t.charAt(i + 1) === '/') return;
+                else if ('([{'.indexOf(ch) >= 0) depth++;
+                else if (')]}'.indexOf(ch) >= 0) depth--;
+            }
+            if (q || depth !== 0) return;
+            // (the line before ends in an open bracket, as in a chain or a call that goes on: leave it)
+            var prev = c.row > 0 ? s.getLine(c.row - 1).replace(/\s+$/, '') : '';
+            if (/[,(\[+\-*\/=&|?:.]$/.test(prev)) return;
+            s.insert({ row: c.row, column: ln.length }, ';');
+        });
+    }
     function wrapPref() { try { return localStorage.getItem('dk-codelab-wrap') === '1'; } catch (e) { return false; } }
     function aceTheme() { return themeNow() === 'light' ? 'ace/theme/textmate' : 'ace/theme/tomorrow_night'; }
 
@@ -264,6 +295,44 @@
     }
     function link(q, text, cls) {
         return el('a', { href: CL + pretty(q), 'class': cls || 'cl-link', text: text, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(q); } });
+    }
+    // [2026-12-19] find a person: type a few letters of a username or a display name and pick from the list (up to 8 accounts). input is
+    // an input; onPick(person) after one is chosen (its value is then the username). Returns the box to put where the input was.
+    function personPicker(input, onPick) {
+        var wrap = el('div', { 'class': 'cl-pickwrap' }), list = el('div', { 'class': 'cl-picklist', role: 'listbox', hidden: true });
+        input.setAttribute('autocomplete', 'off');
+        wrap.appendChild(input); wrap.appendChild(list);
+        var seq = 0, shown = [], at = -1, timer = 0;
+        function close() { list.hidden = true; list.innerHTML = ''; shown = []; at = -1; }
+        function mark() { [].forEach.call(list.children, function (c, i) { c.classList.toggle('on', i === at); c.setAttribute('aria-selected', i === at ? 'true' : 'false'); }); }
+        function pick(x) { input.value = x.name; close(); if (onPick) onPick(x); }
+        function draw(people) {
+            list.innerHTML = '';
+            shown = people; at = -1;
+            if (!people.length) { list.appendChild(el('div', { 'class': 'cl-pickempty', text: 'Nobody like that.' })); list.hidden = false; return; }
+            people.forEach(function (x) {
+                var row = el('button', { type: 'button', 'class': 'cl-pickrow', role: 'option', onmousedown: function (e) { e.preventDefault(); pick(x); } }, [avatar(x, 26), el('span', { 'class': 'who' }, [el('b', { text: x.display || x.name }), el('i', { text: '@' + x.name })])]);
+                list.appendChild(row);
+            });
+            list.hidden = false;
+        }
+        function look() {
+            var q = input.value.trim().replace(/^@/, '');
+            if (!q) { close(); return; }
+            var n = ++seq;
+            S.call('/lab/people?q=' + encodeURIComponent(q)).then(function (j) { if (n === seq && document.activeElement === input) draw(j.people || []); }, function () {});
+        }
+        input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(look, 180); });
+        input.addEventListener('focus', function () { if (input.value.trim()) look(); });
+        input.addEventListener('blur', function () { seq++; setTimeout(close, 120); });
+        input.addEventListener('keydown', function (e) {
+            if (list.hidden || !shown.length) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); at = (at + 1) % shown.length; mark(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); at = (at - 1 + shown.length) % shown.length; mark(); }
+            else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); e.stopImmediatePropagation(); pick(shown[at]); }
+            else if (e.key === 'Escape') { close(); }
+        }, true);
+        return wrap;
     }
     function backLink(q, text) { var a = link(q, text, 'cl-link cl-back-link'); a.insertBefore(svg('back'), a.firstChild); return a; }
     function bytes(files) { var n = 0; Object.keys(files).forEach(function (k) { n += new Blob([files[k]]).size; }); return n; }
@@ -632,6 +701,7 @@
             case 'W117':
                 var s = suggest(String(e.a), names);
                 return '\u201C' + e.a + '\u201D isn\u2019t defined. ' + (s ? 'Did you mean \u201C' + s + '\u201D?' : 'Is it spelled right? If it\u2019s your own variable, make it with var first.');
+            case 'E011': return '\u201C' + e.a + '\u201D is made twice with let or const. Use var, or leave the second let out.';
             case 'W004': return '\u201C' + e.a + '\u201D is already defined above. Leave out the var the second time.';
             case 'W030': return 'This line doesn\u2019t do anything. Did you forget ( ) to call a function, or = to set a variable?';
             case 'W032': return 'There\u2019s an extra semicolon here.';
@@ -664,7 +734,8 @@
             var ln = src[e.line - 1] || '';
             return new RegExp('\\bfor\\s*\\(\\s*var\\s+' + String(e.a).replace(/[$]/g, '\\$&') + '\\b').test(ln);
         };
-        return (window.JSHINT.errors || []).filter(function (e) { return e && !loopVar(e); }).map(function (e) { return { file: file, line: e.line, col: e.character, text: friendly(e, all), code: e.code }; });
+        // ([2026-12-19] a var written twice is never said: not by its code, and not by its words either)
+        return (window.JSHINT.errors || []).filter(function (e) { return e && !loopVar(e) && e.code !== 'W004' && !/is already defined/.test(String(e.reason || '')); }).map(function (e) { return { file: file, line: e.line, col: e.character, text: friendly(e, all), code: e.code }; });
     }
     function lineAt(src, i) { var n = 1; for (var k = 0; k < i; k++) if (src.charCodeAt(k) === 10) n++; return n; }
     // HTML: every tag closed, in the right order
@@ -728,13 +799,15 @@
         '<path d="M15 25 L27 21 M49 25 L37 21" stroke="#1b1b2f" stroke-width="3.2" stroke-linecap="round"/>' +
         '<ellipse cx="32" cy="51" rx="5" ry="4.2" fill="#1b1b2f"/></svg>';
     var FILE_LABEL = { js: 'script.js', css: 'style.css', html: 'index.html' };
-    function errorGuy(host, fmt, jump, room) {
+    // [2026-12-19] Error Guy lives in the column beside the program now (above the messages), not on top of the code: host is that
+    // column and before the box he goes in front of; fix(kind, problem, list) does a fix when he offers one (the missing ;)
+    function errorGuy(host, fmt, jump, room, before, fix) {
         var face = el('div', { 'class': 'cl-guy-face' });
         face.innerHTML = GUY_SVG;
         var say = el('div', { 'class': 'cl-guy-say' });
         var box = el('div', { 'class': 'cl-guy', role: 'alert' }, [face, say]);
         box.hidden = true;
-        host.appendChild(box);
+        host.insertBefore(box, before || null);
         return {
             show: function (list) {
                 var pr = list[0];
@@ -743,6 +816,10 @@
                 say.appendChild(el('p', { text: (pr.line ? (fmt === 'html' ? FILE_LABEL[pr.file] + ', line ' : 'Line ') + pr.line + ': ' : '') + pr.text }));
                 var row = el('div', { 'class': 'cl-row' });
                 if (pr.line) row.appendChild(btn('Show me', 'small', function () { jump(pr); }));
+                if (fix && pr.code === 'W033' && pr.line) {
+                    var semis = list.filter(function (x) { return x.code === 'W033' && x.line; });
+                    row.appendChild(btn(semis.length > 1 ? 'Add the ; (' + semis.length + ')' : 'Add the ;', 'small', function () { fix('semi', pr, semis); }));
+                }
                 if (list.length > 1) row.appendChild(el('span', { 'class': 'cl-note', text: (list.length - 1) + ' more after this one' }));
                 say.appendChild(row);
                 box.hidden = false;
@@ -774,6 +851,50 @@
     var PS = window.DKProgramStore || { get: function () { return {}; }, put: function () {} };
     var storeGet = PS.get, storePut = PS.put;
 
+    // ---- [2026-12-19] outside addresses in an HTML program: pictures, sounds, videos, scripts, styles and links. Only the ones a moderator
+    // approved work (the server lists them: /lab/assets); the runner puts the ones the program names into its policy. A link to Code Lab,
+    // Khan Academy or GitHub opens after a question; any other link only once it's approved. ----
+    var assetsOk = [], assetsAt = 0;
+    function loadAssets() {
+        if (Date.now() - assetsAt < 60000) return Promise.resolve(assetsOk);
+        assetsAt = Date.now();
+        return S.call('/lab/assets').then(function (j) { assetsOk = (j && j.ok) || []; return assetsOk; }, function () { return assetsOk; });
+    }
+    function allowFor(files) {
+        var src = [files.html, files.css, files.js].join('\n');
+        return assetsOk.filter(function (a) { return src.indexOf(a.u) >= 0; }).slice(0, 60);
+    }
+    var FREE_LINK = /^(?:[a-z0-9-]+\.)*(?:digitsandkineto\.com|khanacademy\.org|github\.com)$/;
+    function openOutside(url) {
+        var u; try { u = new URL(url); } catch (e) { return; }
+        if (u.protocol !== 'https:' || u.username || u.password) return;
+        var base = u.origin + u.pathname;
+        var free = FREE_LINK.test(u.hostname) || assetsOk.some(function (a) { return a.k === 'link' && a.u === base; });
+        if (!free) { toast('That link isn’t open yet: links to other sites are checked by Digits and Kineto first.', true); return; }
+        dialog('Open ' + u.hostname + '?', function (box, close) {
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'This program wants to open a link. It leaves Code Lab, in a new tab:' }));
+            box.appendChild(el('p', { 'class': 'cl-note', style: 'word-break:break-all;font-weight:700', text: u.href.length > 200 ? u.href.slice(0, 200) + '…' : u.href }));
+            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Stay here', '', close), btn('Open it', 'go', function () { close(); window.open(u.href, '_blank', 'noopener,noreferrer'); })]));
+        });
+    }
+    function assetNote(j) {
+        if (!j || !j.assets || !j.assets.length) return;
+        var n = j.assets.filter(function (a) { return a.state === 'wait'; }).length, no = j.assets.length - n;
+        setTimeout(function () { toast((n ? n + (n === 1 ? ' outside address is' : ' outside addresses are') + ' waiting for a check by Digits and Kineto (pictures, sounds, videos, scripts and links from other sites don’t work until then). ' : '') + (no ? no + ' wasn’t approved.' : ''), !n); }, 1800);
+    }
+    // [2026-12-19] the runner page's own policy gets the approved addresses a program names (the frame inside it can use only what both allow)
+    function withAllow(html, allow) {
+        var more = { image: [], media: [], script: [], style: [] };
+        (allow || []).slice(0, 60).forEach(function (a) {
+            if (a && more[a.k] && /^https:\/\/[a-z0-9.-]+(\/[^\s"'<>`;,|\\]*)?$/i.test(String(a.u)) && String(a.u).length <= 300) more[a.k].push(a.u);
+        });
+        var add = function (k) { return more[k].map(function (u) { return ' ' + u; }).join(''); };
+        return html
+            .replace('img-src data: blob:', function (m) { return m + add('image'); })
+            .replace('media-src data: blob:', function (m) { return m + add('media'); })
+            .replace("script-src 'unsafe-inline'", function (m) { return m + add('script'); })
+            .replace("style-src 'unsafe-inline'", function (m) { return m + add('style'); });
+    }
     function runner(holder, consoleBox, format, on) {
         var frame = null, nonce = '', lines = 0, shotWait = null;
         // (its saves: at most one write every half second, and the last one when it stops)
@@ -796,11 +917,12 @@
             if (!d || typeof d !== 'object') return;
             if (d.type === 'ready' && !frame.sent) {
                 frame.sent = true;
-                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, store: on.storeKey ? storeGet(on.storeKey()) : {} }, '*');
+                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.allow || [], store: on.storeKey ? storeGet(on.storeKey()) : {} }, '*');
                 return;
             }
             if (d.nonce !== nonce) return;
             if (d.type === 'names') { on.names(d.names); return; }
+            if (d.type === 'open') { openOutside(String(d.url || '')); return; }
             if (d.type === 'store') { storeLater(d.data); return; }
             if (d.type === 'live') { if (d.result === 'rerun') on.restart(); else on.live(d.result); return; }
             // (a thumbnail, only when one was asked for: a JPEG data: URL, nothing else)
@@ -834,9 +956,11 @@
                     f.remove();
                     log('This program tried to open another page, so it was stopped. Programs stay inside Code Lab (links can’t leave it).', 'err');
                 });
-                getRunner().then(function (html) {
+                Promise.all([getRunner(), format === 'html' ? loadAssets() : null]).then(function (x) {
+                    var html = x[0];
                     if (frame !== f) return;
-                    f.srcdoc = html;
+                    if (format === 'html') f.allow = allowFor(f.files);
+                    f.srcdoc = format === 'html' ? withAllow(html, f.allow) : html;
                     holder.appendChild(f);
                     if (on.frame) on.frame(f);
                 }, function (e) { log(errText(e), 'err'); });
@@ -1439,7 +1563,7 @@
     // o: { id, sessions, editor, Range, cursor(), people(list), saved(info), ended(text) }
     function liveSession(o) {
         var cid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36), seq = 0;
-        var rev = -1, pv = 0, pending = null, pendingSeq = 0, buffer = [], applying = false, stopped = false;
+        var cs = -1, rev = -1, pv = 0, pending = null, pendingSeq = 0, buffer = [], applying = false, stopped = false;
         var flushT = 0, curT = 0, lastCur = '', savedV = 0, marks = [];
         var meId = config.me ? config.me.id : 0;
         // a change typed here: a step, sent soon (with the others typed meanwhile)
@@ -1524,6 +1648,9 @@
         }
         function people(j) {
             pv = j.pv;
+            // [2026-12-19] the chat of the people editing it: the ones we haven't seen
+            if (j.chat && o.chat) { var fresh = j.chat.filter(function (m) { return m.seq > cs; }); if (fresh.length) o.chat(fresh); }
+            if (typeof j.cs === 'number') cs = Math.max(cs, j.cs);
             if (j.saved && j.saved.v > savedV) { if (savedV) o.saved(j.saved); savedV = j.saved.v; }
             o.people(j.people || []);
             drawCursors(j.people || []);
@@ -1543,7 +1670,7 @@
         function poll() {
             if (stopped || polling) return;
             polling = true;
-            S.call('/lab/live?id=' + o.id + '&rev=' + rev + '&pv=' + pv, undefined, 40000).then(function (j) {
+            S.call('/lab/live?id=' + o.id + '&rev=' + rev + '&pv=' + pv + (cs >= 0 ? '&cs=' + cs : ''), undefined, 40000).then(function (j) {
                 polling = false;
                 if (stopped) return;
                 if (j.reset) return join('Out of step with the others: the code was reloaded from the live session.');
@@ -1596,7 +1723,10 @@
         }
         function end(text) { stop(); o.ended(text); }
         join();
-        return { local: local, stop: stop, busy: function () { return !!(pending || buffer.length); } };
+        return {
+            local: local, stop: stop, busy: function () { return !!(pending || buffer.length); },
+            say: function (text) { return S.call('/lab/live/chat', { id: o.id, text: text }); }
+        };
     }
 
     // ---- the workbench: a program (p) or a new one (fmt) ----
@@ -1720,23 +1850,23 @@
 
         var editor = null, sessions = {}, pickFile = null, lastGuy = '';
         var problems = [], flags = flagsOf(files.js), checks = 0;
-        var guy = errorGuy(edWrap, format, function (pr) {
+        var guy = errorGuy(side, format, function (pr) {
             if (!editor) return;
             if (pickFile && sessions[pr.file]) pickFile(pr.file);
             editor.gotoLine(pr.line, Math.max(0, (pr.col || 1) - 1), true);
             editor.focus();
-        }, function (h, pr) {
-            // [2026-12-18] Error Guy covers the bottom of the editor: the editor can scroll past its last
-            // line by his height, so the last lines can be lifted above him; and when he shows up for a
-            // new problem near the end of the code, that line is scrolled into the middle
-            if (!editor) return;
-            var r = editor.renderer, key = h && pr ? pr.file + ':' + pr.line + ':' + pr.text : '';
-            r.setScrollMargin(0, h ? h + 16 : 0, 0, 0);
-            if (key && key !== lastGuy && pr.line && editor.getSession() === sessions[pr.file]) {
-                var row = pr.line - 1, rows = Math.ceil((h + 16) / (r.lineHeight || 20)) + 1;
-                if (row >= r.getLastVisibleRow() - rows) r.scrollToLine(row, true, true);
-            }
-            lastGuy = key;
+        }, null, consoleBox, function (kind, pr, list) {
+            // the missing ; at the end of a line (every one, from the bottom up, if there are more)
+            if (kind !== 'semi' || !editor) return;
+            var done = 0;
+            list.slice().sort(function (a, z) { return z.line - a.line; }).forEach(function (x) {
+                var s = sessions[x.file]; if (!s) return;
+                var row = x.line - 1, ln = s.getLine(row), m = /^(.*?[^\s])(\s*\/\/[^"'`]*)?\s*$/.exec(ln);
+                if (!m || /;\s*$/.test(m[1])) return;
+                s.insert({ row: row, column: m[1].length }, ';');
+                done++;
+            });
+            if (done) { editor.focus(); toast(done === 1 ? 'Added the ;' : 'Added ' + done + ' ;'); }
         });
         var R = runner(holder, consoleBox, format, {
             restart: function () { run(); },
@@ -1811,6 +1941,7 @@
             pick(FILES[format][0], true); // (not focused: the page stays where it is)
             annotate();
             helpers(ace, editor, edWrap, format, fileNow);
+            semiOnEnter(editor, format);
             AceRange = ace.require('ace/range').Range;
             startLive();
         }, function (e) { edBox.textContent = errText(e); });
@@ -1826,7 +1957,7 @@
             live = liveSession({
                 id: p.id, sessions: sessions, editor: editor, Range: AceRange,
                 cursor: function () { var c = editor.getCursorPosition(); return { f: fileNow(), r: c.row, c: c.column }; },
-                people: drawLive,
+                people: drawLive, chat: chatAdd,
                 saved: function (x) {
                     if (config.me && x.by === config.me.name) return;
                     p.v = x.v;
@@ -1840,12 +1971,50 @@
             liveBar.hidden = false;
         }
         function stopLive() { if (live) live.stop(); live = null; drawLive([]); }
+        // [2026-12-19] a chat for the people editing together (kept while the live session is there)
+        var chatBox = el('div', { 'class': 'cl-chat', hidden: true }), chatLog = el('div', { 'class': 'cl-chatlog', 'aria-live': 'polite' });
+        var chatIn = el('input', { 'class': 'cl-input', maxlength: '300', placeholder: 'Say something to the others…', 'aria-label': 'Chat message' });
+        var chatOpen = false, chatUnread = 0, chatSeen = -1, chatList = [];
+        function sendChat() {
+            var v = chatIn.value.trim();
+            if (!v || !live) return;
+            chatIn.value = '';
+            live.say(v).then(null, function (e) { chatIn.value = v; toast(errText(e), true); });
+        }
+        chatIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } });
+        chatBox.appendChild(chatLog);
+        chatBox.appendChild(el('div', { 'class': 'cl-row' }, [chatIn, btn('Send', 'small go', sendChat)]));
+        side.insertBefore(chatBox, consoleBox);
+        function chatAdd(list) {
+            var meId = config.me ? config.me.id : 0;
+            list.forEach(function (m) {
+                if (m.seq <= chatSeen) return;
+                chatSeen = m.seq;
+                chatList.push(m);
+                var mine = m.by && m.by.id === meId;
+                chatLog.appendChild(el('div', { 'class': 'cl-chatmsg' + (mine ? ' mine' : '') }, [el('b', { text: mine ? 'You' : shownName(m.by) }), el('span', { text: ' ' + m.text }), el('i', { text: ' ' + ago(m.at) })]));
+                if (!chatOpen && !mine) chatUnread++;
+            });
+            while (chatLog.children.length > 100) chatLog.removeChild(chatLog.firstChild);
+            chatLog.scrollTop = chatLog.scrollHeight;
+            if (live) drawLive(lastPeople);
+        }
+        function toggleChat() {
+            chatOpen = !chatOpen; chatUnread = 0;
+            chatBox.hidden = !chatOpen || !live;
+            if (chatOpen) { chatLog.scrollTop = chatLog.scrollHeight; chatIn.focus(); }
+            drawLive(lastPeople);
+        }
+        var lastPeople = [];
         function drawLive(list) {
+            lastPeople = list || [];
             liveBar.innerHTML = '';
-            if (!live) { liveBar.hidden = true; return; }
+            if (!live) { liveBar.hidden = true; chatBox.hidden = true; return; }
             liveBar.hidden = false;
+            chatBox.hidden = !chatOpen;
             var meId = config.me ? config.me.id : 0;
             liveBar.appendChild(el('span', { 'class': 'cl-livedot', text: 'Live' }));
+            liveBar.appendChild(btn(chatOpen ? 'Hide chat' : 'Chat' + (chatUnread ? ' (' + chatUnread + ')' : ''), 'small' + (chatUnread ? ' go' : ''), toggleChat));
             liveBar.appendChild(el('span', { 'class': 'cl-note', text: list.length > 1 ? 'Editing together:' : 'Nobody else is here right now. Changes show for everyone as they’re typed.' }));
             if (list.length > 1) list.forEach(function (x) {
                 liveBar.appendChild(el('span', { 'class': 'cl-liveone cl-rc' + (x.color % LIVE_COLORS), title: shownName(x) + (x.id === meId ? ' (you)' : '') }, [avatar(x, 22), el('span', { text: x.id === meId ? 'You' : shownName(x) })]));
@@ -1874,7 +2043,7 @@
                     });
                     if (window.DKNames) DKNames.find(listBox);
                 }
-                var name = el('input', { 'class': 'cl-input', placeholder: 'Their username', maxlength: '30', 'aria-label': 'Username' });
+                var name = el('input', { 'class': 'cl-input', placeholder: 'Start typing a name, then pick them', maxlength: '30', 'aria-label': 'Username' });
                 var add = function () {
                     var v = name.value.trim();
                     if (!v) return;
@@ -1886,7 +2055,7 @@
                 };
                 name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
                 box.appendChild(el('label', { text: 'Add someone' }));
-                box.appendChild(el('div', { 'class': 'cl-row' }, [name, btn('Add', 'go', add, 'plus')]));
+                box.appendChild(el('div', { 'class': 'cl-row' }, [personPicker(name, function () { /* (it fills the box: then Add) */ }), btn('Add', 'go', add, 'plus')]));
                 box.appendChild(err);
                 box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Done', '', close)]));
                 draw();
@@ -1936,6 +2105,10 @@
                     FILES[format].forEach(function (k) { if (sessions[k]) sessions[k].setUseWrapMode(wrapBox.checked); });
                 });
                 m.appendChild(el('label', { 'class': 'cl-mrow' }, [wrapBox, ' Wrap long lines']));
+                var semiBox = el('input', { type: 'checkbox' });
+                semiBox.checked = semiPref();
+                semiBox.addEventListener('change', function () { try { localStorage.setItem('dk-codelab-semi', semiBox.checked ? '1' : '0'); } catch (e) {} });
+                m.appendChild(el('label', { 'class': 'cl-mrow' }, [semiBox, ' Add a ; when I press Enter']));
                 if (format === 'pjs') {
                     var sel = function (k) {
                         var s = el('input', { 'class': 'cl-input small', type: 'number', min: String(CANVAS_MIN), max: String(CANVAS_MAX), step: '10', list: 'cl-sizes', style: 'width:80px', 'aria-label': k === 'w' ? 'Canvas width' : 'Canvas height' });
@@ -1985,7 +2158,7 @@
         }
         // [2026-12-17] p5.js and HTML: the program as it is now, in a tab of its own (full.html)
         function fullTab() {
-            try { localStorage.setItem('dk-codelab-full', JSON.stringify({ format: format, files: files, title: p ? p.title : 'New program', store: p ? p.id : 'new-' + format, at: Date.now() })); } catch (e) { return toast('Your browser wouldn’t let Code Lab open it.', true); }
+            try { localStorage.setItem('dk-codelab-full', JSON.stringify({ format: format, files: files, title: p ? p.title : 'New program', store: p ? p.id : 'new-' + format, allow: format === 'html' ? allowFor(files) : [], at: Date.now() })); } catch (e) { return toast('Your browser wouldn’t let Code Lab open it.', true); }
             window.open(CL + 'full.html', '_blank', 'noopener');
         }
 
@@ -2055,6 +2228,7 @@
                 saved = sent;
                 useProgram(j.program, true);
                 toast(j.same ? 'No changes to save.' : had ? 'Saved.' : 'Saved a new thumbnail.');
+                assetNote(j);
             }, function (e) {
                 if (e.data && e.data.stale) toast('This program was saved from another tab or device meanwhile. Copy your changes, then reload the page to get that version.', true);
                 else toast(errText(e), true);
@@ -2138,6 +2312,7 @@
                             return S.call('/lab/docs/submit', { entry: tpl.doc, pid: j.program.id }).then(function (r) { toast(r.state === 'approved' ? 'Published, and it\u2019s the documentation now!' : 'Published, and sent to the moderators to check.'); go('?doc=' + encodeURIComponent(tpl.doc)); }, function (e) { toast('Published, but it couldn\u2019t be sent for the docs: ' + errText(e), true); go('?p=' + j.program.id); });
                         }
                         toast(of ? 'Your spin-off is saved.' : 'Published!');
+                        assetNote(j);
                         go('?p=' + j.program.id);
                     }, function (e) { go2.disabled = false; err.textContent = errText(e); });
                 });
@@ -2954,9 +3129,21 @@
             el('span', {}, [el('b', { text: String(k.stats.updates) }), ' updates'])
         ].filter(Boolean)));
         // updates from the person running it
-        if (!k.status && (manage || k.updates.length)) {
+        if (!k.status) {
             var usec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Updates' })]);
             root.appendChild(usec);
+            // [2026-12-19] follow the updates (a thread like a subpage's): everyone who signed up already does; anyone can, and stop
+            if (!k.own) {
+                var folBtn = btn(k.subscribed ? 'Following updates' : 'Follow updates', 'small ' + (k.subscribed ? 'on' : 'go'), function () {
+                    if (needSignIn('Sign in to follow a contest’s updates.')) return;
+                    S.call('/lab/contest/subscribe', { id: k.id, on: !k.subscribed }).then(function (j) {
+                        k.subscribed = j.subscribed; k.followers = j.followers;
+                        again(k);
+                        toast(j.subscribed ? 'You’ll get a notification when ' + shownName(k.by) + ' posts an update.' : 'Unfollowed.');
+                    }, function (e) { toast(errText(e), true); });
+                }, k.subscribed ? 'check' : 'bell');
+                usec.appendChild(el('div', { 'class': 'cl-row' }, [folBtn, el('span', { 'class': 'cl-note', text: (k.followers || 0) + (k.followers === 1 ? ' follower' : ' followers') })]));
+            } else if (k.followers) usec.appendChild(el('p', { 'class': 'cl-note', text: k.followers + (k.followers === 1 ? ' person follows' : ' people follow') + ' these updates.' }));
             if (manage) {
                 var ut = el('textarea', { 'class': 'cl-text', maxlength: '1000', placeholder: 'Post an update: everyone signed up is notified' });
                 ut.style.minHeight = '70px';
@@ -2966,7 +3153,7 @@
                     S.call('/lab/contest/update', { id: k.id, text: ut.value }).then(function (j) { toast('Posted. The players were told.'); again(j.contest); }, function (e) { toast(errText(e), true); });
                 })]));
             }
-            if (!k.updates.length) usec.appendChild(el('p', { 'class': 'cl-empty', text: 'No updates yet.' }));
+            if (!k.updates.length) usec.appendChild(el('p', { 'class': 'cl-empty', text: manage ? 'No updates yet.' : 'No updates yet. Follow them to hear about the first one.' }));
             k.updates.forEach(function (u) { usec.appendChild(el('div', { 'class': 'cl-cm' }, [el('div', { 'class': 'cl-cm-head' }, [el('div', { 'class': 'who' }, [el('span', { 'class': 'when', text: ago(u.at) })])]), linked(u.text)])); });
         }
         // the bracket

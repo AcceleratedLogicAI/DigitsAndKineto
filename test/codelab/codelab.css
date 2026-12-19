@@ -340,10 +340,11 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-steps b { color: var(--text); }
 
 /* Error Guy: at the bottom of the editor when the code has a problem */
-.cl-guy { position: absolute; left: 8px; right: 12px; bottom: 0; /* ([2026-12-18] lower: less of the code covered) */ display: flex; gap: 8px; align-items: flex-end; z-index: 6; pointer-events: none; }
+.cl-guy { /* [2026-12-19] in the column beside the program, above its messages: nothing of the code is covered */ display: flex; gap: 8px; align-items: flex-start; }
 .cl-guy[hidden] { display: none; }
-.cl-guy-face { flex: none; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .35)); animation: cl-guy-in .35s var(--ease-spring) both; }
-.cl-guy-say { pointer-events: auto; background: #fff6f2; color: #2a0b0e; border: 2px solid #fd3a40; border-radius: 14px 14px 14px 4px; padding: 9px 12px 10px; max-width: 560px; font-size: 14px; line-height: 1.4; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); animation: cl-guy-in .25s var(--ease-out) both; }
+.cl-guy-face { flex: none; width: 38px; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .3)); animation: cl-guy-in .35s var(--ease-spring) both; }
+.cl-guy-face svg { width: 38px; height: 38px; display: block; }
+.cl-guy-say { pointer-events: auto; background: #fff6f2; color: #2a0b0e; border: 2px solid #fd3a40; border-radius: 14px 14px 14px 4px; padding: 9px 12px 10px; min-width: 0; flex: 1; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; animation: cl-guy-in .25s var(--ease-out) both; }
 .cl-guy-say b { font: 800 14.5px var(--font-head); letter-spacing: .02em; color: #d0161d; }
 .cl-guy-say p { margin: 3px 0 7px; }
 .cl-guy-say .cl-btn { background: #fd3a40; color: #fff; border-color: transparent; }
@@ -532,3 +533,26 @@ a.cl-doc:hover { border-color: var(--accent); }
 /* [2026-12-19] a long word with no spaces wraps inside its box (a bio, a comment, the hover card) instead of running out of it */
 .cl-hover, .cl-hover p, .cl-hover .bio, .cl-hover .n, .cl-cm, .cl-desc, .cl-bio, .cl-title, .cl-by { overflow-wrap: anywhere; word-break: normal; }
 .cl-hover .n > span, .cl-hover .n .nm { min-width: 0; }
+
+/* [2026-12-19] find a person: a list under the box to pick from */
+.cl-pickwrap { position: relative; flex: 1; min-width: 0; }
+.cl-pickwrap .cl-input { width: 100%; }
+.cl-picklist { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; background: var(--menu); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; max-height: 300px; overflow: auto; }
+.cl-picklist[hidden] { display: none; }
+.cl-pickrow { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.cl-pickrow:hover, .cl-pickrow.on { background: var(--hover, rgba(127, 127, 127, .16)); }
+.cl-pickrow .who { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.cl-pickrow b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-pickrow i { font-style: normal; color: var(--text-3); font-size: 12.5px; }
+.cl-pickempty { padding: 8px 10px; color: var(--text-3); font-size: 13px; }
+
+/* [2026-12-19] the chat of the people editing together, in the column beside the program */
+.cl-chat { border: 1px solid var(--border-strong); border-radius: 10px; background: var(--card, rgba(127, 127, 127, .08)); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.cl-chat[hidden] { display: none; }
+.cl-chatlog { max-height: 180px; overflow: auto; font-size: 13.5px; line-height: 1.4; display: flex; flex-direction: column; gap: 4px; min-height: 40px; }
+.cl-chatmsg { overflow-wrap: anywhere; }
+.cl-chatmsg b { font-weight: 800; }
+.cl-chatmsg.mine b { color: var(--btn-purple-light, #a98bff); }
+.cl-chatmsg i { font-style: normal; color: var(--text-3); font-size: 11.5px; }
+.cl-chat .cl-row { flex-wrap: nowrap; }
+.cl-chat .cl-input { flex: 1; min-width: 0; }
