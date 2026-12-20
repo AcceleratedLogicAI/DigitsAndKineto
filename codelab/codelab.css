@@ -573,4 +573,8 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-place2 .cl-svg { color: #9aa3ad; }
 .cl-place3 .cl-svg { color: #b87333; }
 
+.cl-faq details { border-top: 1px solid var(--border); padding: 12px 0; }
+.cl-faq summary { cursor: pointer; font-weight: 700; }
+.cl-faq details p { margin: 10px 0 0; line-height: 1.55; color: var(--text-2); }
+
 .cl-choice.py { background: linear-gradient(135deg, #2b6cb0, #b7791f); }
