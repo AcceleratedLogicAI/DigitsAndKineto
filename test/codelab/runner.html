@@ -136,8 +136,14 @@ body.full.html { display: block; background: #fff; }
     function LoopProtector() {}
     var lpLeave = LoopProtector.prototype.leave = function () {};
     window.LoopProtector = LoopProtector;
+    // [2026-12-20] Khan Academy's PJSCodeInjector, by name: the D&K converter's code sets PJSCodeInjector.applyInstance (KA's way of
+    // making "new AudioContext" work); there is nothing to do here, where new works as it is, but the name has to be there
+    window.PJSCodeInjector = { applyInstance: function (o) { return function () { return Reflect.construct(o, arguments); }; } };
     var lpStart = 0, lpDone = Promise.resolve(), lpThen = Promise.prototype.then;
     var lpEnd = function () { lpStart = 0; };
+    // [2026-12-20] the clock is only read every 16th turn of a loop once the run has started (a loop with a
+    // small body went 30% slower just from reading it every turn); the run still ends within 16 turns of the limit
+    window.__lc = 0;
     window.__lp = function () {
         if (LoopProtector.prototype.leave !== lpLeave) return;
         var now = Date.now();
@@ -261,6 +267,8 @@ body.full.html { display: block; background: #fff; }
     }
     var kaHas = null; // (set by runPjs)
     // __lp(); at the start of every loop's body, with { } or not; ProcessingJS: Khan Academy's names
+    // (the clock is read on every 16th turn only: the counter is in the loop itself, so a turn costs no call)
+    var LPCALL = 'if(!(++__lc&15))__lp();';
     function guard(src) {
         if (flags.forever && !(format === 'pjs' && kaHas)) return src;
         var ast;
@@ -270,8 +278,8 @@ body.full.html { display: block; background: #fff; }
         if (!flags.forever) walk(ast, function (n) {
             if (!LOOPS[n.type]) return;
             var b = n.body;
-            if (b.type === 'BlockStatement') adds.push([b.start + 1, '__lp();']);
-            else { adds.push([b.end, '}']); adds.push([b.start, '{__lp();']); }
+            if (b.type === 'BlockStatement') adds.push([b.start + 1, LPCALL]);
+            else { adds.push([b.end, '}']); adds.push([b.start, '{' + LPCALL]); }
         });
         return insert(src, adds);
     }
@@ -376,7 +384,7 @@ body.full.html { display: block; background: #fff; }
     // function () {...} and the other events set by assignment, mouseIsPressed and
     // keyIsPressed, println and debug to the console under the program ----
     var EVENTS = ['draw', 'mouseClicked', 'mousePressed', 'mouseReleased', 'mouseMoved', 'mouseDragged', 'mouseOver', 'mouseOut', 'mouseScrolled', 'keyPressed', 'keyReleased', 'keyTyped'];
-    var KA = ['mouseIsPressed', 'keyIsPressed', 'println', 'debug', 'getImage', 'getSound', 'playSound', 'Program', 'angleMode'];
+    var KA = ['mouseIsPressed', 'keyIsPressed', 'println', 'debug', 'getImage', 'getSound', 'playSound', 'Program', 'angleMode', 'PJSCodeInjector', 'LoopProtector'];
     var told = {};
     function once(k, t) { if (!told[k]) { told[k] = 1; post('log', { text: t, level: 'warn' }); } }
     function ka(p) {
@@ -524,8 +532,14 @@ body.full.html { display: block; background: #fff; }
                     // __ka.name, and here it gets a getter and a setter. ([2026-12-17] Before, the
                     // program ran inside with (a Proxy): every name it used went through the
                     // Proxy, and a program that draws pixel by pixel ran 10 times slower.)
-                    var E = Object.create(null), own = Object.prototype.hasOwnProperty;
-                    var exec = function () { var __ka = E; return eval(arguments[0]); };
+                    // [2026-12-20] E is an object of the ordinary kind (with nothing inherited), not Object.create(null): that one is
+                    // made as a slow lookup table, and every use of a variable of the program's at the top level (a loop's counter, say)
+                    // goes through it. A program's own variable is now a plain property of E (G only says it is the program's:
+                    // DIRECT). A loop at the top level of a program ran about 100 times slower than the same one in a function.
+                    function Env() {}
+                    Env.prototype = Object.create(null);
+                    var E = new Env(), own = Object.prototype.hasOwnProperty, DIRECT = { direct: 1 };
+                    var exec = function () { var __ka = E, __lc = 0; return eval(arguments[0]); }; // (__lc: the loops' counter, a variable of this scope: much cheaper than one of the window's)
                     kaHas = function (k) {
                         if (k === '__ka' || !(k in G || (EVENTS.indexOf(k) < 0 && k in p))) return false;
                         if (!own.call(E, k)) Object.defineProperty(E, k, {
@@ -537,7 +551,7 @@ body.full.html { display: block; background: #fff; }
                     };
                     // ([2026-12-17] line = pg.line; (no var) changes Processing's own line, as on
                     // Khan Academy, rather than making a variable of the program's that hides it)
-                    var declare = function (list) { list.forEach(function (x) { x.names.forEach(function (n) { if (!(n in G) && !(x.bare && x.bare.indexOf(n) >= 0 && n in p) && !(x.assign && n in p && EVENTS.indexOf(n) < 0)) G[n] = undefined; }); }); };
+                    var declare = function (list) { list.forEach(function (x) { x.names.forEach(function (n) { if (!(n in G) && !(x.bare && x.bare.indexOf(n) >= 0 && n in p) && !(x.assign && n in p && EVENTS.indexOf(n) < 0)) { if (own.call(E, n)) G[n] = undefined; else { E[n] = undefined; G[n] = DIRECT; } } }); }); };
                     LIVE = { pieces: ps, exec: exec, declare: declare };
                     declare(ps);
                     var run = program(code, ps, 'pjs');
@@ -547,7 +561,7 @@ body.full.html { display: block; background: #fff; }
                     } catch (err) { report(err); }
                     EVENTS.forEach(function (k) {
                         p[k] = function () {
-                            var f = G[k];
+                            var f = G[k] === DIRECT ? E[k] : G[k];
                             if (typeof f !== 'function') f = window[k];
                             if (typeof f === 'function') try { return f.apply(this, arguments); } catch (err) { report(err); }
                         };
@@ -589,7 +603,7 @@ body.full.html { display: block; background: #fff; }
             // would otherwise load the page again, which is what the "tried to open another page" check stops
             'addEventListener("click",function(ev){if(ev.defaultPrevented||ev.button)return;var a=ev.target&&ev.target.closest&&ev.target.closest("a[href],area[href]");if(!a)return;var h=a.getAttribute("href")||"";if(/^https:\\/\\//i.test(h)){ev.preventDefault();post({type:"open",url:a.href});return}if(a.target&&a.target!=="_self")return;if(h.charAt(0)!=="#")return;ev.preventDefault();var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var t=id&&id!=="top"?document.getElementById(id)||document.getElementsByName(id)[0]:document.scrollingElement||document.documentElement;if(t)try{t.scrollIntoView({behavior:"smooth"})}catch(e){t.scrollIntoView()}},false);' +
             'var s=0,pd=Promise.resolve(),pt=Promise.prototype.then,pe=function(){s=0};' +
-            'window.__lp=function(){var n=Date.now();if(!s){s=n;pt.call(pd,pe);return}if(n-s>2500){s=0;throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
+            'window.__lc=0;window.__lp=function(){var n=Date.now();if(!s){s=n;pt.call(pd,pe);return}if(n-s>2500){s=0;throw new Error("A loop ran for too long (over 2.5 seconds), so it was stopped. Check that it can end (or put //forever loops at the top).")}};' +
             'var shot=' + SHOT + ',pageShot=(' + String(pageShot) + ');addEventListener("message",function(e){if(e.source===up&&e.data&&e.data.type==="shot")pageShot(shot).then(function(u){post({type:"shot",url:u})})});' +
             '(' + KEEP + ')(' + JSON.stringify(store0).replace(/</g, '\\u003c') + ',function(o){post({type:"store",data:o})});' +
             '})();<\/script>';
