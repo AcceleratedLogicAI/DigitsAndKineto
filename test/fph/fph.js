@@ -124,14 +124,30 @@
         }).then(function (inst) {
             unity = window.unityInstance = inst;
             fitDpr();
-            loadEl.classList.add('done');
-            setTimeout(function () { loadEl.style.display = 'none'; }, 600);
-            canvas.focus();
+            setTimeout(toTitle, 300);
         }).catch(function (e) {
             showError('The game couldn’t start on this device: ' + (e && e.message || e) + '. Try another browser (Chrome, Edge, Safari or Firefox).');
         });
     };
     document.body.appendChild(s);
+
+    // The build starts in the level (it's first in the build's list of scenes), so the page
+    // takes it to the title screen the way the game's own pause menu does: Pause, then the
+    // pause menu's Back button (a SceneLoader that loads "MainMenu"). Behind the loading
+    // screen, so the level never shows. (A build with the bridge does this itself.)
+    function toTitle() {
+        if (state.bridge || state.scene) return loaded();
+        try { unity.SendMessage('Canvas', 'PauseGame'); } catch (e) { /* not there */ }
+        setTimeout(function () {
+            try { unity.SendMessage('BackButton', 'LoadScene'); } catch (e) { /* not there */ }
+            setTimeout(loaded, 800);
+        }, 150);
+    }
+    function loaded() {
+        loadEl.classList.add('done');
+        setTimeout(function () { loadEl.style.display = 'none'; }, 600);
+        canvas.focus();
+    }
 
     // keys go to the game: keep the canvas focused after any tap or click on the page
     document.addEventListener('pointerdown', function (e) {
