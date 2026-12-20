@@ -31,7 +31,7 @@
         e.preventDefault();
         var address = email.value.trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { say('Please enter a valid email address.', 'error'); email.focus(); return; }
-        if (!age.checked) { say("Please tick the box to confirm you're 13 or older, or have a parent's permission.", 'error'); age.focus(); return; }
+        if (!age.checked) { say("Please tick the box to confirm you're 13 or older.", 'error'); age.focus(); return; }
         button.disabled = true;
         say('Subscribing…');
         fetch(NEWS_URL + '/subscribe', {

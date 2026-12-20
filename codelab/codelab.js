@@ -405,13 +405,13 @@
         if (a && !a.contains(e.relatedTarget)) { clearTimeout(hoverT); hoverT = setTimeout(hideHover, 200); }
     });
 
-    // ---- [2026-12-17] comment text: *bold* _underline_ `code` and ```code blocks```. Built as
+    // ---- [2026-12-17] comment text: *bold* %italics% _underline_ `code` and ```code blocks```. Built as
     // text nodes: nothing anyone writes becomes HTML ----
     function inline(s, into) {
-        var re = /`([^`\n]+)`|(?<![\w*])\*([^*\n]+)\*(?![\w*])|(?<![\w_])_([^_\n]+)_(?![\w_])/g, last = 0, m;
+        var re = /`([^`\n]+)`|(?<![\w*])\*([^*\n]+)\*(?![\w*])|(?<![\w_])_([^_\n]+)_(?![\w_])|(?<![\w%])%([^%\n]+)%(?![\w%])/g, last = 0, m;
         while ((m = re.exec(s))) {
             if (m.index > last) text(s.slice(last, m.index));
-            into.appendChild(m[1] != null ? el('code', { text: m[1] }) : m[2] != null ? el('b', { text: m[2] }) : el('u', { text: m[3] }));
+            into.appendChild(m[1] != null ? el('code', { text: m[1] }) : m[2] != null ? el('b', { text: m[2] }) : m[4] != null ? el('i', { text: m[4] }) : el('u', { text: m[3] }));
             last = re.lastIndex;
         }
         text(s.slice(last));
@@ -508,7 +508,7 @@
         t.textContent = p.title;
         m.textContent = 'by ' + shownName(p.author) + ' · ' + (FMT[p.format] || p.format) + ' · ' + p.votes + (p.votes === 1 ? ' vote' : ' votes');
     }
-    var FORMAT_HELP = '*bold*  _underline_  `code`  ```a block of code```  · links to Code Lab programs show as cards (other links aren’t allowed)';
+    var FORMAT_HELP = '*bold*  %italics%  _underline_  `code`  ```a block of code```  · links to Code Lab programs show as cards (other links aren’t allowed)';
 
     // ---- the lists ----
     function thumbUrl(p) { return S.api + '/api/lab/thumb?id=' + encodeURIComponent(p.id) + '&v=' + p.thumb; }
@@ -847,8 +847,17 @@
     var runnerHtml = null;
     // [2026-12-19] Python has a runner page of its own: runner-py.html (Pyodide, in a worker)
     var runnerPy = null;
+    // [2026-12-20] Pyodide's files, fetched here (an ordinary page, so the browser's cache works) and kept for every run
+    var PYO = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/', pyoFiles = null;
+    function pyodideFiles() {
+        if (!pyoFiles) pyoFiles = Promise.all(['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'].map(function (n) {
+            return fetch(PYO + n).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); });
+        })).then(function (b) { return { base: PYO, names: ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'], bufs: b }; }).catch(function (e) { pyoFiles = null; throw e; });
+        return pyoFiles;
+    }
     function getRunner(fmt) {
         if (fmt === 'py') {
+            pyodideFiles().catch(function () {});   // (start fetching Python's files now)
             if (!runnerPy) runnerPy = fetch(CL + 'runner-py.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).catch(function () { runnerPy = null; throw { error: 'The Python runner couldn’t load (offline?).' }; });
             return runnerPy;
         }
@@ -934,7 +943,12 @@
             if (!d || typeof d !== 'object') return;
             if (d.type === 'ready' && !frame.sent) {
                 frame.sent = true;
-                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.allow || [], store: on.storeKey ? storeGet(on.storeKey()) : {} }, '*');
+                var go = function (py) {
+                    if (!frame || !frame.contentWindow) return;
+                    frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.allow || [], store: on.storeKey ? storeGet(on.storeKey()) : {}, py: py || null }, '*');
+                };
+                // Python: Pyodide's files come from here, kept in memory, so a run doesn't download them again (the sandboxed frame has no cache of its own)
+                if (format === 'py') pyodideFiles().then(go, function () { go(null); }); else go(null);
                 return;
             }
             if (d.nonce !== nonce) return;
@@ -1100,12 +1114,13 @@
     // ---- [2026-12-18] documentation, from the server: a list of entries (a function or an idea),
     // blank until someone's program is approved as its docs. Pages: ?docs=1 (the list), ?doc=ID
     // (an entry: its docs, how to write them), and ?new=pjs&doc=ID (the editor, with the template) ----
-    var LIBNAME = { pjs: 'ProcessingJS', p5: 'p5.js', html: 'HTML and CSS' };
+    var LIBNAME = { pjs: 'ProcessingJS', p5: 'p5.js', html: 'HTML and CSS', py: 'Python' };
     // what the editor starts with for an entry (title, description with the parameters, commented examples)
     function docTemplate(e) {
         var n = e.name, jsCall = /^[A-Za-z_$][\w$]*$/.test(n) ? n : 'name';
         var files;
         if (e.lib === 'pjs') files = { js: '// Documentation: ' + n + '\n// ' + (e.about || 'Say in one line what it does.') + '\n//\n// Usage examples (take away the // to try one):\n//   ' + jsCall + '(a, b);\n//   ' + jsCall + '(a, b, c);\n\nbackground(255, 255, 255);\n\n// Your demo goes here: show ' + n + ' working, with a comment on each line.\n' };
+        else if (e.lib === 'py') files = { py: '# Documentation: ' + n + '\n# ' + (e.about || 'Say in one line what it does.') + '\n#\n# Usage examples (take away the # to try one):\n#   (an example here)\n\n# Your demo goes here: show ' + n + ' working, with a comment on each part.\nprint("Hello from the documentation for ' + n.replace(/["\\]/g, '') + '")\n' };
         else if (e.lib === 'p5') files = { js: '// Documentation: ' + n + '\n// ' + (e.about || 'Say in one line what it does.') + '\n//\n// Usage examples (take away the // to try one):\n//   ' + jsCall + '(a, b);\n//   ' + jsCall + '(a, b, c);\n\nfunction setup() {\n  createCanvas(windowWidth, windowHeight);\n}\n\nfunction windowResized() {\n  resizeCanvas(windowWidth, windowHeight);\n}\n\nfunction draw() {\n  background(240);\n  // Your demo goes here: show ' + n + ' working, with a comment on each line.\n}\n' };
         else files = { html: '<!DOCTYPE html>\n<html>\n<head>\n    <meta charset="utf-8">\n    <title>Documentation: ' + n.replace(/[<>&]/g, '') + '</title>\n</head>\n<body>\n    <!-- Usage example: show ' + n.replace(/[<>&-]/g, '') + ' working here, with a comment on each part. -->\n</body>\n</html>\n', css: '/* Documentation: ' + n.replace(/\*\//g, '') + '\n   ' + (e.about || 'Say in one line what it does.').replace(/\*\//g, '') + '\n   Usage examples: write them as comments, then a demo below. */\n', js: '// (optional) code for your demo\n' };
         return {
@@ -1114,12 +1129,12 @@
             description: (n + (e.about ? ': ' + e.about : '') + '\n\nParameters:\n- (name): what it is, and what kind of value (number, color, text...)\n- (name): ...\n\nReturns: (what it gives back, or "nothing")\n\nExamples: see the comments in the code.').slice(0, 2000)
         };
     }
-    function docTile(x) {
+    function docTile(x, tab) {
         var inner = [el('code', { text: x.name }), el('span', { text: x.about || (x.doc ? 'Documented' : 'Blank: write it!') })];
         var cls = 'cl-doc ' + (x.doc ? 'done' : 'blank') + (x.mine === 'pending' ? ' wait' : '');
         // [2026-12-19] a documented entry goes straight to its program (one documentation each); a blank one to the page that says how to write it
         var to = x.doc ? '?p=' + x.doc.id : '?doc=' + encodeURIComponent(x.id);
-        return el('a', { 'class': cls, href: CL + pretty(to), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } },
+        return el('a', { 'class': cls, href: CL + pretty(to), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, target: tab ? '_blank' : null, rel: tab ? 'noopener' : null, onclick: tab ? null : function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } },
             inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]));
     }
     // the entries in groups by category, with a find box and a filter (blank / documented)
@@ -1139,7 +1154,7 @@
                 by[x.cat].push(x);
             });
             list.innerHTML = '';
-            cats.forEach(function (c) { list.appendChild(el('section', { 'class': 'cl-doccat' }, [el('h3', { text: c }), el('div', { 'class': 'cl-docitems' }, by[c].map(docTile))])); });
+            cats.forEach(function (c) { list.appendChild(el('section', { 'class': 'cl-doccat' }, [el('h3', { text: c }), el('div', { 'class': 'cl-docitems' }, by[c].map(function (x) { return docTile(x, opts && opts.tab); }))])); });
             if (!cats.length) list.appendChild(el('p', { 'class': 'cl-empty', text: q ? 'Nothing called that yet.' : 'Nothing here.' }));
         };
         find.addEventListener('input', draw);
@@ -1153,17 +1168,18 @@
         box.appendChild(wrap);
         S.call('/lab/docs?lib=' + format).then(function (j) {
             wrap.innerHTML = '';
-            wrap.appendChild(el('p', { 'class': 'cl-note' }, ['Every entry is a Code Lab program that explains it. Blank ones are waiting for someone to write them. ', link('?docs=1&lib=' + format, 'See all the documentation')]));
-            docList(wrap, j.entries, {});
+            wrap.appendChild(el('p', { 'class': 'cl-note' }, ['Every entry is a Code Lab program that explains it. Blank ones are waiting for someone to write them. ', el('a', { 'class': 'cl-link', href: CL + pretty('?docs=1&lib=' + format), target: '_blank', rel: 'noopener', text: 'See all the documentation (opens in a new tab)' })]));
+            docList(wrap, j.entries, { tab: true });
         }, function () { wrap.innerHTML = ''; docsOld(wrap, format); });
     }
     // ---- [2026-12-19] Contributors: who made Code Lab. The people are named here; each one's documentation is read from the docs list ----
-    var LEADS = [['Digitsofpi', 'Lead developer. Started Digits & Kineto and Code Lab.'], ['Kineto', 'Lead developer. Builds Digits & Kineto and Code Lab with Digitsofpi.']];
+    var LEADS = [['Digitsofpi', 'Lead developer and coowner of Digits & Kineto. Started Code Lab with Kineto.'], ['Kineto', 'Lead developer and coowner of Digits & Kineto. Started Code Lab with Digitsofpi.']];
     var MODS = [['FILIPE', 'Moderator. Helps keep Code Lab friendly.']];
     // ---- [2026-12-19] FAQ: the questions people coming from Khan Academy ask first ----
     var FAQ = [
         ['The basics', [
             ['What is Code Lab?', ['A place to write programs in your browser, run them right away, and share them. You can use ProcessingJS (the one Khan Academy uses), p5.js, or plain HTML, CSS and JavaScript. Other people can vote, comment, make their own copy (a spin-off) and learn from what you wrote.', 'It is part of Digits & Kineto, a small independent studio. It is free.']],
+            ['Is it AI generated?', ['No. While Code Lab was built with the help of AI, it was assited not entirely generated by AI. All content is reviewed and curated by the Digits & Kineto team to ensure quality and accuracy.']],
             ['Is this Khan Academy?', ['No. Code Lab is not made by, connected to, or endorsed by Khan Academy. We built it because many people loved making programs on Khan Academy and wanted a place where that can keep going. Khan Academy is still Khan Academy, and you can use both.']],
             ['Do I need a new account?', ['You need a Digits & Kineto account, the same one used for our games and leaderboards. It is free and works everywhere on the site. There is no second login for Code Lab. You can look at programs without signing in, but you need an account to save, comment, vote and follow people.']],
             ['Who is behind it?', ['Digitsofpi and Kineto build it, with helpers who moderate and a lot of people writing the documentation. See the Contributors page for everyone.']]
@@ -1175,7 +1191,7 @@
             ['What about Python?', ['Python runs basic programs that print their answers and can ask with input(), run in your browser (like Khan Academy, it uses Pyodide). input() works, and so does print(). There is no drawing or files yet. Pick Python in New program.']]
         ]],
         ['KACL and other places', [
-            ['What is KACL (CloverCode), and how is it different?', ['KACL, now called CloverCode, is another community project that grew up around the same time, made by someone else (Arrow) and a different team. We are going separate ways: it has its own accounts, its own servers, its own rules and its own programs, and so do we. Neither one is a copy of the other, and your account and programs on one do not move to the other.', 'It is fine to use both, and we wish them well. We would rather make Code Lab good than argue about who is better.']],
+            ['What is KACL (CloverCode), and how is it different?', ['KACL, now called CloverCode, is another community project that grew up around the same time, made by someone else (Arrow) and a different team. We are going separate ways: it has its own accounts, its own servers, its own rules and its own programs, and so do we. Your account and programs on one do not move to the other.', 'It is fine to use both, and we wish them well. We would rather make Code Lab the best it can be than argue about who is better.']],
             ['Will you ever merge with them?', ['Not as things are. Separate projects mean separate rules about moderation, safety and who runs what. If that changes, we will say so here.']]
         ]],
         ['Safety and rules', [
@@ -1186,8 +1202,8 @@
             ['Why does my profile picture take time to show?', ['New profile pictures are checked by a moderator before others see them.']]
         ]],
         ['Help', [
-            ['I found a bug, or I have an idea.', ['Tell us at hello@digitsandkineto.com. Bug reports and ideas are how Code Lab gets better.']],
-            ['Can I help write the documentation?', ['Yes please. Open Docs, find a blank entry, press it and choose \u201CWrite this\u201D. A moderator checks it before it shows for everyone.']]
+            ['I found a bug, or I have an idea.', ['Tell us at hello@digitsandkineto.com, or simply say so on a comment in one of our pages. Bug reports and ideas are how Code Lab gets better.']],
+            ['Can I help?', ['Yes please. Open Documentation, find a blank entry, press it and choose \u201CWrite this\u201D. A moderator checks it before it shows for everyone. If it is checked, you get credit for it on the Contributors page. You can also help by reporting bugs and ideas, or by simply being active in the community.']],
         ]]
     ];
     function faqPage() {
@@ -2026,6 +2042,33 @@
             clearTimeout(timer);
             timer = setTimeout(afterEdit, 350);
         }
+        // [2026-12-20] folded parts (//{ ... //} and { } blocks) stay folded after a reload: the first line of each one is kept, per file, in this browser
+        function keepFolds(session, k) {
+            if (!p || !p.id) return;
+            var FK = 'dk-codelab-folds:' + p.id + ':' + k, t = 0, ready = false;
+            // (the language's folding loads a moment after the session is made: put them back when it has, then keep saving)
+            var restore = function () {
+                try {
+                    (JSON.parse(localStorage.getItem(FK)) || []).forEach(function (row) {
+                        if (typeof row !== 'number' || session.getFoldAt(row, 0)) return;
+                        var r = session.getFoldWidgetRange(row);
+                        if (r) session.addFold('...', r);
+                    });
+                } catch (e) {}
+                ready = true;
+            };
+            session.once('changeMode', function () { setTimeout(restore, 0); });
+            setTimeout(function () { if (!ready) restore(); }, 2500);
+            var save = function () {
+                if (!ready) return;
+                clearTimeout(t);
+                t = setTimeout(function () {
+                    try { var rows = session.getAllFolds().map(function (f) { return f.start.row; }); if (rows.length) localStorage.setItem(FK, JSON.stringify(rows)); else localStorage.removeItem(FK); } catch (e) {}
+                }, 500);
+            };
+            session.on('changeFold', save);
+            session.on('change', save);
+        }
         loadAce().then(function (ace) {
             if (!edBox.isConnected) return;
             editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 4, useSoftTabs: true, showPrintMargin: false, wrap: wrapPref() });
@@ -2037,6 +2080,7 @@
                 sessions[k].setNewLineMode('unix'); // ([2026-12-17] the same text everywhere, for live editing)
                 sessions[k].on('change', function (d) { if (live) live.local(k, d); });
                 sessions[k].on('change', changed);
+                keepFolds(sessions[k], k);
                 if (FILES[format].length > 1) tabs.appendChild(el('button', { type: 'button', 'class': 'cl-file', 'data-k': k, text: FILE_NAMES[k], onclick: function () { pick(k); } }));
             });
             function pick(k, quiet) {
@@ -2509,6 +2553,8 @@
         box.appendChild(list);
         // (from a notification: ?p=ID#c-COMMENT opens that comment's thread)
         var want = /^#c-([a-z0-9]{10})$/.exec(location.hash);
+        // [2026-12-20] a notification on this same page: show that comment here (true if it was one of these comments)
+        commentJump = function (hash) { var m = /^#c-([a-z0-9]{10})$/.exec(hash); if (!m || !data) return false; want = m; load(); return true; };
         function load() {
             return S.call('/lab/comments?id=' + p.id).then(function (j) {
                 data = j;
@@ -2550,20 +2596,24 @@
         }
         function comment(c, isReply) {
             var own = !!c.mine;
-            var up = el('button', { type: 'button', 'class': 'cl-icon vup' + (c.myVote === 1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote up', 'aria-label': 'Vote up', disabled: own }, [svg('up')]);
-            var down = el('button', { type: 'button', 'class': 'cl-icon vdown' + (c.myVote === -1 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote down', 'aria-label': 'Vote down', disabled: own }, [svg('down')]);
+            var up = el('button', { type: 'button', 'class': 'cl-icon vup' + (c.myVote > 0 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote up', 'aria-label': 'Vote up', disabled: own }, [svg('up')]);
+            var down = el('button', { type: 'button', 'class': 'cl-icon vdown' + (c.myVote < 0 ? ' on' : ''), title: own ? 'You can’t vote on your own comment' : 'Vote down', 'aria-label': 'Vote down', disabled: own }, [svg('down')]);
             var score = el('b', { 'class': 'cl-score', text: String(c.score) });
+            var multi = !!(data && data.multiVote);
             var vote = function (v) {
                 if (needSignIn('Sign in to vote.')) return;
-                v = c.myVote === v ? 0 : v;
+                // (devs: every click adds one more, shift-click takes all of theirs back)
+                if (multi) { if (shiftNow) v = 0; } else v = c.myVote === v ? 0 : v;
                 S.call('/lab/comment/vote', { id: p.id, cid: c.id, v: v }).then(function (j) {
                     c.myVote = j.myVote; c.score = j.score;
                     score.textContent = String(j.score);
-                    up.classList.toggle('on', j.myVote === 1); down.classList.toggle('on', j.myVote === -1);
+                    up.classList.toggle('on', j.myVote > 0); down.classList.toggle('on', j.myVote < 0);
+                    if (multi) { up.title = down.title = 'Your votes: ' + (j.myVote || 0) + ' (each click adds one; shift-click takes yours back)'; }
                 }, function (e) { toast(errText(e), true); });
             };
-            up.onclick = function () { vote(1); };
-            down.onclick = function () { vote(-1); };
+            var shiftNow = false;
+            up.onclick = function (e) { shiftNow = !!e.shiftKey; vote(1); };
+            down.onclick = function (e) { shiftNow = !!e.shiftKey; vote(-1); };
             var txt = rich(c.text);
             subLinks(txt, c.author); // ("subscribe": their subpage)
             var icons = el('div', { 'class': 'cl-cm-icons' }, [up, score, down]);
@@ -2691,7 +2741,15 @@
         function item(n) {
             var href = noteHref(n);
             // ([2026-12-18] a new tab, so the page you were on stays as it was)
-            var a = el('a', { 'class': 'cl-noteitem' + (n.unread ? ' unread' : ''), href: href, target: '_blank', rel: 'noopener', onclick: function () {
+            var a = el('a', { 'class': 'cl-noteitem' + (n.unread ? ' unread' : ''), href: href, target: '_blank', rel: 'noopener', onclick: function (e) {
+                // [2026-12-20] one that points at the program or contest you are on stays on this page (a comment is scrolled to), no new tab
+                try {
+                    var u = new URL(href, location.href), cur = qs(), key = u.searchParams.get('p') ? 'p' : u.searchParams.get('contest') ? 'contest' : '';
+                    if (key && u.origin === location.origin && u.searchParams.get(key) === cur.get(key)) {
+                        if (!u.hash) { e.preventDefault(); }
+                        else if (commentJump && commentJump(u.hash)) { e.preventDefault(); history.replaceState(null, '', location.pathname + location.search + u.hash); }
+                    }
+                } catch (x) {}
                 if (n.unread) { n.unread = false; a.classList.remove('unread'); S.call('/lab/notes/read', { id: n.id }).catch(function () {}); }
                 if (picked) picked();
             } }, [
@@ -3131,17 +3189,25 @@
             var ends = el('input', { 'class': 'cl-input', type: 'datetime-local', value: k && k.ends ? local(k.ends) : '' });
             var closed = el('input', { type: 'checkbox' });
             closed.checked = !!(k && k.closed);
-            var mode = el('select', { 'class': 'cl-input' }, [el('option', { value: 'solo', text: 'Solo: one person, one program' }), el('option', { value: 'team', text: 'Teams: each entry has a team name' })]);
+            var mode = el('select', { 'class': 'cl-input' }, [el('option', { value: 'solo', text: 'Solo: one person, one program' }), el('option', { value: 'team', text: 'Teams: each entry has a team name' }), el('option', { value: 'set', text: 'Set teams: I choose the teams and who is on them' })]);
             var scoring = el('select', { 'class': 'cl-input' }, [el('option', { value: 'score', text: 'Scores: ranked by points' }), el('option', { value: 'bracket', text: 'Bracket: rounds, head to head' })]);
             var reward = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'Rewards (optional): a shout-out, a pinned program, anything you\u2019ll give' });
             if (k) { mode.value = k.mode || 'solo'; scoring.value = k.scoring || 'score'; reward.value = k.reward || ''; }
             reward.style.minHeight = '70px';
+            // set teams: one team a line, "Name: person, person" (D&K usernames)
+            var teams = el('textarea', { 'class': 'cl-text', maxlength: '3000', placeholder: 'Red Rockets: alice, bob\nBlue Comets: carol, dave\nGreen Giants:' });
+            teams.style.minHeight = '110px';
+            if (k && k.teams) teams.value = k.teams.map(function (tm) { return tm.name + ': ' + tm.members.map(function (m) { return m.name; }).join(', '); }).join('\n');
+            var teamsBox = el('div', {}, [el('label', { text: 'Teams (one a line: the team\u2019s name, a colon, then who is on it)' }), teams, el('p', { 'class': 'cl-note', text: 'Use each person\u2019s Digits & Kineto username, separated by commas. The number of lines is the number of teams. A person can be on one team, and only people on a team can enter. You can change this later.' })]);
+            var showTeams = function () { teamsBox.style.display = mode.value === 'set' ? '' : 'none'; };
+            mode.addEventListener('change', showTeams);
+            showTeams();
             // a starter program (optional): its link or id; the server checks it
             var prog = el('input', { 'class': 'cl-input', value: k && k.program ? k.program.id : '', placeholder: 'Link or id of the program the contest is about' });
             var err = el('div', { 'class': 'cl-err' });
             box.appendChild(el('label', { text: 'Title' })); box.appendChild(t);
             box.appendChild(el('label', { text: 'Rules' })); box.appendChild(d);
-            box.appendChild(el('label', { text: 'Who enters' })); box.appendChild(mode);
+            box.appendChild(el('label', { text: 'Who enters' })); box.appendChild(mode); box.appendChild(teamsBox);
             box.appendChild(el('label', { text: 'How it\u2019s decided' })); box.appendChild(scoring);
             box.appendChild(el('label', { text: 'Sign-up closes (optional)' })); box.appendChild(ends);
             box.appendChild(el('label', { text: 'Rewards' })); box.appendChild(reward);
@@ -3157,6 +3223,7 @@
             row.appendChild(btn('Cancel', '', close));
             row.appendChild(btn(k ? 'Save' : 'Post contest', 'go', function () {
                 var body = { title: t.value, description: d.value, ends: ends.value ? new Date(ends.value).getTime() : 0, mode: mode.value, scoring: scoring.value, reward: reward.value };
+                if (mode.value === 'set') body.teams = teams.value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) { var i = l.indexOf(':'); return i < 0 ? { name: l, members: [] } : { name: l.slice(0, i).trim(), members: l.slice(i + 1).split(',').map(function (x) { return x.trim(); }).filter(Boolean) }; });
                 var pm = /[?&]p=([a-z0-9]+)/.exec(prog.value) || /^\s*([a-z0-9]+)\s*$/.exec(prog.value);
                 body.program = pm ? pm[1] : (prog.value.trim() ? prog.value.trim() : '');
                 if (k) { body.id = k.id; body.closed = closed.checked; }
@@ -3191,7 +3258,7 @@
             el('div', { 'class': 't', text: k.title }),
             el('div', { 'class': 'm' }, [
                 el('span', { 'class': 'cl-tag' + (k.phase === 'signup' && !k.status ? ' open' : ''), text: statusText(k) }),
-                el('span', { text: (k.mode === 'team' ? 'Teams' : 'Solo') + ' \u00B7 ' + (k.scoring === 'bracket' ? 'Bracket' : 'Scores') }),
+                el('span', { text: (k.mode === 'team' || k.mode === 'set' ? 'Teams' : 'Solo') + ' \u00B7 ' + (k.scoring === 'bracket' ? 'Bracket' : 'Scores') }),
                 el('span', { text: k.entries + (k.entries === 1 ? ' entry' : ' entries') }),
                 el('span', { text: 'by ' + shownName(k.by) }),
                 k.reward ? el('span', { 'class': 'cl-inl' }, [svg('gift'), ' Rewards']) : null
@@ -3215,7 +3282,7 @@
         document.title = k.title + ' \u00B7 Code Lab';
         root.appendChild(el('p', {}, [backLink('?contests=1', 'Contests')]));
         root.appendChild(el('h1', { 'class': 'cl-title', text: k.title }));
-        root.appendChild(el('div', { 'class': 'cl-by' }, ['by ', nameLink(k.by), ' \u00B7 ', el('span', { 'class': 'cl-tag' + (k.phase === 'signup' && !k.status ? ' open' : ''), text: statusText(k) }), ' \u00B7 ', (k.mode === 'team' ? 'Teams' : 'Solo') + ' \u00B7 ' + (k.scoring === 'bracket' ? 'Bracket' : 'Scores')]));
+        root.appendChild(el('div', { 'class': 'cl-by' }, ['by ', nameLink(k.by), ' \u00B7 ', el('span', { 'class': 'cl-tag' + (k.phase === 'signup' && !k.status ? ' open' : ''), text: statusText(k) }), ' \u00B7 ', (k.mode === 'team' || k.mode === 'set' ? 'Teams' : 'Solo') + ' \u00B7 ' + (k.scoring === 'bracket' ? 'Bracket' : 'Scores')]));
         if (k.status === 'pending') root.appendChild(el('p', { 'class': 'cl-note', text: 'A moderator is checking this contest. When it\u2019s approved it goes in the list for everyone. Changing its title, rules, rewards or program sends it back to be checked.' }));
         if (k.status === 'rejected') root.appendChild(el('p', { 'class': 'cl-note', text: 'This contest wasn\u2019t approved. Change it (Edit contest) and it goes back to a moderator.' }));
         if (k.description) root.appendChild(linked(k.description));
@@ -3254,10 +3321,18 @@
         }
         // the stats
         if (!k.status && k.stats) root.appendChild(el('div', { 'class': 'cl-stats' }, [
-            el('span', {}, [el('b', { text: String(k.stats.players) }), k.mode === 'team' ? ' teams/players in' : ' players in']),
+            el('span', {}, [el('b', { text: String(k.stats.players) }), k.mode === 'team' || k.mode === 'set' ? ' teams/players in' : ' players in']),
             k.stats.scored ? el('span', {}, ['Top score ', el('b', { text: String(k.stats.top) })]) : null,
             el('span', {}, [el('b', { text: String(k.stats.updates) }), ' updates'])
         ].filter(Boolean)));
+        // set teams: who is on each
+        if (!k.status && k.teams && k.teams.length) {
+            var tsec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Teams' })]);
+            k.teams.forEach(function (tm) {
+                tsec.appendChild(el('p', {}, [el('b', { text: tm.name }), ': ' + (tm.members.length ? tm.members.map(function (m) { return m.name; }).join(', ') : 'no one yet')]));
+            });
+            root.appendChild(tsec);
+        }
         // updates from the person running it
         if (!k.status) {
             var usec = el('section', { 'class': 'cl-sec' }, [el('h2', { text: 'Updates' })]);
@@ -3353,7 +3428,9 @@
                 var err = el('div', { 'class': 'cl-err' });
                 box.appendChild(el('label', { text: 'Your program' }));
                 box.appendChild(sel);
+                if (k.mode === 'set' && !k.myTeam) { box.innerHTML = ''; box.appendChild(el('p', { 'class': 'cl-note', text: 'You aren\u2019t on a team in this contest. ' + shownName(k.by) + ' chooses who is on each team: ask them to add you.' })); box.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', '', close)])); return; }
                 var team = el('input', { 'class': 'cl-input', maxlength: '40', value: k.myTeam || '', placeholder: 'Your team\u2019s name' });
+                if (k.mode === 'set') box.appendChild(el('p', { 'class': 'cl-note', text: 'You\u2019re on team ' + k.myTeam + '.' }));
                 if (k.mode === 'team') { box.appendChild(el('label', { text: 'Team name' })); box.appendChild(team); }
                 box.appendChild(el('p', { 'class': 'cl-note', text: 'One entry each: entering another one swaps it.' }));
                 box.appendChild(err);
@@ -3389,7 +3466,9 @@
     }
 
     // ---- which page ----
+    var commentJump = null; // (set by the comments under the program that is open)
     function route() {
+        commentJump = null;
         if (leave) { leave(); leave = null; }
         onWho = null;
         if (menuOpen) menuOpen.close();

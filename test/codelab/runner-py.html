@@ -178,6 +178,25 @@ body.bad #dot { background: #fd3a40; }
             (async function () {
                 try {
                     postMessage({ k: 'load' });
+                    // the files sent from Code Lab (if any) answer for the download: fetch() and importScripts() are told about them
+                    if (d.pre) {
+                        var have = {}, types = { wasm: 'application/wasm', json: 'application/json', zip: 'application/zip', js: 'text/javascript' };
+                        d.pre.names.forEach(function (n, i) { have[d.base + n] = d.pre.bufs[i]; });
+                        var realFetch = self.fetch, realImport = self.importScripts, blobs = {};
+                        self.fetch = function (u, o) {
+                            var k = String(u && u.url || u).split('?')[0];
+                            if (have[k]) return Promise.resolve(new Response(have[k].slice(0), { status: 200, headers: { 'Content-Type': types[k.split('.').pop()] || 'application/octet-stream' } }));
+                            return realFetch.call(self, u, o);
+                        };
+                        self.importScripts = function () {
+                            var a = Array.prototype.map.call(arguments, function (u) {
+                                var k = String(u).split('?')[0];
+                                if (!have[k]) return u;
+                                return blobs[k] || (blobs[k] = URL.createObjectURL(new Blob([have[k]], { type: 'text/javascript' })));
+                            });
+                            return realImport.apply(self, a);
+                        };
+                    }
                     importScripts(d.base + 'pyodide.js');
                     var py = await loadPyodide({ indexURL: d.base });
                     py.setStdout({ batched: function (s) { say('out', s); } });
@@ -194,7 +213,7 @@ body.bad #dot { background: #fd3a40; }
         };
     }
 
-    function start(code) {
+    function start(code, pre) {
         var src = '(' + workerCode.toString() + ')();';
         var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         status('Starting Python\u2026', 'run');
@@ -212,7 +231,7 @@ body.bad #dot { background: #fd3a40; }
             else if (d.k === 'fail') fail(String(d.m || ''));
         };
         worker.onerror = function (e) { fail(String(e && e.message || 'Python stopped.')); };
-        worker.postMessage({ base: BASE, code: code });
+        worker.postMessage({ base: BASE, code: code, pre: pre || null });
     }
     // a question from input(): the question and a box to type the answer in (Enter sends it)
     function ask(p) {
@@ -281,7 +300,9 @@ body.bad #dot { background: #fd3a40; }
         if (d.type !== 'run' || started || typeof d.nonce !== 'string' || !d.files) return;
         started = true;
         nonce = d.nonce;
-        start(String(d.files.py || ''));
+        var pre = null;
+        if (d.py && d.py.base === BASE && Array.isArray(d.py.names) && Array.isArray(d.py.bufs) && d.py.names.length === d.py.bufs.length && d.py.bufs.every(function (b) { return b instanceof ArrayBuffer; })) pre = d.py;
+        start(String(d.files.py || ''), pre);
     });
     up.postMessage({ type: 'ready' }, '*');
 })();

@@ -578,3 +578,11 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-faq details p { margin: 10px 0 0; line-height: 1.55; color: var(--text-2); }
 
 .cl-choice.py { background: linear-gradient(135deg, #2b6cb0, #b7791f); }
+
+/* [2026-12-20] on a phone: fields at 16px (a phone's browser zooms the whole page in when you tap a smaller one, which made the
+   Title and description box seem too wide to write in), and a smaller frame round a box */
+@media (max-width: 700px) {
+    .cl-input, .cl-text, .cl-box select, .cl-box input, .cl-box textarea, .cl-write textarea, .cl-docfind { font-size: 16px; }
+    .cl-back { padding: 8px; }
+    .cl-box { padding: 16px; }
+}

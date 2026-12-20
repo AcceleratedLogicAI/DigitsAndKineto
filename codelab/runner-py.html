@@ -37,16 +37,77 @@ body.bad #dot { background: #fd3a40; }
     var out = document.getElementById('out'), st = document.getElementById('st');
     function post(type, extra) { var m = extra || {}; m.type = type; m.nonce = nonce; try { up.postMessage(m, '*'); } catch (e) {} }
     function status(t, cls) { st.textContent = t; document.body.className = cls || ''; }
+    // ---- [2026-12-20] ANSI escape codes: colours (the 16, the 256 and 24-bit ones), bold, dim, italic, underline and reverse,
+    // and clearing the screen (ESC[2J). Anything else of the kind (moving the cursor...) is left out. The style carries on from one line
+    // of output to the next until it is reset (ESC[0m), as in a terminal. Built as text nodes and styles: nothing becomes HTML. ----
+    var C16 = ['#2b2f3a', '#e5484d', '#3fd94a', '#f5d90a', '#4c8dff', '#c26bff', '#2bc4d8', '#d5d9e6'], C16B = ['#6b7390', '#ff6b70', '#7dff86', '#ffe94d', '#7aa9ff', '#dc9bff', '#6be6f5', '#ffffff'];
+    var sty = { fg: '', bg: '', b: 0, d: 0, i: 0, u: 0, r: 0 };
+    function c256(n) {
+        if (n < 8) return C16[n];
+        if (n < 16) return C16B[n - 8];
+        if (n < 232) { n -= 16; var f = function (x) { return x ? 55 + x * 40 : 0; }; return 'rgb(' + f(Math.floor(n / 36)) + ',' + f(Math.floor(n / 6) % 6) + ',' + f(n % 6) + ')'; }
+        var v = 8 + (n - 232) * 10;
+        return 'rgb(' + v + ',' + v + ',' + v + ')';
+    }
+    function sgr(list) {
+        var n = list.length ? list : [0];
+        for (var k = 0; k < n.length; k++) {
+            var c = n[k];
+            if (c === 0) sty = { fg: '', bg: '', b: 0, d: 0, i: 0, u: 0, r: 0 };
+            else if (c === 1) sty.b = 1; else if (c === 2) sty.d = 1; else if (c === 3) sty.i = 1; else if (c === 4) sty.u = 1; else if (c === 7) sty.r = 1;
+            else if (c === 22) { sty.b = 0; sty.d = 0; } else if (c === 23) sty.i = 0; else if (c === 24) sty.u = 0; else if (c === 27) sty.r = 0;
+            else if (c >= 30 && c <= 37) sty.fg = C16[c - 30]; else if (c >= 90 && c <= 97) sty.fg = C16B[c - 90];
+            else if (c >= 40 && c <= 47) sty.bg = C16[c - 40]; else if (c >= 100 && c <= 107) sty.bg = C16B[c - 100];
+            else if (c === 39) sty.fg = ''; else if (c === 49) sty.bg = '';
+            else if (c === 38 || c === 48) {
+                var col = '';
+                if (n[k + 1] === 5 && n[k + 2] >= 0 && n[k + 2] <= 255) { col = c256(n[k + 2]); k += 2; }
+                else if (n[k + 1] === 2) { var r = n[k + 2], g = n[k + 3], b = n[k + 4]; if ([r, g, b].every(function (x) { return x >= 0 && x <= 255; })) col = 'rgb(' + r + ',' + g + ',' + b + ')'; k += 4; }
+                if (c === 38) sty.fg = col; else sty.bg = col;
+            }
+        }
+    }
+    function plain(t) { return String(t).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\x1b[^\[]?/g, '').replace(/\r/g, ''); }
+    // the text with its codes: spans in the line's box (true if the screen was cleared)
+    function ansiInto(box, text) {
+        var re = /\x1b\[([0-9;?]*)([A-Za-z])/g, last = 0, m, cleared = false;
+        function piece(t) {
+            t = String(t).replace(/\x1b[^\[]?/g, '').replace(/\r/g, '');
+            if (!t) return;
+            if (!(sty.fg || sty.bg || sty.b || sty.d || sty.i || sty.u || sty.r)) { box.appendChild(document.createTextNode(t)); return; }
+            var sp = document.createElement('span'), fg = sty.fg, bg = sty.bg;
+            if (sty.r) { var x = fg || '#e8ebf5'; fg = bg || '#14161f'; bg = x; }
+            if (fg) sp.style.color = fg;
+            if (bg) sp.style.backgroundColor = bg;
+            if (sty.b) sp.style.fontWeight = '700';
+            if (sty.d) sp.style.opacity = '.6';
+            if (sty.i) sp.style.fontStyle = 'italic';
+            if (sty.u) sp.style.textDecoration = 'underline';
+            sp.textContent = t;
+            box.appendChild(sp);
+        }
+        while ((m = re.exec(text))) {
+            piece(text.slice(last, m.index));
+            last = re.lastIndex;
+            if (m[2] === 'm') sgr(m[1].split(';').map(function (x) { return x === '' ? 0 : parseInt(x, 10) || 0; }));
+            else if (m[2] === 'J' && /^[23]$/.test(m[1])) cleared = true;
+        }
+        piece(text.slice(last));
+        return cleared;
+    }
     function add(text, cls) {
         if (lines >= MAX_LINES) {
             if (!capped) { capped = true; var n = document.createElement('div'); n.className = 'n'; n.textContent = 'That is a lot of output, so the rest is not shown.'; out.appendChild(n); }
             return;
         }
-        lines++;
-        if (tx.length < 40) tx.push({ t: text, e: cls === 'e' });
         var d = document.createElement('div');
         if (cls) d.className = cls;
-        d.textContent = text;
+        if (cls) d.textContent = plain(text);
+        else if (ansiInto(d, text)) { out.textContent = ''; lines = 0; tx.length = 0; }   // (the screen was cleared)
+        var shown = d.textContent;
+        if (!shown && /\x1b\[[23]J/.test(text)) return;
+        lines++;
+        if (tx.length < 40) tx.push({ t: shown, e: cls === 'e' });
         out.appendChild(d);
         out.scrollTop = out.scrollHeight;
     }
@@ -117,6 +178,25 @@ body.bad #dot { background: #fd3a40; }
             (async function () {
                 try {
                     postMessage({ k: 'load' });
+                    // the files sent from Code Lab (if any) answer for the download: fetch() and importScripts() are told about them
+                    if (d.pre) {
+                        var have = {}, types = { wasm: 'application/wasm', json: 'application/json', zip: 'application/zip', js: 'text/javascript' };
+                        d.pre.names.forEach(function (n, i) { have[d.base + n] = d.pre.bufs[i]; });
+                        var realFetch = self.fetch, realImport = self.importScripts, blobs = {};
+                        self.fetch = function (u, o) {
+                            var k = String(u && u.url || u).split('?')[0];
+                            if (have[k]) return Promise.resolve(new Response(have[k].slice(0), { status: 200, headers: { 'Content-Type': types[k.split('.').pop()] || 'application/octet-stream' } }));
+                            return realFetch.call(self, u, o);
+                        };
+                        self.importScripts = function () {
+                            var a = Array.prototype.map.call(arguments, function (u) {
+                                var k = String(u).split('?')[0];
+                                if (!have[k]) return u;
+                                return blobs[k] || (blobs[k] = URL.createObjectURL(new Blob([have[k]], { type: 'text/javascript' })));
+                            });
+                            return realImport.apply(self, a);
+                        };
+                    }
                     importScripts(d.base + 'pyodide.js');
                     var py = await loadPyodide({ indexURL: d.base });
                     py.setStdout({ batched: function (s) { say('out', s); } });
@@ -133,7 +213,7 @@ body.bad #dot { background: #fd3a40; }
         };
     }
 
-    function start(code) {
+    function start(code, pre) {
         var src = '(' + workerCode.toString() + ')();';
         var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
         status('Starting Python\u2026', 'run');
@@ -151,14 +231,14 @@ body.bad #dot { background: #fd3a40; }
             else if (d.k === 'fail') fail(String(d.m || ''));
         };
         worker.onerror = function (e) { fail(String(e && e.message || 'Python stopped.')); };
-        worker.postMessage({ base: BASE, code: code });
+        worker.postMessage({ base: BASE, code: code, pre: pre || null });
     }
     // a question from input(): the question and a box to type the answer in (Enter sends it)
     function ask(p) {
         status('Waiting for you to type an answer\u2026', 'run');
         var row = document.createElement('div'), q = document.createElement('span'), box = document.createElement('input');
-        q.textContent = p;
-        box.type = 'text'; box.autocomplete = 'off'; box.spellcheck = false; box.setAttribute('aria-label', p || 'Your answer');
+        ansiInto(q, p);
+        box.type = 'text'; box.autocomplete = 'off'; box.spellcheck = false; box.setAttribute('aria-label', plain(p) || 'Your answer');
         box.style.cssText = 'font: inherit; color: #fff; background: #1e2233; border: 1px solid #3a4160; border-radius: 4px; padding: 0 6px; margin-left: 4px; width: min(60%, 26em)';
         row.appendChild(q); row.appendChild(box);
         out.appendChild(row);
@@ -168,8 +248,10 @@ body.bad #dot { background: #fd3a40; }
             if (e.key !== 'Enter') return;
             e.preventDefault();
             var v = box.value;
-            row.textContent = p + v;
-            if (tx.length < 40) tx.push({ t: p + v, e: false });
+            row.textContent = '';
+            ansiInto(row, p);
+            row.appendChild(document.createTextNode(v));
+            if (tx.length < 40) tx.push({ t: plain(p) + v, e: false });
             status('Running\u2026', 'run');
             if (worker) worker.postMessage({ k: 'in', t: v });
         });
@@ -218,7 +300,9 @@ body.bad #dot { background: #fd3a40; }
         if (d.type !== 'run' || started || typeof d.nonce !== 'string' || !d.files) return;
         started = true;
         nonce = d.nonce;
-        start(String(d.files.py || ''));
+        var pre = null;
+        if (d.py && d.py.base === BASE && Array.isArray(d.py.names) && Array.isArray(d.py.bufs) && d.py.names.length === d.py.bufs.length && d.py.bufs.every(function (b) { return b instanceof ArrayBuffer; })) pre = d.py;
+        start(String(d.files.py || ''), pre);
     });
     up.postMessage({ type: 'ready' }, '*');
 })();

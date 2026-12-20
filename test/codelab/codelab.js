@@ -848,8 +848,17 @@
     var runnerHtml = null;
     // [2026-12-19] Python has a runner page of its own: runner-py.html (Pyodide, in a worker)
     var runnerPy = null;
+    // [2026-12-20] Pyodide's files, fetched here (an ordinary page, so the browser's cache works) and kept for every run
+    var PYO = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/', pyoFiles = null;
+    function pyodideFiles() {
+        if (!pyoFiles) pyoFiles = Promise.all(['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'].map(function (n) {
+            return fetch(PYO + n).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); });
+        })).then(function (b) { return { base: PYO, names: ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'], bufs: b }; }).catch(function (e) { pyoFiles = null; throw e; });
+        return pyoFiles;
+    }
     function getRunner(fmt) {
         if (fmt === 'py') {
+            pyodideFiles().catch(function () {});   // (start fetching Python's files now)
             if (!runnerPy) runnerPy = fetch(CL + 'runner-py.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).catch(function () { runnerPy = null; throw { error: 'The Python runner couldn’t load (offline?).' }; });
             return runnerPy;
         }
@@ -935,7 +944,12 @@
             if (!d || typeof d !== 'object') return;
             if (d.type === 'ready' && !frame.sent) {
                 frame.sent = true;
-                frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.allow || [], store: on.storeKey ? storeGet(on.storeKey()) : {} }, '*');
+                var go = function (py) {
+                    if (!frame || !frame.contentWindow) return;
+                    frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.allow || [], store: on.storeKey ? storeGet(on.storeKey()) : {}, py: py || null }, '*');
+                };
+                // Python: Pyodide's files come from here, kept in memory, so a run doesn't download them again (the sandboxed frame has no cache of its own)
+                if (format === 'py') pyodideFiles().then(go, function () { go(null); }); else go(null);
                 return;
             }
             if (d.nonce !== nonce) return;

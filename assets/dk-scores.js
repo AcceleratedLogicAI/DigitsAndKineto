@@ -211,7 +211,7 @@
     //   create    username, password and the password again, email, and "Also send me
     //             D&K updates" (checked: the news service subscribes the address, and
     //             Mailrelay sends its confirmation email). [2026-12-14] An email needs
-    //             "I'm 13 or older, or a parent said it's OK" ticked (or SKIP: no email)
+    //             "I'm 13 or older" ticked (or SKIP: no email)
     //   email     add or change the account's email (with the password, and that box)
     //   me        signed in: change password, change username, sign out; [2026-12-14] in
     //             the Account page, Delete account (a pop-up: two boxes to tick, DELETE,
@@ -360,7 +360,7 @@
         upd.checked = true;
         var updL = el('label', { 'class': 'dkn-check' }, [upd, el('span', { text: 'Also send me D&K updates (news and new games)' })]);
         var age = el('input', { type: 'checkbox' });
-        var ageL = el('label', { 'class': 'dkn-check' }, [age, el('span', { text: 'I\'m 13 or older, or a parent said it\'s OK.' })]);
+        var ageL = el('label', { 'class': 'dkn-check' }, [age, el('span', { text: 'I\'m 13 or older.' })]);
         var priv = el('p', { 'class': 'dkn-small', text: 'We only use this email to reset your password, and for D&K updates if you leave that box checked. We never show it to anyone. Questions? ' + CONTACT });
         // [2026-12-09] (signing up or in: the addresses kept, see the scores server's ipSeen)
         var ipNote = el('p', { 'class': 'dkn-small dkn-ipnote', text: 'To keep out spam accounts, we also keep the last few internet (IP) addresses an account is used from, for 90 days. Only Digits & Kineto can see them.' });
@@ -623,7 +623,7 @@
                 if (np === null) return;
                 var em = skipMail ? '' : email.value.trim();
                 if (!skipMail && !EMAIL_OK.test(em)) { fail({ error: em ? 'That email address doesn\'t look right.' : 'Type your email address (for resetting your password), or press SKIP.' }); email.focus(); return; }
-                if (!skipMail && !age.checked) { fail({ error: 'To add an email, tick "I\'m 13 or older, or a parent said it\'s OK". Or press SKIP: no email.' }); age.focus(); return; }
+                if (!skipMail && !age.checked) { fail({ error: 'To add an email, tick "I\'m 13 or older". Or press SKIP: no email.' }); age.focus(); return; }
                 body = { name: n, pass: np, mode: 'create', email: em };
                 if (!skipMail) body.age = true;
                 if (skipMail) { try { sessionStorage.setItem(SKIP_KEY, '1'); } catch (e) {} } // (not asked again this visit)
@@ -631,7 +631,7 @@
             } else if (view === 'email') {
                 var em2 = email.value.trim();
                 if (!EMAIL_OK.test(em2)) { fail({ error: 'That email address doesn\'t look right.' }); email.focus(); return; }
-                if (!age.checked) { fail({ error: 'To add an email, tick "I\'m 13 or older, or a parent said it\'s OK".' }); age.focus(); return; }
+                if (!age.checked) { fail({ error: 'To add an email, tick "I\'m 13 or older".' }); age.focus(); return; }
                 if (!p) { fail({ error: 'Type your password.' }); pass.focus(); return; }
                 body = { email: em2, pass: p, age: true };
             } else if (view === 'pass' || view === 'approved') {
