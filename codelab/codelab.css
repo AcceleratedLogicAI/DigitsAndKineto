@@ -567,3 +567,12 @@ a.cl-doc:hover { border-color: var(--accent); }
 
 /* [2026-12-19] a name never reorders the text around it */
 .cl-name, .cl-subchip a span, .cl-by, .cl-title, .cl-hover .n, .cl-pname { unicode-bidi: isolate; }
+
+.cl-inl { display: inline-flex; align-items: center; gap: .35em; }
+.cl-place1 .cl-svg { color: #d4a017; }
+.cl-place2 .cl-svg { color: #9aa3ad; }
+.cl-place3 .cl-svg { color: #b87333; }
+
+.cl-faq details { border-top: 1px solid var(--border); padding: 12px 0; }
+.cl-faq summary { cursor: pointer; font-weight: 700; }
+.cl-faq details p { margin: 10px 0 0; line-height: 1.55; color: var(--text-2); }
