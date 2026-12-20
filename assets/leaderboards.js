@@ -65,6 +65,10 @@
             ] },
             stats('pol')
         ],
+        'fph': [
+            { title: 'Speedrun Time', kind: 'time', pages: [{ cols: [['fph', 'Fastest time']], sub: 'Start to portal, by the game’s own timer.' }] },
+            stats('fph')
+        ],
         'maze-man-2': [
             { title: 'Highest Level Reached', kind: 'num', pages: [{ cols: [['maze', 'Level']] }] },
             stats('maze', { name: 'Mazes entered', kind: 'num', cols: [['maze-mazes', 'All time']] })

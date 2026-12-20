@@ -28,10 +28,10 @@
    ========================================================================== */
 window.DK_GAMES = {
     featured: 'dash-parkour',
-    latest: [],
+    latest: ['fph'],
     order: [
         'dash-parkour',
-        { placeholder: true, title: 'Funny Physics 3D', release: '2026-12-19' },
+        'fph',
         'maze-man-2',
         'wumpus-hunt',
         'path-of-light',
