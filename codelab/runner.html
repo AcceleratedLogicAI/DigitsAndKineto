@@ -554,7 +554,9 @@ body.full.html { display: block; background: #fff; }
                     });
                 });
             } catch (err) { report(err); }
-            try { canvas.focus({ preventScroll: true }); } catch (e) {} // (not scrolling Code Lab's page to it)
+            // [2026-12-19] (no canvas.focus() here: every live re-run of a program that has no mistakes in it took the keyboard
+            // from the editor, so after typing a finished line like beginShape(); you had to click back in. Clicking the program
+            // focuses it, as it always did.)
         }, PJS_NPM);
     }
     // ---- p5.js: the program's setup and draw at the top level, as in p5's own editor ----

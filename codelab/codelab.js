@@ -32,13 +32,12 @@
     // [2026-12-19] addresses without a ?: /codelab/program/ID, /codelab/contest/ID and /codelab/subpage/NAME (the site's 404 page
     // loads this script for them, as for /profile/NAME). The old ?p=ID and ?contest=ID still work and turn into these.
     var PATH_RX = /\/codelab\/(program|contest|subpage)\/([^\/?#]+)\/?$/;
-    var CONTRIB_RX = /\/codelab\/contributors\/?$/, FAQ_RX = /\/codelab\/faq\/?$/;
-    function onLab() { var p = location.pathname; return new URL(CL).pathname === p || PATH_RX.test(p) || CONTRIB_RX.test(p) || FAQ_RX.test(p); }
+    var CONTRIB_RX = /\/codelab\/contributors\/?$/;
+    function onLab() { var p = location.pathname; return new URL(CL).pathname === p || PATH_RX.test(p) || CONTRIB_RX.test(p); }
     // the address's questions, with the path's program, contest or subpage as ?p=, ?contest= and ?sub=
     function qs() {
         var q = new URLSearchParams(location.search), m = PATH_RX.exec(location.pathname);
         if (CONTRIB_RX.test(location.pathname)) q.set('contributors', '1');
-        if (FAQ_RX.test(location.pathname)) q.set('faq', '1');
         if (m) { var v = decodeURIComponent(m[2]); if (m[1] === 'program') q.set('p', v); else if (m[1] === 'contest') q.set('contest', v); else q.set('sub', v); }
         return q;
     }
@@ -46,7 +45,6 @@
     function pretty(q) {
         if (typeof q !== 'string' || q.charAt(0) !== '?') return q;
         if (q === '?contributors=1') return 'contributors';
-        if (q === '?faq=1') return 'faq';
         // (a # part, as in ?p=ID#updates, is kept as it is: it isn't part of the id)
         var hi = q.indexOf('#'), hash = hi >= 0 ? q.slice(hi) : '';
         if (hi >= 0) q = q.slice(0, hi);
@@ -268,8 +266,7 @@
                 labLink('', ['Browse'], { 'class': navOn === 'browse' ? 'on' : null, 'aria-current': navOn === 'browse' ? 'page' : null }),
                 labLink('?contests=1', ['Contests'], { 'class': navOn === 'contests' ? 'on' : null, 'aria-current': navOn === 'contests' ? 'page' : null }),
                 labLink('?docs=1', ['Docs'], { 'class': navOn === 'docs' ? 'on' : null, 'aria-current': navOn === 'docs' ? 'page' : null }),
-                labLink('?contributors=1', ['Contributors'], { 'class': navOn === 'contributors' ? 'on' : null, 'aria-current': navOn === 'contributors' ? 'page' : null }),
-                labLink('?faq=1', ['FAQ'], { 'class': navOn === 'faq' ? 'on' : null, 'aria-current': navOn === 'faq' ? 'page' : null })
+                labLink('?contributors=1', ['Contributors'], { 'class': navOn === 'contributors' ? 'on' : null, 'aria-current': navOn === 'contributors' ? 'page' : null })
             ]),
             right
         ]));
@@ -282,7 +279,6 @@
         footBox.appendChild(el('div', { 'class': 'cl-foot-in' }, [
             el('span', { text: 'Code Lab' }),
             labLink('?contributors=1', ['Contributors']),
-            labLink('?faq=1', ['FAQ']),
             el('a', { href: '#', text: 'Guidelines', onclick: function (e) { e.preventDefault(); dialog('Guidelines', function (b, c) { guidelines(b); b.appendChild(el('div', { 'class': 'cl-row' }, [btn('OK', 'go', c)])); }); } }),
             el('a', { href: 'https://opensource.org/licenses/MIT', target: '_blank', rel: 'noopener', text: 'Programs are under the MIT license' })
         ]));
@@ -1154,51 +1150,6 @@
     // ---- [2026-12-19] Contributors: who made Code Lab. The people are named here; each one's documentation is read from the docs list ----
     var LEADS = [['Digitsofpi', 'Lead developer. Started Digits & Kineto and Code Lab.'], ['Kineto', 'Lead developer. Builds Digits & Kineto and Code Lab with Digitsofpi.']];
     var MODS = [['FILIPE', 'Moderator. Helps keep Code Lab friendly.']];
-    // ---- [2026-12-19] FAQ: the questions people coming from Khan Academy ask first ----
-    var FAQ = [
-        ['The basics', [
-            ['What is Code Lab?', ['A place to write programs in your browser, run them right away, and share them. You can use ProcessingJS (the one Khan Academy uses), p5.js, or plain HTML, CSS and JavaScript. Other people can vote, comment, make their own copy (a spin-off) and learn from what you wrote.', 'It is part of Digits & Kineto, a small independent studio. It is free.']],
-            ['Is this Khan Academy?', ['No. Code Lab is not made by, connected to, or endorsed by Khan Academy. We built it because many people loved making programs on Khan Academy and wanted a place where that can keep going. Khan Academy is still Khan Academy, and you can use both.']],
-            ['Do I need a new account?', ['You need a Digits & Kineto account, the same one used for our games and leaderboards. It is free and works everywhere on the site. There is no second login for Code Lab. You can look at programs without signing in, but you need an account to save, comment, vote and follow people.']],
-            ['Who is behind it?', ['Digitsofpi and Kineto build it, with helpers who moderate and a lot of people writing the documentation. See the Contributors page for everyone.']]
-        ]],
-        ['Coming from Khan Academy', [
-            ['Can I bring my Khan Academy programs?', ['Yes. Open one on Khan Academy, copy its code, make a new program here in the same language and paste it in. Plain drawing and logic code usually works as it is. Pictures and sounds that Khan Academy gives you built in (getImage and getSound) come from Code Lab\u2019s own library here, so a few names may need changing. The editor has a picker to help.', 'Please only post programs that are yours, or that you have permission to share, and say so in the top comments if you built on someone else\u2019s work.']],
-            ['What is different from Khan Academy?', ['Programs are shared under the MIT license, so anyone can learn from and build on them (with credit). Beyond that:', '\u2022 Subpages: a page for your own news, with Subscribe and Updates, so followers hear when you post something new.', '\u2022 Contests anyone can propose; a moderator checks each one before it opens.', '\u2022 Documentation written by the community, each entry a working program.', '\u2022 Edit a program together with friends, live.', '\u2022 Error Guy, a helper in the editor that explains mistakes in plain words.', '\u2022 Lists never run out: keep scrolling.', '\u2022 Short addresses like /codelab/program/ID, /codelab/subpage/NAME and /codelab/contest/ID.']],
-            ['Why is my program a different size?', ['A ProcessingJS program can be any size from 100 to 1000 pixels wide and high: add ?width=600&height=400 to its address, or use the size box in the editor. A p5.js program starts at the size of its window (createCanvas(windowWidth, windowHeight)).']],
-            ['What about Python?', ['Not yet. Right now it is ProcessingJS, p5.js and HTML/CSS/JavaScript. If lots of people want Python, tell us.']]
-        ]],
-        ['KACL and other places', [
-            ['What is KACL (CloverCode), and how is it different?', ['KACL, now called CloverCode, is another community project that grew up around the same time, made by someone else (Arrow) and a different team. We are going separate ways: it has its own accounts, its own servers, its own rules and its own programs, and so do we. Neither one is a copy of the other, and your account and programs on one do not move to the other.', 'It is fine to use both, and we wish them well. We would rather make Code Lab good than argue about who is better.']],
-            ['Will you ever merge with them?', ['Not as things are. Separate projects mean separate rules about moderation, safety and who runs what. If that changes, we will say so here.']]
-        ]],
-        ['Safety and rules', [
-            ['Is it safe to run other people\u2019s programs?', ['Yes. Every program runs in a locked box inside the page. It cannot see your account, your saved details or the rest of the site, and it cannot make connections to other sites on its own.']],
-            ['Can I use pictures, sounds and links from other sites?', ['In HTML programs, yes, but they wait for a check first. If your program names a picture, sound, video, script, style or link on another site, Digits, Kineto or a helper looks at it. Until it is approved the thing just does not load (or the link does not open), and nobody else is stopped by it. Links to Code Lab, Khan Academy and GitHub, and code from jsDelivr, Google Fonts and github.io, need no check.']],
-            ['What are the rules?', ['Be kind and keep it clean. The Guidelines (link at the bottom of every page) have the full list, including how to say if you used AI. Comments, titles and descriptions are filtered, and a moderator can hide a program or comment. People who break the rules can be banned for a while, or for good.']],
-            ['How do I report something?', ['Use the flag button on a program, comment or update. Reporting never bans or deletes anything on its own: a person on the team looks at it and decides.']],
-            ['Why does my profile picture take time to show?', ['New profile pictures are checked by a moderator before others see them.']]
-        ]],
-        ['Help', [
-            ['I found a bug, or I have an idea.', ['Tell us at hello@digitsandkineto.com. Bug reports and ideas are how Code Lab gets better.']],
-            ['Can I help write the documentation?', ['Yes please. Open Docs, find a blank entry, press it and choose \u201CWrite this\u201D. A moderator checks it before it shows for everyone.']]
-        ]]
-    ];
-    function faqPage() {
-        page.classList.remove('is-wide');
-        document.title = 'Questions and answers \u00B7 Code Lab';
-        root.innerHTML = '';
-        root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Questions and answers' }));
-        root.appendChild(el('p', { 'class': 'cl-lede', text: 'New here from Khan Academy, or just curious? These are the things people ask first.' }));
-        FAQ.forEach(function (sec) {
-            var s = el('section', { 'class': 'cl-sec cl-faq' }, [el('h2', { text: sec[0] })]);
-            sec[1].forEach(function (qa) {
-                s.appendChild(el('details', {}, [el('summary', { text: qa[0] })].concat(qa[1].map(function (t) { return el('p', { text: t }); }))));
-            });
-            root.appendChild(s);
-        });
-        root.appendChild(el('p', { 'class': 'cl-note' }, ['Not here? Write to ', el('a', { 'class': 'cl-link', href: 'mailto:hello@digitsandkineto.com', text: 'hello@digitsandkineto.com' }), '.']));
-    }
     function contributorsPage() {
         page.classList.remove('is-wide');
         document.title = 'Contributors \u00B7 Code Lab';
@@ -3374,7 +3325,7 @@
         hideHover();
         var prof = profileName();
         var q0 = qs();
-        markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : q0.get('contributors') ? 'contributors' : q0.get('faq') ? 'faq' : (q0.get('docs') || q0.get('doc')) && !q0.get('new') ? 'docs' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
+        markNav(prof !== null ? '' : q0.get('contests') || q0.get('contest') ? 'contests' : q0.get('contributors') ? 'contributors' : (q0.get('docs') || q0.get('doc')) && !q0.get('new') ? 'docs' : q0.get('p') || q0.get('new') || q0.get('notes') ? '' : 'browse');
         if (prof !== null) return profilePage(prof);
         if (!onLab()) return; // (the site's 404 page, not a profile: nothing for Code Lab to do)
         var q = qs();
@@ -3420,7 +3371,6 @@
         } else if (q.get('new') && FMT[q.get('new')]) { if (q.get('doc')) docTemplatePage(q.get('new'), q.get('doc')); else bench(null, q.get('new')); }
         else if (q.get('doc')) docPage(q.get('doc'));
         else if (q.get('contributors')) contributorsPage();
-        else if (q.get('faq')) faqPage();
         else if (q.get('docs')) docsPage(q);
         else if (q.get('contest')) contestPage(q.get('contest'));
         else if (q.get('contests')) contestsPage();

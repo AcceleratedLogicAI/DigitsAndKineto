@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- [2026-12-19] CODE LAB: RUNNER FOR PYTHON PROGRAMS (beta, /test only).
+     Like runner.html, this page is put in an <iframe sandbox="allow-scripts"> by codelab.js (an origin of its own:
+     no D&K key, no Code Lab storage, nothing of the website) and gets the program with a postMessage from Code Lab.
+     Python itself is Pyodide (CPython compiled to WebAssembly), loaded from jsDelivr, pinned to one version. It runs in a Web
+     Worker made here, so a program that never ends only ever freezes the worker: Restart throws it away. The page's
+     policy lets it fetch from jsDelivr only (Pyodide's own files) and nowhere else. Programs print text only:
+     there's no input(), no drawing and no files (what it prints is shown here). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; worker-src blob:; connect-src https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>Code Lab Python runner</title>
+<style>
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #14161f; color: #e8ebf5; }
+body { display: flex; flex-direction: column; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+#bar { flex: none; padding: 6px 12px; font: 12px/1.4 system-ui, sans-serif; color: #98a1bd; background: #0f1119; border-bottom: 1px solid #262a3a; display: flex; gap: 8px; align-items: center; }
+#dot { width: 8px; height: 8px; border-radius: 50%; background: #98a1bd; flex: none; }
+body.run #dot { background: #3fd94a; animation: pulse 1s infinite; }
+body.bad #dot { background: #fd3a40; }
+@keyframes pulse { 50% { opacity: .35; } }
+#out { flex: 1; margin: 0; padding: 10px 12px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.e { color: #ff8a8f; }
+.n { color: #98a1bd; font-family: system-ui, sans-serif; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="bar"><span id="dot"></span><span id="st">Starting&hellip;</span></div>
+<pre id="out" aria-live="polite"></pre>
+<script>
+(function () {
+    'use strict';
+    var up = parent, nonce = '', started = false, worker = null;
+    // Pyodide, pinned (never an unversioned address)
+    var BASE = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
+    var MAX_LINES = 3000, lines = 0, capped = false;
+    var out = document.getElementById('out'), st = document.getElementById('st');
+    function post(type, extra) { var m = extra || {}; m.type = type; m.nonce = nonce; try { up.postMessage(m, '*'); } catch (e) {} }
+    function status(t, cls) { st.textContent = t; document.body.className = cls || ''; }
+    function add(text, cls) {
+        if (lines >= MAX_LINES) {
+            if (!capped) { capped = true; var n = document.createElement('div'); n.className = 'n'; n.textContent = 'That is a lot of output, so the rest is not shown.'; out.appendChild(n); }
+            return;
+        }
+        lines++;
+        var d = document.createElement('div');
+        if (cls) d.className = cls;
+        d.textContent = text;
+        out.appendChild(d);
+        out.scrollTop = out.scrollHeight;
+    }
+
+    // the worker's code (as text: it becomes a blob). Python's input() can't wait for the person here, so it says so
+    function workerCode() {
+        var PRE = [
+            'import builtins',
+            'def _no_input(prompt=""):',
+            '    raise RuntimeError("input() does not work in Code Lab yet. Put the values you need into variables instead.")',
+            'builtins.input = _no_input'
+        ].join('\n');
+        var sent = 0, LIMIT = 6000;
+        function say(k, t) { if (sent < LIMIT) { sent++; postMessage({ k: k, t: t }); } else if (sent === LIMIT) { sent++; postMessage({ k: 'cap' }); } }
+        self.onmessage = function (e) {
+            var d = e.data;
+            (async function () {
+                try {
+                    postMessage({ k: 'load' });
+                    importScripts(d.base + 'pyodide.js');
+                    var py = await loadPyodide({ indexURL: d.base });
+                    py.setStdout({ batched: function (s) { say('out', s); } });
+                    py.setStderr({ batched: function (s) { say('err', s); } });
+                    py.runPython(PRE);
+                    postMessage({ k: 'run' });
+                    await py.runPythonAsync(d.code, { filename: 'main.py' });
+                    postMessage({ k: 'done' });
+                } catch (err) {
+                    postMessage({ k: 'fail', m: String(err && err.message || err) });
+                }
+            })();
+        };
+    }
+
+    function start(code) {
+        var src = '(' + workerCode.toString() + ')();';
+        var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        status('Loading Python (about 10 MB the first time, then it is quick)\u2026', 'run');
+        try { worker = new Worker(url); } catch (err) { status('Python could not start here.', 'bad'); post('error', { message: 'Python could not start in this browser (' + (err && err.message || err) + ').', line: 0, file: 'js', runtime: true }); return; }
+        worker.onmessage = function (e) {
+            var d = e.data || {};
+            if (d.k === 'out') add(String(d.t));
+            else if (d.k === 'err') add(String(d.t), 'e');
+            else if (d.k === 'load') status('Loading Python (about 10 MB the first time, then it is quick)\u2026', 'run');
+            else if (d.k === 'run') status('Running\u2026', 'run');
+            else if (d.k === 'done') status('Finished. Press Restart to run it again.', '');
+            else if (d.k === 'cap') add('That is a lot of output, so the rest is not shown.', 'n');
+            else if (d.k === 'fail') fail(String(d.m || ''));
+        };
+        worker.onerror = function (e) { fail(String(e && e.message || 'Python stopped.')); };
+        worker.postMessage({ base: BASE, code: code });
+    }
+    // a Python error: the last "File main.py, line N" in the traceback is the line, the last line of it is what went wrong
+    function fail(text) {
+        var all = String(text).replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); });
+        var line = 0, re = /File "main\.py", line (\d+)/g, m;
+        while ((m = re.exec(text))) line = +m[1];
+        var msg = (all.length ? all[all.length - 1] : 'Something went wrong.').trim();
+        if (/^(Failed to fetch|NetworkError|TypeError: Failed to fetch)|importScripts|Failed to execute 'importScripts'/i.test(text)) msg = 'Python could not be loaded (check your internet and press Restart).';
+        add(line ? 'Line ' + line + ': ' + msg : msg, 'e');
+        status('Stopped by a mistake. Fix it and press Restart.', 'bad');
+        post('error', { message: msg, line: line, file: 'js', runtime: true });
+    }
+
+    window.addEventListener('message', function (e) {
+        if (e.source !== up) return;
+        var d = e.data;
+        if (!d || typeof d !== 'object') return;
+        if (d.type === 'shot') { if (started && d.nonce === nonce) post('shot', { url: '' }); return; }
+        if (d.type === 'update') { if (started && d.nonce === nonce) post('live', { result: 'swapped' }); return; } // (no live changes: Restart runs it again)
+        if (d.type !== 'run' || started || typeof d.nonce !== 'string' || !d.files) return;
+        started = true;
+        nonce = d.nonce;
+        start(String(d.files.py || ''));
+    });
+    up.postMessage({ type: 'ready' }, '*');
+})();
+</script>
+</body>
+</html>
