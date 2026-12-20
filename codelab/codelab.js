@@ -18,9 +18,9 @@
     var root = document.getElementById('cl');
     var page = document.querySelector('.cl-page');
     var ACE = 'https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.5/';
-    var FMT = { pjs: 'ProcessingJS', p5: 'p5.js', html: 'HTML' };
-    var FILES = { pjs: ['js'], p5: ['js'], html: ['html', 'css', 'js'] };
-    var FILE_NAMES = { html: 'index.html', css: 'style.css', js: 'script.js' };
+    var FMT = { pjs: 'ProcessingJS', p5: 'p5.js', html: 'HTML', py: 'Python' };
+    var FILES = { pjs: ['js'], p5: ['js'], html: ['html', 'css', 'js'], py: ['py'] };
+    var FILE_NAMES = { html: 'index.html', css: 'style.css', js: 'script.js', py: 'main.py' };
     var MAX = 1024 * 1024;
     var config = { reasons: {}, titleMax: 80, descMax: 2000, commentMax: 1000 };
     var leave = null; // (the open program: what to do before leaving it)
@@ -570,7 +570,8 @@
     var CHOICES = [
         ['pjs', 'ProcessingJS', 'Drawing and animation, as on Khan Academy: draw = function() { ... }'],
         ['p5', 'p5.js', 'The Processing Foundation’s JavaScript library: setup() and draw()'],
-        ['html', 'HTML', 'A web page: HTML, CSS and JavaScript']
+        ['html', 'HTML', 'A web page: HTML, CSS and JavaScript'],
+        ['py', 'Python', 'Basic Python: print, input(), loops and functions, run in your browser']
     ];
     function newProgram() {
         dialog('New program', function (box, close) {
@@ -792,6 +793,7 @@
         return out.sort(function (a, b) { return a.line - b.line; });
     }
     function lint(files, fmt) {
+        if (fmt === 'py') return Promise.resolve([]); // (Python's own mistakes show when it runs)
         return loadHint().then(function () {
             var out = fmt === 'html' ? lintHtml(files.html || '').concat(lintCss(files.css || ''), lintJs(files.js || '', 'html', 'js', /<script[^>]*\ssrc\s*=/i.test(files.html || ''))) : lintJs(files.js || '', fmt, 'js');
             return out.slice(0, 100);
@@ -842,7 +844,13 @@
     // runner.html's text, fetched once: each run's frame is made from it (srcdoc) in the sandbox,
     // so it has the same opaque origin as with src=, and no download each run
     var runnerHtml = null;
-    function getRunner() {
+    // [2026-12-19] Python has a runner page of its own: runner-py.html (Pyodide, in a worker)
+    var runnerPy = null;
+    function getRunner(fmt) {
+        if (fmt === 'py') {
+            if (!runnerPy) runnerPy = fetch(CL + 'runner-py.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).catch(function () { runnerPy = null; throw { error: 'The Python runner couldn’t load (offline?).' }; });
+            return runnerPy;
+        }
         if (!runnerHtml) runnerHtml = Promise.all([
             fetch(CL + 'runner.html', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }),
             fetch(CL + 'media.js', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }, function () { return ''; })
@@ -964,7 +972,7 @@
                     f.remove();
                     log('This program tried to open another page, so it was stopped. Programs stay inside Code Lab (links can’t leave it).', 'err');
                 });
-                Promise.all([getRunner(), format === 'html' ? loadAssets() : null]).then(function (x) {
+                Promise.all([getRunner(format), format === 'html' ? loadAssets() : null]).then(function (x) {
                     var html = x[0];
                     if (frame !== f) return;
                     if (format === 'html') f.allow = allowFor(f.files);
@@ -1003,6 +1011,7 @@
             js: 'var count = 0;\ndocument.getElementById("go").addEventListener("click", function () {\n    count++;\n    document.getElementById("out").textContent = "Clicked " + count + " times";\n});\n'
         }
     };
+    START.py = { py: '# Python in Code Lab. Press Restart to run it.\n# print() shows its text in the box above, and input() asks for an answer there.\n\nname = input("What is your name? ")\nprint("Hello,", name)\n\nfor i in range(1, 6):\n    print(i, "squared is", i * i)\n\ntotal = sum(i * i for i in range(1, 6))\nprint("Together:", total)\n' };
     var DRAFT = function (fmt) { return 'dk-codelab-draft-' + fmt; };
     function draft(fmt) { try { var d = JSON.parse(localStorage.getItem(DRAFT(fmt))); return d && typeof d === 'object' ? d : null; } catch (e) { return null; } }
     var SIZES = [400, 500, 600]; // (the usual ones; any whole number from 100 to 1000 works)
@@ -1925,7 +1934,7 @@
             // (a mistake while it runs: Error Guy says it too, unless he has something already)
             error: function (d) {
                 if (flags.ignore || problems.length) return;
-                guy.show([{ file: format === 'html' ? (d.file === 'html' ? 'html' : 'js') : 'js', line: d.line, text: 'Something went wrong while it ran: ' + String(d.message || 'an error') }]);
+                guy.show([{ file: format === 'py' ? 'py' : format === 'html' ? (d.file === 'html' ? 'html' : 'js') : 'js', line: d.line, text: 'Something went wrong while it ran: ' + String(d.message || 'an error') }]);
             },
             live: function (result) { if (result === 'swapped' && !problems.length) guy.hide(); },
             frame: function () { fit(); },
@@ -1956,6 +1965,7 @@
         function afterEdit() {
             check().then(function (list) {
                 if (list === null || list.length || !auto.checked) return;
+                if (format === 'py') return; // (Python runs when Restart is pressed: loading it takes a moment)
                 if (format === 'html' || !R.update(files)) run();
             });
         }
@@ -1974,7 +1984,7 @@
             if (!edBox.isConnected) return;
             editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 4, useSoftTabs: true, showPrintMargin: false, wrap: wrapPref() });
             FILES[format].forEach(function (k) {
-                var mode = k === 'js' ? 'javascript' : k;
+                var mode = k === 'js' ? 'javascript' : k === 'py' ? 'python' : k;
                 sessions[k] = ace.createEditSession(files[k], 'ace/mode/' + mode);
                 sessions[k].setUseWorker(false); // (Error Guy checks it instead)
                 sessions[k].setUseWrapMode(wrapPref());
@@ -2138,7 +2148,7 @@
             var right = el('div', { 'class': 'cl-tools-r' });
             if (p) right.appendChild(mine ? el('span', { 'class': 'cl-votes', title: 'Votes (you can’t vote for your own program)' }, [svg('up'), String(p.votes)])
                 : el('button', { type: 'button', 'class': 'cl-votes' + (p.voted ? ' on' : ''), title: p.voted ? 'Take your vote back' : 'Vote for this program', 'aria-pressed': String(!!p.voted), onclick: doVote }, [svg('up'), String(p.votes)]));
-            if (format !== 'pjs') right.appendChild(iconBtn('open', 'Open it in a full tab', fullTab));
+            if (format !== 'pjs' && format !== 'py') right.appendChild(iconBtn('open', 'Open it in a full tab', fullTab));
             var gear = iconBtn('gear', 'Settings', function () { settings(gear); });
             right.appendChild(gear);
             toolbar.appendChild(right);
@@ -2245,7 +2255,7 @@
             }
             if (!p) {
                 box.appendChild(el('p', { 'class': 'cl-note', text: 'Error Guy checks your code as you type, and the program waits until he’s happy. To turn him off, put //ignore errors at the top of the code. Loops that run over 2.5 seconds get stopped; to allow them, put //forever loops at the top.' }));
-                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). getImage("...") and getSound("...") use Code Lab’s own pictures and sounds: click inside the quotes to pick one. Click a number in the code for a slider.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). getImage("...") and getSound("...") use Code Lab’s own pictures and sounds: click inside the quotes to pick one. Click a number in the code for a slider.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : format === 'py' ? 'Python, run in your browser by Pyodide. The first run downloads about 10 MB, then it is quick. Press Restart to run it again. It prints text and can ask with input(). There is no drawing or files yet.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
                 return;
             }
             if (p.description) box.appendChild(rich(p.description, 'cl-desc'));
@@ -2756,10 +2766,25 @@
             root.appendChild(sub);
             subpage(sub, pr);
         }
-        var all = el('section', { 'class': 'cl-sec' }, [el('h2', { text: pr.mine ? 'Your programs' : 'Programs' })]);
+        // [2026-12-19] the list can be sorted: newest first, or most votes first
+        var psort = qs().get('psort') === 'votes' ? 'votes' : 'recent';
+        var all = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h2', { text: pr.mine ? 'Your programs' : 'Programs' }),
+            el('div', { 'class': 'cl-tabs', role: 'tablist' }, [['recent', 'Recent'], ['votes', 'Top voted']].map(function (t) {
+                return el('button', { type: 'button', role: 'tab', 'aria-selected': String(psort === t[0]), 'class': 'cl-tab' + (psort === t[0] ? ' on' : ''), text: t[1], onclick: function () {
+                    var u = new URL(location.href);
+                    if (t[0] === 'votes') u.searchParams.set('psort', 'votes'); else u.searchParams.delete('psort');
+                    history.replaceState(null, '', u.pathname + u.search + u.hash);
+                    var q = all.querySelector('.cl-grid'), f = all.querySelector('.cl-more-wait'), e = all.querySelector('.cl-empty');
+                    [q, f, e].forEach(function (x) { if (x) x.remove(); });
+                    all.querySelectorAll('.cl-tab').forEach(function (b) { var on = b.textContent === t[1]; b.className = 'cl-tab' + (on ? ' on' : ''); b.setAttribute('aria-selected', String(on)); });
+                    psort = t[0];
+                    listInto(all, byPath, 'No programs yet.');
+                } });
+            }))])]);
         if (pr.mine) all.appendChild(el('p', { 'class': 'cl-note', text: 'Hidden ones too: only people with the link can open those.' }));
         root.appendChild(all);
-        listInto(all, function (pg) { return '/lab/by?id=' + pr.id + '&page=' + pg; }, 'No programs yet.');
+        function byPath(pg) { return '/lab/by?id=' + pr.id + '&page=' + pg + (psort === 'votes' ? '&sort=votes' : ''); }
+        listInto(all, byPath, 'No programs yet.');
         if (location.hash === '#sub' && sub) sub.scrollIntoView();
     }
     // [2026-12-17] a picture from the device, as a 256 x 256 JPEG (the middle square of it), small

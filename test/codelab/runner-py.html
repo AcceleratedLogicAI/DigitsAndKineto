@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- [2026-12-19] CODE LAB: RUNNER FOR PYTHON PROGRAMS (beta, /test only).
+<!-- [2026-12-19] CODE LAB: RUNNER FOR PYTHON PROGRAMS (Pyodide, in a worker).
      Like runner.html, this page is put in an <iframe sandbox="allow-scripts"> by codelab.js (an origin of its own:
      no D&K key, no Code Lab storage, nothing of the website) and gets the program with a postMessage from Code Lab.
      Python itself is Pyodide (CPython compiled to WebAssembly), loaded from jsDelivr, pinned to one version. It runs in a Web
      Worker made here, so a program that never ends only ever freezes the worker: Restart throws it away. The page's
      policy lets it fetch from jsDelivr only (Pyodide's own files) and nowhere else. Programs print text only:
-     there's no input(), no drawing and no files (what it prints is shown here). -->
+     input() asks in a box here; there's no drawing and no files (what it prints is shown here). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; worker-src blob:; connect-src https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
 <title>Code Lab Python runner</title>
 <style>
@@ -30,10 +30,10 @@ body.bad #dot { background: #fd3a40; }
 <script>
 (function () {
     'use strict';
-    var up = parent, nonce = '', started = false, worker = null;
+    var up = parent, nonce = '', started = false, worker = null, slow = 0, ranYet = false;
     // Pyodide, pinned (never an unversioned address)
     var BASE = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
-    var MAX_LINES = 3000, lines = 0, capped = false;
+    var MAX_LINES = 3000, lines = 0, capped = false, tx = [];
     var out = document.getElementById('out'), st = document.getElementById('st');
     function post(type, extra) { var m = extra || {}; m.type = type; m.nonce = nonce; try { up.postMessage(m, '*'); } catch (e) {} }
     function status(t, cls) { st.textContent = t; document.body.className = cls || ''; }
@@ -43,6 +43,7 @@ body.bad #dot { background: #fd3a40; }
             return;
         }
         lines++;
+        if (tx.length < 40) tx.push({ t: text, e: cls === 'e' });
         var d = document.createElement('div');
         if (cls) d.className = cls;
         d.textContent = text;
@@ -52,16 +53,67 @@ body.bad #dot { background: #fd3a40; }
 
     // the worker's code (as text: it becomes a blob). Python's input() can't wait for the person here, so it says so
     function workerCode() {
+        // input(): a worker can't stop and wait for a person, so the program is rewritten a little before it runs:
+        // every input() becomes "await" of a question box, and every function of the program that asks (or calls one that asks)
+        // becomes an async function that is awaited where it is called. (Line numbers stay the same.)
         var PRE = [
-            'import builtins',
-            'def _no_input(prompt=""):',
-            '    raise RuntimeError("input() does not work in Code Lab yet. Put the values you need into variables instead.")',
-            'builtins.input = _no_input'
+            'import ast, builtins, js',
+            'async def _ainput(prompt=""):',
+            '    return str(await js._dkinput(str(prompt)))',
+            'def _own(fn):',
+            '    st = list(fn.body)',
+            '    while st:',
+            '        n = st.pop()',
+            '        yield n',
+            '        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)): continue',
+            '        st.extend(ast.iter_child_nodes(n))',
+            'def _asks(call, names):',
+            '    f = call.func',
+            '    if isinstance(f, ast.Name): return f.id == "input" or f.id in names',
+            '    return isinstance(f, ast.Attribute) and f.attr in names',
+            'class _Tx(ast.NodeTransformer):',
+            '    def __init__(self, names): self.names = names',
+            '    def visit_Call(self, n):',
+            '        self.generic_visit(n)',
+            '        if _asks(n, self.names):',
+            '            if isinstance(n.func, ast.Name) and n.func.id == "input": n.func = ast.copy_location(ast.Name(id="_ainput", ctx=ast.Load()), n.func)',
+            '            return ast.copy_location(ast.Await(value=n), n)',
+            '        return n',
+            '    def visit_FunctionDef(self, n):',
+            '        self.generic_visit(n)',
+            '        if n.name in self.names:',
+            '            m = ast.AsyncFunctionDef(name=n.name, args=n.args, body=n.body, decorator_list=n.decorator_list, returns=n.returns, type_comment=None, type_params=getattr(n, "type_params", []))',
+            '            return ast.copy_location(m, n)',
+            '        return n',
+            'async def _dkrun(src):',
+            '    tree = ast.parse(src, "main.py")',
+            '    if "input" in src:',
+            '        try:',
+            '            fns = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and not n.name.startswith("__")]',
+            '            names = set(); more = True',
+            '            while more:',
+            '                more = False',
+            '                for f in fns:',
+            '                    if f.name not in names and any(isinstance(c, ast.Call) and _asks(c, names) for c in _own(f)):',
+            '                        names.add(f.name); more = True',
+            '            t2 = _Tx(names).visit(tree)',
+            '            ast.fix_missing_locations(t2)',
+            '            compile(t2, "main.py", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)',
+            '            tree = t2',
+            '        except Exception:',
+            '            tree = ast.parse(src, "main.py")',
+            '    code = compile(tree, "main.py", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)',
+            '    g = {"__name__": "__main__", "__builtins__": builtins, "_ainput": _ainput}',
+            '    r = eval(code, g)',
+            '    if r is not None: await r'
         ].join('\n');
+        var waiting = null;
+        self._dkinput = function (p) { return new Promise(function (res) { waiting = res; postMessage({ k: 'input', p: p }); }); };
         var sent = 0, LIMIT = 6000;
         function say(k, t) { if (sent < LIMIT) { sent++; postMessage({ k: k, t: t }); } else if (sent === LIMIT) { sent++; postMessage({ k: 'cap' }); } }
         self.onmessage = function (e) {
             var d = e.data;
+            if (d.k === 'in') { var w = waiting; waiting = null; if (w) w(String(d.t)); return; }
             (async function () {
                 try {
                     postMessage({ k: 'load' });
@@ -70,8 +122,9 @@ body.bad #dot { background: #fd3a40; }
                     py.setStdout({ batched: function (s) { say('out', s); } });
                     py.setStderr({ batched: function (s) { say('err', s); } });
                     py.runPython(PRE);
+                    py.globals.set('_src', d.code);
                     postMessage({ k: 'run' });
-                    await py.runPythonAsync(d.code, { filename: 'main.py' });
+                    await py.runPythonAsync('await _dkrun(_src)');
                     postMessage({ k: 'done' });
                 } catch (err) {
                     postMessage({ k: 'fail', m: String(err && err.message || err) });
@@ -83,23 +136,69 @@ body.bad #dot { background: #fd3a40; }
     function start(code) {
         var src = '(' + workerCode.toString() + ')();';
         var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-        status('Loading Python (about 10 MB the first time, then it is quick)\u2026', 'run');
+        status('Starting Python\u2026', 'run');
+        slow = setTimeout(function () { if (!ranYet) status('Downloading Python (about 10 MB the first time, then it is quick)\u2026', 'run'); }, 2500);
         try { worker = new Worker(url); } catch (err) { status('Python could not start here.', 'bad'); post('error', { message: 'Python could not start in this browser (' + (err && err.message || err) + ').', line: 0, file: 'js', runtime: true }); return; }
         worker.onmessage = function (e) {
             var d = e.data || {};
             if (d.k === 'out') add(String(d.t));
             else if (d.k === 'err') add(String(d.t), 'e');
-            else if (d.k === 'load') status('Loading Python (about 10 MB the first time, then it is quick)\u2026', 'run');
-            else if (d.k === 'run') status('Running\u2026', 'run');
+            else if (d.k === 'load') { if (!ranYet) status('Starting Python\u2026', 'run'); }
+            else if (d.k === 'run') { ranYet = true; clearTimeout(slow); status('Running\u2026', 'run'); }
             else if (d.k === 'done') status('Finished. Press Restart to run it again.', '');
+            else if (d.k === 'input') ask(String(d.p || ''));
             else if (d.k === 'cap') add('That is a lot of output, so the rest is not shown.', 'n');
             else if (d.k === 'fail') fail(String(d.m || ''));
         };
         worker.onerror = function (e) { fail(String(e && e.message || 'Python stopped.')); };
         worker.postMessage({ base: BASE, code: code });
     }
+    // a question from input(): the question and a box to type the answer in (Enter sends it)
+    function ask(p) {
+        status('Waiting for you to type an answer\u2026', 'run');
+        var row = document.createElement('div'), q = document.createElement('span'), box = document.createElement('input');
+        q.textContent = p;
+        box.type = 'text'; box.autocomplete = 'off'; box.spellcheck = false; box.setAttribute('aria-label', p || 'Your answer');
+        box.style.cssText = 'font: inherit; color: #fff; background: #1e2233; border: 1px solid #3a4160; border-radius: 4px; padding: 0 6px; margin-left: 4px; width: min(60%, 26em)';
+        row.appendChild(q); row.appendChild(box);
+        out.appendChild(row);
+        out.scrollTop = out.scrollHeight;
+        box.focus();
+        box.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            var v = box.value;
+            row.textContent = p + v;
+            if (tx.length < 40) tx.push({ t: p + v, e: false });
+            status('Running\u2026', 'run');
+            if (worker) worker.postMessage({ k: 'in', t: v });
+        });
+    }
+    // the thumbnail: what it printed, as a small picture (250 x 250, a JPEG)
+    function shotUrl() {
+        if (!tx.length) return '';
+        try {
+            var c = document.createElement('canvas'), g;
+            c.width = c.height = 250;
+            g = c.getContext('2d');
+            g.fillStyle = '#14161f'; g.fillRect(0, 0, 250, 250);
+            g.fillStyle = '#3fd94a'; g.fillRect(0, 0, 250, 22);
+            g.fillStyle = '#0b2a0e'; g.font = 'bold 13px sans-serif'; g.fillText('Python', 8, 15);
+            g.font = '14px monospace';
+            for (var i = 0; i < tx.length && i < 14; i++) {
+                g.fillStyle = tx[i].e ? '#ff8a8f' : '#e8ebf5';
+                var t = tx[i].t.replace(/\t/g, '  ');
+                g.fillText(t.length > 28 ? t.slice(0, 27) + '\u2026' : t, 8, 42 + i * 15.5);
+            }
+            var q = 0.8, u = c.toDataURL('image/jpeg', q);
+            while (u.length > 78000 && q > 0.2) { q -= 0.15; u = c.toDataURL('image/jpeg', q); }
+            return u;
+        } catch (e) { return ''; }
+    }
+
     // a Python error: the last "File main.py, line N" in the traceback is the line, the last line of it is what went wrong
     function fail(text) {
+        clearTimeout(slow);
         var all = String(text).replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); });
         var line = 0, re = /File "main\.py", line (\d+)/g, m;
         while ((m = re.exec(text))) line = +m[1];
@@ -114,7 +213,7 @@ body.bad #dot { background: #fd3a40; }
         if (e.source !== up) return;
         var d = e.data;
         if (!d || typeof d !== 'object') return;
-        if (d.type === 'shot') { if (started && d.nonce === nonce) post('shot', { url: '' }); return; }
+        if (d.type === 'shot') { if (started && d.nonce === nonce) post('shot', { url: shotUrl() }); return; }
         if (d.type === 'update') { if (started && d.nonce === nonce) post('live', { result: 'swapped' }); return; } // (no live changes: Restart runs it again)
         if (d.type !== 'run' || started || typeof d.nonce !== 'string' || !d.files) return;
         started = true;

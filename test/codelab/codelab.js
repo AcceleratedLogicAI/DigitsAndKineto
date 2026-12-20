@@ -573,7 +573,7 @@
         ['pjs', 'ProcessingJS', 'Drawing and animation, as on Khan Academy: draw = function() { ... }'],
         ['p5', 'p5.js', 'The Processing Foundation’s JavaScript library: setup() and draw()'],
         ['html', 'HTML', 'A web page: HTML, CSS and JavaScript'],
-        ['py', 'Python', 'Beta. Basic Python that prints its answers, run in your browser']
+        ['py', 'Python', 'Basic Python: print, input(), loops and functions, run in your browser']
     ];
     function newProgram() {
         dialog('New program', function (box, close) {
@@ -846,7 +846,7 @@
     // runner.html's text, fetched once: each run's frame is made from it (srcdoc) in the sandbox,
     // so it has the same opaque origin as with src=, and no download each run
     var runnerHtml = null;
-    // [2026-12-19] Python (beta) has a runner page of its own: runner-py.html (Pyodide, in a worker)
+    // [2026-12-19] Python has a runner page of its own: runner-py.html (Pyodide, in a worker)
     var runnerPy = null;
     function getRunner(fmt) {
         if (fmt === 'py') {
@@ -1013,7 +1013,7 @@
             js: 'var count = 0;\ndocument.getElementById("go").addEventListener("click", function () {\n    count++;\n    document.getElementById("out").textContent = "Clicked " + count + " times";\n});\n'
         }
     };
-    START.py = { py: '# Python in Code Lab (beta). Press Restart to run it.\n# print() shows its text in the box above. There is no input() or drawing yet.\n\nname = "Code Lab"\nprint("Hello from", name)\n\nfor i in range(1, 6):\n    print(i, "squared is", i * i)\n\ntotal = sum(i * i for i in range(1, 6))\nprint("Together:", total)\n' };
+    START.py = { py: '# Python in Code Lab. Press Restart to run it.\n# print() shows its text in the box above, and input() asks for an answer there.\n\nname = input("What is your name? ")\nprint("Hello,", name)\n\nfor i in range(1, 6):\n    print(i, "squared is", i * i)\n\ntotal = sum(i * i for i in range(1, 6))\nprint("Together:", total)\n' };
     var DRAFT = function (fmt) { return 'dk-codelab-draft-' + fmt; };
     function draft(fmt) { try { var d = JSON.parse(localStorage.getItem(DRAFT(fmt))); return d && typeof d === 'object' ? d : null; } catch (e) { return null; } }
     var SIZES = [400, 500, 600]; // (the usual ones; any whole number from 100 to 1000 works)
@@ -1173,7 +1173,7 @@
             ['Can I bring my Khan Academy programs?', ['Yes. Open one on Khan Academy, copy its code, make a new program here in the same language and paste it in. Plain drawing and logic code usually works as it is. Pictures and sounds that Khan Academy gives you built in (getImage and getSound) come from Code Lab\u2019s own library here, so a few names may need changing. The editor has a picker to help.', 'Please only post programs that are yours, or that you have permission to share, and say so in the top comments if you built on someone else\u2019s work.']],
             ['What is different from Khan Academy?', ['Programs are shared under the MIT license, so anyone can learn from and build on them (with credit). Beyond that:', '\u2022 Subpages: a page for your own news, with Subscribe and Updates, so followers hear when you post something new.', '\u2022 Contests anyone can propose; a moderator checks each one before it opens.', '\u2022 Documentation written by the community, each entry a working program.', '\u2022 Edit a program together with friends, live.', '\u2022 Error Guy, a helper in the editor that explains mistakes in plain words.', '\u2022 Lists never run out: keep scrolling.', '\u2022 Short addresses like /codelab/program/ID, /codelab/subpage/NAME and /codelab/contest/ID.']],
             ['Why is my program a different size?', ['A ProcessingJS program can be any size from 100 to 1000 pixels wide and high: add ?width=600&height=400 to its address, or use the size box in the editor. A p5.js program starts at the size of its window (createCanvas(windowWidth, windowHeight)).']],
-            ['What about Python?', ['Python is in beta: basic programs that print their answers, run in your browser (like Khan Academy, it uses Pyodide). There is no input(), drawing or files yet. Pick Python in New program.']]
+            ['What about Python?', ['Python runs basic programs that print their answers and can ask with input(), run in your browser (like Khan Academy, it uses Pyodide). input() works, and so does print(). There is no drawing or files yet. Pick Python in New program.']]
         ]],
         ['KACL and other places', [
             ['What is KACL (CloverCode), and how is it different?', ['KACL, now called CloverCode, is another community project that grew up around the same time, made by someone else (Arrow) and a different team. We are going separate ways: it has its own accounts, its own servers, its own rules and its own programs, and so do we. Neither one is a copy of the other, and your account and programs on one do not move to the other.', 'It is fine to use both, and we wish them well. We would rather make Code Lab good than argue about who is better.']],
@@ -2302,7 +2302,7 @@
             }
             if (!p) {
                 box.appendChild(el('p', { 'class': 'cl-note', text: 'Error Guy checks your code as you type, and the program waits until he’s happy. To turn him off, put //ignore errors at the top of the code. Loops that run over 2.5 seconds get stopped; to allow them, put //forever loops at the top.' }));
-                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). getImage("...") and getSound("...") use Code Lab’s own pictures and sounds: click inside the quotes to pick one. Click a number in the code for a slider.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : format === 'py' ? 'Python (beta), run in your browser by Pyodide. The first run downloads about 10 MB, then it is quick. Press Restart to run it again. It prints text only: no input(), drawing or files yet.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). getImage("...") and getSound("...") use Code Lab’s own pictures and sounds: click inside the quotes to pick one. Click a number in the code for a slider.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : format === 'py' ? 'Python, run in your browser by Pyodide. The first run downloads about 10 MB, then it is quick. Press Restart to run it again. It prints text and can ask with input(). There is no drawing or files yet.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
                 return;
             }
             if (p.description) box.appendChild(rich(p.description, 'cl-desc'));
@@ -2813,10 +2813,25 @@
             root.appendChild(sub);
             subpage(sub, pr);
         }
-        var all = el('section', { 'class': 'cl-sec' }, [el('h2', { text: pr.mine ? 'Your programs' : 'Programs' })]);
+        // [2026-12-19] the list can be sorted: newest first, or most votes first
+        var psort = qs().get('psort') === 'votes' ? 'votes' : 'recent';
+        var all = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h2', { text: pr.mine ? 'Your programs' : 'Programs' }),
+            el('div', { 'class': 'cl-tabs', role: 'tablist' }, [['recent', 'Recent'], ['votes', 'Top voted']].map(function (t) {
+                return el('button', { type: 'button', role: 'tab', 'aria-selected': String(psort === t[0]), 'class': 'cl-tab' + (psort === t[0] ? ' on' : ''), text: t[1], onclick: function () {
+                    var u = new URL(location.href);
+                    if (t[0] === 'votes') u.searchParams.set('psort', 'votes'); else u.searchParams.delete('psort');
+                    history.replaceState(null, '', u.pathname + u.search + u.hash);
+                    var q = all.querySelector('.cl-grid'), f = all.querySelector('.cl-more-wait'), e = all.querySelector('.cl-empty');
+                    [q, f, e].forEach(function (x) { if (x) x.remove(); });
+                    all.querySelectorAll('.cl-tab').forEach(function (b) { var on = b.textContent === t[1]; b.className = 'cl-tab' + (on ? ' on' : ''); b.setAttribute('aria-selected', String(on)); });
+                    psort = t[0];
+                    listInto(all, byPath, 'No programs yet.');
+                } });
+            }))])]);
         if (pr.mine) all.appendChild(el('p', { 'class': 'cl-note', text: 'Hidden ones too: only people with the link can open those.' }));
         root.appendChild(all);
-        listInto(all, function (pg) { return '/lab/by?id=' + pr.id + '&page=' + pg; }, 'No programs yet.');
+        function byPath(pg) { return '/lab/by?id=' + pr.id + '&page=' + pg + (psort === 'votes' ? '&sort=votes' : ''); }
+        listInto(all, byPath, 'No programs yet.');
         if (location.hash === '#sub' && sub) sub.scrollIntoView();
     }
     // [2026-12-17] a picture from the device, as a 256 x 256 JPEG (the middle square of it), small

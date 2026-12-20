@@ -573,3 +573,4 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-place2 .cl-svg { color: #9aa3ad; }
 .cl-place3 .cl-svg { color: #b87333; }
 
+.cl-choice.py { background: linear-gradient(135deg, #2b6cb0, #b7791f); }
