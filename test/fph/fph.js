@@ -144,6 +144,7 @@
         }, 150);
     }
     function loaded() {
+        document.body.classList.add('game-on');
         loadEl.classList.add('done');
         setTimeout(function () { loadEl.style.display = 'none'; }, 600);
         canvas.focus();
@@ -161,7 +162,8 @@
     var KEYS = {
         w: { key: 'w', code: 'KeyW', keyCode: 87 }, a: { key: 'a', code: 'KeyA', keyCode: 65 },
         s: { key: 's', code: 'KeyS', keyCode: 83 }, d: { key: 'd', code: 'KeyD', keyCode: 68 },
-        space: { key: ' ', code: 'Space', keyCode: 32 }
+        space: { key: ' ', code: 'Space', keyCode: 32 },
+        escape: { key: 'Escape', code: 'Escape', keyCode: 27 }
     };
     var down = {};
     function key(name, on) {
@@ -268,6 +270,18 @@
         });
     });
 
+    // the phone pause button: Escape for the game (it pauses and resumes with Escape)
+    var pauseBtn = document.getElementById('fph-pause');
+    if (pauseBtn) {
+        var pressPause = function (e) {
+            e.preventDefault();
+            key('escape', true);
+            setTimeout(function () { key('escape', false); }, 80);
+        };
+        pauseBtn.addEventListener('touchstart', pressPause, { passive: false });
+        pauseBtn.addEventListener('click', pressPause);   // (a touch's click never comes: its touchstart was taken)
+    }
+
     // ---------------------------------------------------------------- phone controls
     // The shared joystick (bottom left) and jump button (bottom right) from the other 3D
     // games (assets/touch-controls.js). A touch anywhere else drags to look around, and a
@@ -286,59 +300,59 @@
             key('s', m.y > DEAD); key('w', m.y < -DEAD);
             requestAnimationFrame(tick);
         })();
-        var tap = null;   // the look touch, to tell a tap (a click) from a drag (a look)
+        // Every touch that isn't on the joystick or the jump button is the mouse for the game:
+        // pressed where the finger goes down, dragged with it, let go where it lifts. So a tap
+        // is a click (the pause button, every menu button), a drag moves a slider, and a drag
+        // over the level turns the camera.
+        function controlsOn() { var r = document.getElementById('dk-touch'); return !!(r && r.classList.contains('on')); }
+        function onControl(x, y) {
+            if (!controlsOn()) return false;
+            var j = document.getElementById('dk-joy'), b = document.getElementById('dk-jump');
+            if (j) { var r = j.getBoundingClientRect(), g = r.width / 2 * 2.1, dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2); if (dx * dx + dy * dy <= g * g) return true; }
+            if (b) { var q = b.getBoundingClientRect(), h = q.width / 2 * 1.35, ex = x - (q.left + q.width / 2), ey = y - (q.top + q.height / 2); if (ex * ex + ey * ey <= h * h) return true; }
+            return false;
+        }
+        var finger = null;   // the touch that is the mouse
         window.DKTouch.init({
             // controls show once the game is loaded; with the bridge, only while playing
             active: function () { return !!unity && (!state.bridge || (state.playing && !state.paused)); },
             ignore: function (el) { return !!(el && el.closest && el.closest('a, button, .dkn-back')); },
-            onJump: function (isDown) { key('space', isDown); },
-            onLook: function (dx, dy) {
-                if (tap) { tap.moved += Math.abs(dx) + Math.abs(dy); }
-                mouse.x += dx; mouse.y += dy;
-                mouseEvent('mousemove', mouse.x, mouse.y, Math.round(dx * 1.6), Math.round(dy * 1.6), 0);
-            }
+            onJump: function (isDown) { key('space', isDown); }
         });
-        // taps on the game's own buttons (menus, pause): while the controls are hidden every
-        // touch is a tap; while playing, a short touch that didn't drag is one
         shield.addEventListener('touchstart', function (e) {
-            var t = e.changedTouches[0];
-            if (!t) return;
-            if (!window.DKTouch.enabled || !document.getElementById('dk-touch') || !document.getElementById('dk-touch').classList.contains('on')) {
+            e.preventDefault();
+            if (finger) return;
+            for (var i = 0; i < e.changedTouches.length; i++) {
+                var t = e.changedTouches[i];
+                if (onControl(t.clientX, t.clientY)) continue;
+                finger = t.identifier;
                 mouse.x = t.clientX; mouse.y = t.clientY;
                 mouseEvent('mousemove', t.clientX, t.clientY, 0, 0, 0);
                 mouseEvent('mousedown', t.clientX, t.clientY, 0, 0, 1);
-                tap = { id: t.identifier, x: t.clientX, y: t.clientY, at: performance.now(), moved: 0, menu: true };
-                e.preventDefault();
                 return;
             }
-            tap = { id: t.identifier, x: t.clientX, y: t.clientY, at: performance.now(), moved: 0, menu: false };
         }, { passive: false });
-        shield.addEventListener('touchend', function (e) {
-            for (var i = 0; i < e.changedTouches.length; i++) {
-                var t = e.changedTouches[i];
-                if (!tap || t.identifier !== tap.id) continue;
-                if (tap.menu) {
-                    mouseEvent('mouseup', t.clientX, t.clientY, 0, 0, 0);
-                    canvas.dispatchEvent(new MouseEvent('click', { clientX: t.clientX, clientY: t.clientY, bubbles: true }));
-                } else if (tap.moved < 12 && performance.now() - tap.at < 350) {
-                    mouseEvent('mousemove', t.clientX, t.clientY, 0, 0, 0);   // (the game reads where the pointer is)
-                    mouse.x = t.clientX; mouse.y = t.clientY;
-                    mouseEvent('mousedown', t.clientX, t.clientY, 0, 0, 1);
-                    setTimeout(function () { mouseEvent('mouseup', t.clientX, t.clientY, 0, 0, 0); }, 60);
-                }
-                tap = null;
-            }
-        });
         shield.addEventListener('touchmove', function (e) {
-            if (!tap || !tap.menu) return;
+            e.preventDefault();
             for (var i = 0; i < e.changedTouches.length; i++) {
                 var t = e.changedTouches[i];
-                if (t.identifier !== tap.id) continue;
+                if (t.identifier !== finger) continue;
                 var dx = t.clientX - mouse.x, dy = t.clientY - mouse.y;
                 mouse.x = t.clientX; mouse.y = t.clientY;
-                mouseEvent('mousemove', t.clientX, t.clientY, dx, dy, 1);   // (sliders in the settings)
+                // (the camera turns a little faster than the finger, like the other 3D games)
+                mouseEvent('mousemove', t.clientX, t.clientY, Math.round(dx * 1.6), Math.round(dy * 1.6), 1);
             }
-            e.preventDefault();
         }, { passive: false });
+        function lift(e) {
+            for (var i = 0; i < e.changedTouches.length; i++) {
+                var t = e.changedTouches[i];
+                if (t.identifier !== finger) continue;
+                finger = null;
+                mouseEvent('mouseup', t.clientX, t.clientY, 0, 0, 0);
+                canvas.dispatchEvent(new MouseEvent('click', { clientX: t.clientX, clientY: t.clientY, bubbles: true }));
+            }
+        }
+        shield.addEventListener('touchend', lift);
+        shield.addEventListener('touchcancel', lift);
     }
 })();
