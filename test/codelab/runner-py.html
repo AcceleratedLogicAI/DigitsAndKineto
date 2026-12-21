@@ -172,10 +172,27 @@ body.bad #dot { background: #fd3a40; }
         self._dkinput = function (p) { return new Promise(function (res) { waiting = res; postMessage({ k: 'input', p: p }); }); };
         var sent = 0, LIMIT = 6000;
         function say(k, t) { if (sent < LIMIT) { sent++; postMessage({ k: k, t: t }); } else if (sent === LIMIT) { sent++; postMessage({ k: 'cap' }); } }
+        // [2026-12-20] two steps: 'init' loads Python (it can wait, ready, for the program), 'go' runs the program
+        var initP = null;
         self.onmessage = function (e) {
             var d = e.data;
             if (d.k === 'in') { var w = waiting; waiting = null; if (w) w(String(d.t)); return; }
-            (async function () {
+            if (d.k === 'go') {
+                if (!initP) return;
+                initP.then(async function (py) {
+                    try {
+                        postMessage({ k: 'run' });
+                        py.globals.set('_src', d.code);
+                        await py.runPythonAsync('await _dkrun(_src)');
+                        postMessage({ k: 'done' });
+                    } catch (err) {
+                        postMessage({ k: 'fail', m: String(err && err.message || err) });
+                    }
+                }, function () {});
+                return;
+            }
+            if (d.k !== 'init') return;
+            initP = (async function () {
                 try {
                     postMessage({ k: 'load' });
                     // the files sent from Code Lab (if any) answer for the download: fetch() and importScripts() are told about them
@@ -202,36 +219,52 @@ body.bad #dot { background: #fd3a40; }
                     py.setStdout({ batched: function (s) { say('out', s); } });
                     py.setStderr({ batched: function (s) { say('err', s); } });
                     py.runPython(PRE);
-                    py.globals.set('_src', d.code);
-                    postMessage({ k: 'run' });
-                    await py.runPythonAsync('await _dkrun(_src)');
-                    postMessage({ k: 'done' });
+                    postMessage({ k: 'ready' });
+                    return py;
                 } catch (err) {
                     postMessage({ k: 'fail', m: String(err && err.message || err) });
+                    throw err;
                 }
             })();
+            initP.catch(function () {});
         };
     }
 
-    function start(code, pre) {
-        var src = '(' + workerCode.toString() + ')();';
-        var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-        status('Starting Python\u2026', 'run');
-        slow = setTimeout(function () { if (!ranYet) status('Downloading Python (about 10 MB the first time, then it is quick)\u2026', 'run'); }, 2500);
-        try { worker = new Worker(url); } catch (err) { status('Python could not start here.', 'bad'); post('error', { message: 'Python could not start in this browser (' + (err && err.message || err) + ').', line: 0, file: 'js', runtime: true }); return; }
-        worker.onmessage = function (e) {
+    // [2026-12-20] A restart is quick: the next Python is made ready while the program runs (a spare worker with Python already
+    // loaded). Restart stops the old one (so a loop that never ends is stopped), and the spare takes over at once; then another spare is made.
+    var workerUrl = null, warm = null, preKept = null;
+    function spawn(pre) {
+        var w;
+        if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['(' + workerCode.toString() + ')();'], { type: 'text/javascript' }));
+        try { w = new Worker(workerUrl); } catch (err) { return null; }
+        w.onmessage = function (e) {
             var d = e.data || {};
+            if (w !== worker) { if (d.k === 'fail' && w === warm) warm = null; return; }   // (a spare: nothing to show yet)
             if (d.k === 'out') add(String(d.t));
             else if (d.k === 'err') add(String(d.t), 'e');
             else if (d.k === 'load') { if (!ranYet) status('Starting Python\u2026', 'run'); }
-            else if (d.k === 'run') { ranYet = true; clearTimeout(slow); status('Running\u2026', 'run'); }
+            else if (d.k === 'run') {
+                ranYet = true; clearTimeout(slow); status('Running\u2026', 'run');
+                setTimeout(function () { if (!warm && w === worker) warm = spawn(preKept); }, 400);   // (the next spare)
+            }
             else if (d.k === 'done') status('Finished. Press Restart to run it again.', '');
             else if (d.k === 'input') ask(String(d.p || ''));
             else if (d.k === 'cap') add('That is a lot of output, so the rest is not shown.', 'n');
             else if (d.k === 'fail') fail(String(d.m || ''));
         };
-        worker.onerror = function (e) { fail(String(e && e.message || 'Python stopped.')); };
-        worker.postMessage({ base: BASE, code: code, pre: pre || null });
+        w.onerror = function (e) { if (w === worker) fail(String(e && e.message || 'Python stopped.')); else if (w === warm) warm = null; };
+        w.postMessage({ k: 'init', base: BASE, pre: pre || null });
+        return w;
+    }
+    function start(code, pre) {
+        preKept = pre;
+        status('Starting Python\u2026', 'run');
+        slow = setTimeout(function () { if (!ranYet) status('Downloading Python (about 10 MB the first time, then it is quick)\u2026', 'run'); }, 2500);
+        var w = warm; warm = null;
+        if (!w) w = spawn(pre);
+        if (!w) { status('Python could not start here.', 'bad'); post('error', { message: 'Python could not start in this browser.', line: 0, file: 'js', runtime: true }); return; }
+        worker = w;
+        w.postMessage({ k: 'go', code: code });
     }
     // a question from input(): the question and a box to type the answer in (Enter sends it)
     function ask(p) {
@@ -297,6 +330,16 @@ body.bad #dot { background: #fd3a40; }
         if (!d || typeof d !== 'object') return;
         if (d.type === 'shot') { if (started && d.nonce === nonce) post('shot', { url: shotUrl() }); return; }
         if (d.type === 'update') { if (started && d.nonce === nonce) post('live', { result: 'swapped' }); return; } // (no live changes: Restart runs it again)
+        // Restart: the same page again, with a new nonce (the old program is stopped, the screen cleared)
+        if (d.type === 'rerun' && started && typeof d.nonce === 'string' && d.files) {
+            nonce = d.nonce;
+            clearTimeout(slow);
+            if (worker) { var old = worker; worker = null; old.terminate(); }
+            out.textContent = ''; lines = 0; capped = false; tx.length = 0; ranYet = false;
+            sty = { fg: '', bg: '', b: 0, d: 0, i: 0, u: 0, r: 0 };
+            start(String(d.files.py || ''), preKept);
+            return;
+        }
         if (d.type !== 'run' || started || typeof d.nonce !== 'string' || !d.files) return;
         started = true;
         nonce = d.nonce;

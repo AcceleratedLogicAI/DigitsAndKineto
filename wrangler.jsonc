@@ -1,12 +1,12 @@
-// Cloudflare Workers Builds config for math.digitsandkineto.com (until 2026-12-16: alt.digitsandkineto.com).
+// Cloudflare Workers Builds config for learn.digitsandkineto.com (2026-12-20: was math.digitsandkineto.com; before 2026-12-16: alt.digitsandkineto.com).
 // The site is plain static files, so the Worker only serves this folder.
 // Without this file, newer Wrangler versions stop with "Missing entry-point
 // to Worker script or to assets directory" and every deploy fails.
 {
   "name": "digitsandkineto",
   "compatibility_date": "2026-11-24",
-  // ([2026-12-16] the copy's address; the old alt.digitsandkineto.com is removed in Cloudflare's dashboard)
-  "routes": [{ "pattern": "math.digitsandkineto.com", "custom_domain": true }],
+  // ([2026-12-20] the copy's address is learn.digitsandkineto.com; the old math.digitsandkineto.com custom domain is removed in Cloudflare's dashboard)
+  "routes": [{ "pattern": "learn.digitsandkineto.com", "custom_domain": true }],
   "assets": {
     "directory": ".",
     "html_handling": "auto-trailing-slash",

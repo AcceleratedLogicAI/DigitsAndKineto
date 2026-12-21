@@ -970,6 +970,16 @@
         return {
             run: function (files, canvas) {
                 storeFlush();
+                // [2026-12-20] Python: Restart goes to the same page (Python stays loaded there, a spare is ready), not a new one
+                if (format === 'py' && frame && frame.sent && frame.contentWindow && frame.isConnected) {
+                    consoleBox.innerHTML = '';
+                    lines = 0;
+                    nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+                    frame.files = JSON.parse(JSON.stringify(files));
+                    frame.at = Date.now();
+                    frame.contentWindow.postMessage({ type: 'rerun', nonce: nonce, files: frame.files }, '*');
+                    return;
+                }
                 if (frame) frame.remove();
                 consoleBox.innerHTML = '';
                 lines = 0;

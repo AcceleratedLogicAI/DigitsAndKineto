@@ -177,8 +177,8 @@ test('the subscribe endpoint checks origin, age, email and limits', async () => 
         assert.equal(ok.headers.get('access-control-allow-origin'), 'https://digitsandkineto.com');
         assert.deepEqual(await ok.json(), { ok: true, result: 'confirm' });
         assert.deepEqual(t.api.calls.at(-1), ['subscribe', 'fan@example.com', 1]);
-        const alt = await fetch(base + '/subscribe', { method: 'OPTIONS', headers: { Origin: 'https://math.digitsandkineto.com' } });
-        assert.equal(alt.headers.get('access-control-allow-origin'), 'https://math.digitsandkineto.com', 'the math copy of the site');
+        const alt = await fetch(base + '/subscribe', { method: 'OPTIONS', headers: { Origin: 'https://learn.digitsandkineto.com' } });
+        assert.equal(alt.headers.get('access-control-allow-origin'), 'https://learn.digitsandkineto.com', 'the learn copy of the site');
         const bot = await post({ email: 'bot@example.com', age: true, website: 'spam' });
         assert.equal(bot.status, 200);
         assert.equal(t.api.calls.filter(c => c[0] === 'subscribe').length, 1, 'honeypot never reaches Mailrelay');

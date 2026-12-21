@@ -1,4 +1,4 @@
-# Files the math.digitsandkineto.com Worker must not serve (see wrangler.jsonc).
+# Files the learn.digitsandkineto.com Worker must not serve (see wrangler.jsonc).
 .git
 .gitignore
 .assetsignore

@@ -42,8 +42,8 @@ const DEFAULTS = {
     checkMinutes: 10,
     maxPostAgeDays: 3,
     dataDir: process.env.STATE_DIRECTORY || '/var/lib/dk-news',
-    // math.digitsandkineto.com is the Cloudflare copy of the site ([2026-12-16] was alt.digitsandkineto.com).
-    allowedOrigins: ['https://digitsandkineto.com', 'https://www.digitsandkineto.com', 'https://math.digitsandkineto.com']
+    // learn.digitsandkineto.com is the Cloudflare copy of the site ([2026-12-20] was math.digitsandkineto.com; math stays allowed for a while).
+    allowedOrigins: ['https://digitsandkineto.com', 'https://www.digitsandkineto.com', 'https://learn.digitsandkineto.com', 'https://math.digitsandkineto.com']
 };
 
 function loadConfig() {
