@@ -848,11 +848,12 @@
     // [2026-12-19] Python has a runner page of its own: runner-py.html (Pyodide, in a worker)
     var runnerPy = null;
     // [2026-12-20] Pyodide's files, fetched here (an ordinary page, so the browser's cache works) and kept for every run
-    var PYO = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/', pyoFiles = null;
+    var PYO = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/', pyoFiles = null; // (the same version as BASE in runner-py.html)
+    var PYO_NAMES = ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'];
     function pyodideFiles() {
-        if (!pyoFiles) pyoFiles = Promise.all(['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'].map(function (n) {
+        if (!pyoFiles) pyoFiles = Promise.all(PYO_NAMES.map(function (n) {
             return fetch(PYO + n).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); });
-        })).then(function (b) { return { base: PYO, names: ['pyodide.js', 'pyodide.asm.js', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'], bufs: b }; }).catch(function (e) { pyoFiles = null; throw e; });
+        })).then(function (bufs) { return { base: PYO, names: PYO_NAMES, bufs: bufs }; }).catch(function (e) { pyoFiles = null; throw e; });
         return pyoFiles;
     }
     function getRunner(fmt) {
