@@ -402,17 +402,22 @@ body.full.html { display: block; background: #fff; }
         // [2026-12-17] Code Lab's own pictures and sounds (media.js); a name it doesn't have (one
         // of Khan Academy's) gives the closest of ours, and says so once
         var M = window.DKMedia;
+        // [2026-12-20] one picture per name, as on Khan Academy: programs call getImage() in draw(),
+        // and making a new one each time (canvas, redraw, reading its pixels back) lagged them
+        var pics = Object.create(null);
         p.getImage = function (name) {
             if (!M) { once('img', 'Code Lab’s pictures didn’t load: getImage gives a blank image.'); return p.createImage(1, 1, p.ARGB); }
             name = String(name);
             var got = M.imageName(name);
             if (got !== name) once('img:' + name, 'getImage("' + name + '"): Code Lab has its own pictures, so this is "' + got + '". Click inside the quotes in the code to pick one.');
+            if (pics[got]) return pics[got];
             var c = M.canvas(got), im = null;
             try { im = new p.PImage(c); } catch (e) {}
             if (!im || !im.width) {
                 im = p.createImage(c.width, c.height, p.ARGB);
                 try { im.fromImageData(c.getContext('2d').getImageData(0, 0, c.width, c.height)); } catch (e) {}
             }
+            if (!c.__waiting) pics[got] = im; // (art still loading: blank for now, so make it again next time)
             return im;
         };
         p.getSound = function (name) {

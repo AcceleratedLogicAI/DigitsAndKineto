@@ -102,7 +102,7 @@
     // a sprite, as big as fits the picture and in the middle
     function spr(g, k) {
         var s = SPR[k], im = s.img, W = g.canvas.width, H = g.canvas.height;
-        if (!im.complete || !im.naturalWidth) { im.addEventListener('load', function () { g.canvas.__redraw && g.canvas.__redraw(); }, { once: true }); return; }
+        if (!im.complete || !im.naturalWidth) { g.canvas.__waiting = true; im.addEventListener('load', function () { g.canvas.__redraw && g.canvas.__redraw(); }, { once: true }); return; }
         var f = Math.min(W / s.w, H / s.h) * 0.96;
         g.drawImage(im, (W - s.w * f) / 2, (H - s.h * f) / 2, s.w * f, s.h * f);
     }
