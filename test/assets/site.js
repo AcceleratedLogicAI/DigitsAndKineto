@@ -75,7 +75,7 @@
         var box = document.createElement('div');
         box.className = 'site-user';
         header.appendChild(box);
-        var count = 0, open = false;
+        var count = 0, open = false, social = 0; // (social: new messages and friend requests)
         var me = function () {
             if (window.DKScores) return window.DKScores.player;
             try { return JSON.parse(saved('dk.scores.me') || 'null'); } catch (e) { return null; }
@@ -88,13 +88,16 @@
                 return;
             }
             var n = count > 99 ? '99+' : String(count);
+            var all = count + social > 99 ? '99+' : String(count + social);
             box.innerHTML = '<button type="button" class="site-user-btn" aria-haspopup="true" aria-expanded="' + open + '">' +
                 '<span class="site-user-av" aria-hidden="true"></span><span class="site-user-name">' + esc(p.name) + '</span>' +
-                (count ? '<span class="site-user-count" aria-label="' + n + ' new notifications">' + n + '</span>' : '') + '<span class="site-user-caret" aria-hidden="true">\u25BE</span></button>' +
+                (count + social ? '<span class="site-user-count" aria-label="' + all + ' new">' + all + '</span>' : '') + '<span class="site-user-caret" aria-hidden="true">\u25BE</span></button>' +
                 (open ? '<div class="site-user-menu" role="menu">' +
-                    '<a role="menuitem" href="' + root + 'profile/' + encodeURIComponent(p.name) + '">My profile</a>' +
+                    '<a role="menuitem" href="' + root + 'account/">Account</a>' +
+                    '<a role="menuitem" href="' + root + 'account/#friends">Friends and messages' + (social ? ' <b>' + social + '</b>' : '') + '</a>' +
+                    '<a role="menuitem" href="' + root + 'profile/' + encodeURIComponent(p.name) + '">My Code Lab profile</a>' +
                     '<a role="menuitem" href="' + root + 'codelab/?notes=1">Notifications' + (count ? ' <b>' + n + '</b>' : '') + '</a>' +
-                    '<a role="menuitem" href="' + root + 'codelab/">Community programs</a></div>' : ''); // ([2026-12-17] no Account here: it and the profile will become one)
+                    '<a role="menuitem" href="' + root + 'codelab/">Community programs</a></div>' : '');
             box.querySelector('button').addEventListener('click', function () { open = !open; draw(); });
         }
         document.addEventListener('mousedown', function (e) { if (open && !box.contains(e.target)) { open = false; draw(); } });
@@ -104,12 +107,15 @@
             if (!me() || !key || document.hidden) return;
             var get = window.DKScores ? window.DKScores.call('/lab/notes/count') : fetch((saved('dk.scores.api') || API0) + '/api/lab/notes/count', { headers: { 'X-DK-Key': key }, cache: 'no-store' }).then(function (r) { return r.json(); });
             get.then(function (j) { var n = Number(j && j.unseen) || 0; if (n !== count) { count = n; draw(); } }, function () {});
+            if (window.DKScores) window.DKScores.call('/social/unread').then(socialNow, function () {});
         }
+        function socialNow(j) { var n = (Number(j && j.unread) || 0) + (Number(j && j.waiting) || 0); if (n !== social) { social = n; draw(); } }
+        window.addEventListener('dk-social', function (e) { socialNow(e.detail); });
         draw();
         // (after the page's other scripts: DKScores, if it has it)
         var start = function () {
             draw();
-            if (window.DKScores) window.DKScores.on(function () { count = 0; draw(); poll(); });
+            if (window.DKScores) window.DKScores.on(function () { count = 0; social = 0; draw(); poll(); });
             poll();
             setInterval(poll, 90000);
             document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });

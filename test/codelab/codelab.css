@@ -108,7 +108,9 @@ button, input, select, textarea { font-family: inherit; }
 .cl-home img { width: 24px; height: 24px; display: block; }
 @media (max-width: 760px) {
     .cl-top-in { height: auto; flex-wrap: wrap; padding-top: 8px; padding-bottom: 6px; row-gap: 4px; }
-    .cl-nav { order: 3; width: 100%; }
+    /* [2026-12-20] phones: the links wrap (they made every page 480px wide, so it was cut off) */
+    .cl-nav { order: 3; width: 100%; flex-wrap: wrap; gap: 0 2px; }
+    .cl-nav a { padding: 7px 8px; font-size: 14px; }
     .cl-brand { margin-right: 0; }
     .cl-top .cl-new-btn .lbl, .cl-me .nmx { display: none; }
 }
@@ -590,3 +592,10 @@ a.cl-doc:hover { border-color: var(--accent); }
 /* [2026-12-20] the account, on your own profile */
 .cl-acct > summary { cursor: pointer; font-weight: 800; font-size: 18px; padding: 6px 0; }
 .cl-acct[open] > summary { margin-bottom: 10px; }
+
+/* [2026-12-20] iPhones zoom in when you tap a box whose text is under 16px (the code editor's
+   hidden one too), and stay zoomed: 16px on touch screens */
+@media (pointer: coarse) {
+    .ace_editor .ace_text-input { font-size: 16px !important; }
+    body input:not([type=checkbox]):not([type=radio]):not([type=range]), body textarea, body select { font-size: 16px !important; }
+}

@@ -989,7 +989,43 @@
     }
 
     // ---------------- Reports (Digitsofpi and Kineto) ----------------
+    // [2026-12-20] reported direct messages (scores-friends.js): nobody is banned from here
+    // by itself; Remove takes their reported messages out of the chat
+    function messageReports() {
+        var box = el('div', 'adm-box');
+        pane.appendChild(box);
+        box.appendChild(el('h3', '', 'Reported messages'));
+        var list = el('div', '');
+        box.appendChild(list);
+        var load = function () {
+            adm('/social/reports').then(function (j) {
+                list.innerHTML = '';
+                if (!j.open.length && !j.done.length) { list.appendChild(el('p', 'adm-empty', 'No message reports.')); return; }
+                j.open.concat(j.done).forEach(function (v) {
+                    var card = el('div', 'adm-reset');
+                    card.appendChild(el('h3', '', esc(v.of) + ' <span class="adm-tag">' + esc(v.reason) + '</span>' + (v.done ? ' <span class="adm-tag">' + esc(v.done.action) + '</span>' : '')));
+                    card.appendChild(el('p', 'adm-small', 'Reported by <b>' + esc(v.by) + '</b> ' + esc(when(v.at)) + (v.done ? ' · ' + esc(v.done.action) + ' by ' + esc(v.done.by) : '')));
+                    var said = el('div', 'adm-said');
+                    v.msgs.forEach(function (m) { said.appendChild(el('p', m.from === v.of ? 'adm-them' + (m.id === v.msg ? ' on' : '') : '', '<b>' + esc(m.from) + ':</b> ' + esc(m.x))); });
+                    if (!v.msgs.length) said.appendChild(el('p', 'adm-empty', 'No messages came with this report.'));
+                    card.appendChild(said);
+                    var act = el('div', 'adm-row');
+                    var decide = function (action) { return function () { adm('/social/report', { id: v.id, action: action }).then(load, function (e) { note(box, errText(e), true); }); }; };
+                    if (v.done) act.appendChild(button('Reopen', '', decide('reopen')));
+                    else {
+                        act.appendChild(sureButton(v.msg ? 'Remove that message' : 'Remove their messages', 'no', decide('delete')));
+                        act.appendChild(button('Dismiss', '', decide('dismiss')));
+                    }
+                    card.appendChild(act);
+                    list.appendChild(card);
+                });
+            }, function (e) { note(box, errText(e), true); });
+        };
+        load();
+        timers.push(setInterval(function () { if (tab === 'reports' && !document.hidden) load(); }, 60000));
+    }
     function reportsTab() {
+        messageReports();
         var box = el('div', 'adm-box');
         pane.appendChild(box);
         box.appendChild(el('p', 'adm-small', 'A player typed <b>/report NAME</b> in DASH Parkour: the chat as the reporter saw it, everyone&rsquo;s lines in order, as typed (no ###). The reported player&rsquo;s lines are highlighted: tap the ones that break the rules to mark them, and a Temp ban or Ban shows the marked lines to that player in their ban box (nothing marked: it just says an admin banned them). Either one also takes them out of the party they&rsquo;re in. Temp ban locks their account for the seconds you give (times kept). Ban takes their D&amp;K account and its times, and nobody can use that username again.'));

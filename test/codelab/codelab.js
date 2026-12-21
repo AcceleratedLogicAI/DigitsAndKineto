@@ -253,6 +253,7 @@
                     m.appendChild(el('div', { 'class': 'cl-mhead' }, [avatar(me, 34), el('div', {}, [el('div', { text: me.name, style: 'font-weight:800;overflow:hidden;text-overflow:ellipsis' }), el('div', { 'class': 'u', text: 'Signed in' })])]));
                     m.appendChild(el('hr'));
                     m.appendChild(menuLink('My profile and account', profileUrl(me.name), 'user'));
+                    m.appendChild(menuLink('Friends and messages', profileUrl(me.name) + '#friends', 'user'));
                     m.appendChild(menuLink('My subpage', profileUrl(me.name) + '#sub', 'news'));
                     m.appendChild(el('button', { type: 'button', role: 'menuitem', 'class': 'cl-mi', onclick: function () { close(); var b = topBox.querySelector('.cl-icon[aria-haspopup]'); if (b) notesMenu(b); } }, [svg('bell'), 'Notifications', noteCount ? el('b', { text: n }) : null]));
                     m.appendChild(el('hr'));
@@ -947,7 +948,7 @@
                 frame.sent = true;
                 var go = function (py) {
                     if (!frame || !frame.contentWindow) return;
-                    frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.allow || [], store: on.storeKey ? storeGet(on.storeKey()) : {}, py: py || null }, '*');
+                    frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.okAssets || [], store: on.storeKey ? storeGet(on.storeKey()) : {}, py: py || null }, '*');
                 };
                 // Python: Pyodide's files come from here, kept in memory, so a run doesn't download them again (the sandboxed frame has no cache of its own)
                 if (format === 'py') pyodideFiles().then(go, function () { go(null); }); else go(null);
@@ -1002,8 +1003,8 @@
                 Promise.all([getRunner(format), format === 'html' ? loadAssets() : null]).then(function (x) {
                     var html = x[0];
                     if (frame !== f) return;
-                    if (format === 'html') f.allow = allowFor(f.files);
-                    f.srcdoc = format === 'html' ? withAllow(html, f.allow) : html;
+                    if (format === 'html') f.okAssets = allowFor(f.files); // (not f.allow: an iframe has one of its own, a string)
+                    f.srcdoc = format === 'html' ? withAllow(html, f.okAssets) : html;
                     holder.appendChild(f);
                     if (on.frame) on.frame(f);
                 }, function (e) { log(errText(e), 'err'); });
@@ -2879,6 +2880,20 @@
             acctForm = S.accountForm(host);
             if (location.hash === '#account') acct.open = true;
         }
+        // [2026-12-20] friends and messages (assets/dk-friends.js), here so you stay in Code Lab:
+        // on your own profile the whole list, on someone else's "Add friend" or "Message"
+        if (signedIn()) {
+            var frHost = el('div', {});
+            if (pr.mine) {
+                var fr = el('details', { 'class': 'cl-sec cl-acct', id: 'friends' }, [el('summary', { text: 'Friends and messages' }), frHost]);
+                root.appendChild(fr);
+                if (location.hash === '#friends') fr.open = true;
+                friendsJs(function () { window.DKFriends.panel(frHost, { profileUrl: profileUrl }); if (location.hash === '#friends') fr.scrollIntoView(); });
+            } else {
+                root.appendChild(frHost);
+                friendsJs(function () { window.DKFriends.profile(frHost, pr.name, { profileUrl: profileUrl }); });
+            }
+        }
         // pinned
         if (pr.pins.length || pr.mine) {
             var pins = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h2', { text: 'Pinned' }), pr.mine ? btn('Choose pinned programs', 'small', function () { choosePins(pr); }) : null])]);
@@ -2914,6 +2929,17 @@
         if (location.hash === '#sub' && sub) sub.scrollIntoView();
     }
     var acctForm = null;
+    function friendsJs(then) {
+        if (window.DKFriends) return then();
+        var s = document.createElement('script');
+        s.src = SITE + 'assets/dk-friends.js';
+        s.onload = then;
+        document.head.appendChild(s);
+    }
+    window.addEventListener('hashchange', function () {
+        var d = (location.hash === '#friends' || location.hash === '#account') && document.getElementById(location.hash.slice(1));
+        if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView(); }
+    });
     // [2026-12-17] a picture from the device, as a 256 x 256 JPEG (the middle square of it), small
     // enough to send (60 KB at most)
     function squareJpeg(file) {

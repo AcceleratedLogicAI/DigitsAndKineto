@@ -47,3 +47,6 @@
 .acct-review .acct-err { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: #ff8a7a; }
 .acct-review .acct-ok { color: #8be59a; }
 .acct-review a { color: #b9bdcc; font-size: 12px; }
+
+/* [2026-12-20] very small phones: the title fits without its speed lines */
+@media (max-width: 340px) { .outline-title .lines { display: none; } }

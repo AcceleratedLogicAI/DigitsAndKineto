@@ -946,7 +946,7 @@
                 frame.sent = true;
                 var go = function (py) {
                     if (!frame || !frame.contentWindow) return;
-                    frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.allow || [], store: on.storeKey ? storeGet(on.storeKey()) : {}, py: py || null }, '*');
+                    frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.okAssets || [], store: on.storeKey ? storeGet(on.storeKey()) : {}, py: py || null }, '*');
                 };
                 // Python: Pyodide's files come from here, kept in memory, so a run doesn't download them again (the sandboxed frame has no cache of its own)
                 if (format === 'py') pyodideFiles().then(go, function () { go(null); }); else go(null);
@@ -1001,8 +1001,8 @@
                 Promise.all([getRunner(format), format === 'html' ? loadAssets() : null]).then(function (x) {
                     var html = x[0];
                     if (frame !== f) return;
-                    if (format === 'html') f.allow = allowFor(f.files);
-                    f.srcdoc = format === 'html' ? withAllow(html, f.allow) : html;
+                    if (format === 'html') f.okAssets = allowFor(f.files); // (not f.allow: an iframe has one of its own, a string)
+                    f.srcdoc = format === 'html' ? withAllow(html, f.okAssets) : html;
                     holder.appendChild(f);
                     if (on.frame) on.frame(f);
                 }, function (e) { log(errText(e), 'err'); });

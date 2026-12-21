@@ -47,3 +47,22 @@
 .acct-review .acct-err { min-height: 18px; margin: 10px 0 0; font-size: 13px; color: #ff8a7a; }
 .acct-review .acct-ok { color: #8be59a; }
 .acct-review a { color: #b9bdcc; font-size: 12px; }
+
+/* ---- signed in: who you are, best places, friends and messages, settings ---- */
+.acct.is-in { width: min(560px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.acct-card { padding: 16px 18px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--surface-solid); min-width: 0; }
+.acct-card[hidden], .acct-soon[hidden] { display: none; }
+.acct-card h2 { margin: 0 0 8px; font: 700 1.2rem var(--font-head); overflow-wrap: anywhere; }
+.acct-card h3 { margin: 0 0 8px; font: 700 0.95rem var(--font-head); color: var(--text-2); }
+.acct-me { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.acct-me h2 { margin: 0; }
+.acct-me a, .acct-places a { color: inherit; }
+.acct-places { list-style: none; margin: 0; padding: 0; }
+.acct-places li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 0; font-size: 0.95rem; }
+.acct-places b { min-width: 2.6em; }
+.acct-places span { margin-left: auto; color: var(--text-2); }
+.acct-set summary { cursor: pointer; font: 700 1.05rem var(--font-head); }
+.acct-set[open] summary { margin-bottom: 12px; }
+
+/* [2026-12-20] very small phones: the title fits without its speed lines */
+@media (max-width: 340px) { .outline-title .lines { display: none; } }
