@@ -27516,6 +27516,19 @@ function program() {
   SAVE_TEMPLATE_X.mpModes = 0;
   var SaveX = makeSaveSystem(SAVE_TEMPLATE_X);
   var mpModesPlayed = 0; // [v1.10] (bits as above)
+  // [v1.14] The 1.14 layout ("uuuuu..."): the 1.10 layout plus "holiday", the holiday event's
+  // progress in one number. This game doesn't run the event: it keeps the number as it came
+  // in a save code and puts it back in the codes it makes. (A "uuuu" code's body never starts
+  // with "u", as above.) Older codes still load.
+  var SAVE_TEMPLATE_Y = {};
+  for (var KeyY in SAVE_TEMPLATE_X) {
+    if (SAVE_TEMPLATE_X.hasOwnProperty(KeyY)) {
+      SAVE_TEMPLATE_Y[KeyY] = SAVE_TEMPLATE_X[KeyY];
+    }
+  }
+  SAVE_TEMPLATE_Y.holiday = 0;
+  var SaveY = makeSaveSystem(SAVE_TEMPLATE_Y);
+  var holSaveCarry = 0; // [v1.14] (the holiday number, kept as it came)
   achievementStates.fullHouse = false; // [v1.10] (after the older layouts: saved in mpModes)
   // Read either kind of code; null if it isn't one.
   var savedPlayerName = "";
@@ -27523,6 +27536,9 @@ function program() {
     str = String(str || "").replace(/^\s+|\s+$/g, "");
     if (!str) {
       return null;
+    }
+    if (str.slice(0, 5) === "uuuuu") {
+      return SaveY.load(str.slice(5)); // [v1.14]
     }
     if (str.slice(0, 4) === "uuuu") {
       return SaveX.load(str.slice(4)); // [v1.10]
@@ -28139,12 +28155,13 @@ function program() {
     data.speedruns = packTimes(levelTimes);
     data.mpModes = (mpModesPlayed & 15) + (achievementStates.fullHouse ? 16 : 0); // [v1.10]
     delete data.fullHouse; // (in mpModes)
+    data.holiday = holSaveCarry; // [v1.14]
     return data;
   };
   var generateSaveString = function generateSaveString() {
     var dataToPack = exportLiveGlobalsToObj();
     dataToPack.playerName = savePlayerName();
-    return "uuuu" + SaveX.save(dataToPack); // [v1.10] (the newest layout)
+    return "uuuuu" + SaveY.save(dataToPack); // [v1.14] (the newest layout)
   };
   var applyLoadedDataToGlobals = function applyLoadedDataToGlobals(data) {
     if (data === null || data === undefined) {
@@ -28221,6 +28238,9 @@ function program() {
       try {
         window.localStorage.setItem("dashparkour-mp-name", data.playerName);
       } catch (e) {}
+    }
+    if (typeof data.holiday === "number") {
+      holSaveCarry = data.holiday; // [v1.14] (a code from before 1.14 leaves it as it is)
     }
     syncSkinAndAchievementStates();
     holSkinsOwned(); // [HOLIDAY 2026] (Santa Dash: not from the save)
@@ -48228,6 +48248,19 @@ function program() {
     mpModesPlayed |= mpm & 15;
     if (mpm & 16) {
       achievementStates.fullHouse = true;
+    }
+    if (typeof d.holiday === "number") {
+      // [v1.14] (the holiday event's progress either one has: its bits together)
+      var hA = holSaveCarry,
+        hB = Math.max(0, Math.floor(d.holiday)),
+        hN = 0;
+      for (var hb = 0; hb < 22; hb++) {
+        var hp = Math.pow(2, hb);
+        if (Math.floor(hA / hp) % 2 === 1 || Math.floor(hB / hp) % 2 === 1) {
+          hN += hp;
+        }
+      }
+      holSaveCarry = hN;
     }
     syncSkinAndAchievementStates();
     // [2026-12-17] (Santa Dash: never from another device's save, only from the event's rule.
