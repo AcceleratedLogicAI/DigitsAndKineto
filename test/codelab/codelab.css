@@ -586,3 +586,7 @@ a.cl-doc:hover { border-color: var(--accent); }
     .cl-back { padding: 8px; }
     .cl-box { padding: 16px; }
 }
+
+/* [2026-12-20] the account, on your own profile */
+.cl-acct > summary { cursor: pointer; font-weight: 800; font-size: 18px; padding: 6px 0; }
+.cl-acct[open] > summary { margin-bottom: 10px; }

@@ -891,7 +891,7 @@
         var src = [files.html, files.css, files.js].join('\n');
         return assetsOk.filter(function (a) { return src.indexOf(a.u) >= 0; }).slice(0, 60);
     }
-    var FREE_LINK = /^(?:[a-z0-9-]+\.)*(?:digitsandkineto\.com|khanacademy\.org|github\.com)$/;
+    var FREE_LINK = /^(?:(?:[a-z0-9-]+\.)*(?:digitsandkineto\.com|khanacademy\.org|github\.com)|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|[a-z0-9-]+\.github\.io)$/;
     function openOutside(url) {
         var u; try { u = new URL(url); } catch (e) { return; }
         if (u.protocol !== 'https:' || u.username || u.password) return;

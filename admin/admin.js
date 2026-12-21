@@ -1222,6 +1222,15 @@
                 var row = function (v) {
                     var card = el('div', 'adm-reset');
                     card.appendChild(el('h3', '', '<span class="adm-tag">' + esc(j.kinds[v.kind] || v.kind) + '</span> ' + esc(v.url) + (v.state !== 'wait' ? ' <span class="adm-tag">' + (v.state === 'ok' ? 'approved' : 'turned down') + '</span>' : '')));
+                    // [2026-12-20] a picture is shown, not just its address (no referrer sent to the other site)
+                    if (v.kind === 'image' && /^https:\/\//.test(v.url)) {
+                        var im = document.createElement('img');
+                        im.alt = 'The picture at this address'; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+                        im.style.cssText = 'display:block;max-width:240px;max-height:180px;margin:0 0 8px;border-radius:8px;background:#fff';
+                        im.onerror = function () { this.replaceWith(el('p', 'adm-small', 'The picture doesn\u2019t load from that address.')); };
+                        im.src = v.url;
+                        card.appendChild(im);
+                    }
                     card.appendChild(el('p', 'adm-small', 'First named by <b>' + esc(v.name) + '</b> ' + esc(when(v.at)) + (v.decided ? ' \u00B7 ' + (v.state === 'ok' ? 'approved' : 'turned down') + ' by ' + esc(v.decided.name) + ' ' + esc(when(v.decided.at)) : '')));
                     var act = el('div', 'adm-act');
                     var decide = function (state) { return function () { adm('/lab/asset', { url: v.url, state: state }).then(function () { loadAssets(); }, function (e) { note(box, errText(e), true); }); }; };

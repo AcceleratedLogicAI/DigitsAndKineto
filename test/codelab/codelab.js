@@ -252,7 +252,7 @@
                 popMenu(meBtn, function (m, close) {
                     m.appendChild(el('div', { 'class': 'cl-mhead' }, [avatar(me, 34), el('div', {}, [el('div', { text: me.name, style: 'font-weight:800;overflow:hidden;text-overflow:ellipsis' }), el('div', { 'class': 'u', text: 'Signed in' })])]));
                     m.appendChild(el('hr'));
-                    m.appendChild(menuLink('My profile', profileUrl(me.name), 'user'));
+                    m.appendChild(menuLink('My profile and account', profileUrl(me.name), 'user'));
                     m.appendChild(menuLink('My subpage', profileUrl(me.name) + '#sub', 'news'));
                     m.appendChild(el('button', { type: 'button', role: 'menuitem', 'class': 'cl-mi', onclick: function () { close(); var b = topBox.querySelector('.cl-icon[aria-haspopup]'); if (b) notesMenu(b); } }, [svg('bell'), 'Notifications', noteCount ? el('b', { text: n }) : null]));
                     m.appendChild(el('hr'));
@@ -892,7 +892,7 @@
         var src = [files.html, files.css, files.js].join('\n');
         return assetsOk.filter(function (a) { return src.indexOf(a.u) >= 0; }).slice(0, 60);
     }
-    var FREE_LINK = /^(?:[a-z0-9-]+\.)*(?:digitsandkineto\.com|khanacademy\.org|github\.com)$/;
+    var FREE_LINK = /^(?:(?:[a-z0-9-]+\.)*(?:digitsandkineto\.com|khanacademy\.org|github\.com)|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|[a-z0-9-]+\.github\.io)$/;
     function openOutside(url) {
         var u; try { u = new URL(url); } catch (e) { return; }
         if (u.protocol !== 'https:' || u.username || u.password) return;
@@ -2856,6 +2856,7 @@
         });
     }
     function drawProfile(pr) {
+        if (acctForm) { acctForm.destroy(); acctForm = null; }
         root.innerHTML = '';
         document.title = shownName(pr) + ' · Code Lab';
         // (the address shows the username as it is now)
@@ -2869,6 +2870,15 @@
             pr.mine ? el('div', { 'class': 'cl-row' }, [btn('Edit profile', '', function () { editProfile(pr); })]) : null
         ]));
         if (window.DKNames) DKNames.find(root);
+        // [2026-12-20] your own profile is your account too: username, password, email, deleting (the same box the games use).
+        // It's closed until pressed, or open when you came for it (#account)
+        if (pr.mine && S.accountForm) {
+            var host = el('div', {});
+            var acct = el('details', { 'class': 'cl-sec cl-acct', id: 'account' }, [el('summary', { text: 'Account settings' }), host]);
+            root.appendChild(acct);
+            acctForm = S.accountForm(host);
+            if (location.hash === '#account') acct.open = true;
+        }
         // pinned
         if (pr.pins.length || pr.mine) {
             var pins = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h2', { text: 'Pinned' }), pr.mine ? btn('Choose pinned programs', 'small', function () { choosePins(pr); }) : null])]);
@@ -2903,6 +2913,7 @@
         listInto(all, byPath, 'No programs yet.');
         if (location.hash === '#sub' && sub) sub.scrollIntoView();
     }
+    var acctForm = null;
     // [2026-12-17] a picture from the device, as a 256 x 256 JPEG (the middle square of it), small
     // enough to send (60 KB at most)
     function squareJpeg(file) {
