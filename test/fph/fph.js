@@ -47,6 +47,13 @@
     });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) unlockSound(); });
 
+    // [2026-12-20] The game captures the mouse; when the browser says no (the page isn't the
+    // one in front, or Escape was just pressed) Unity showed an "error occurred" popup.
+    var lock = Element.prototype.requestPointerLock;
+    if (lock) Element.prototype.requestPointerLock = function () {
+        try { var p = lock.apply(this, arguments); if (p && p.catch) p.catch(function () {}); return p; } catch (e) { /* not now */ }
+    };
+
     // ---------------------------------------------------------------- what the game tells us
     // The DK Web Bridge (in the Unity project) calls FPH.event(name, value). Builds without it
     // never call it: the game still plays, just without sounds and the leaderboard.
