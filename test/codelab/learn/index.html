@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../codelab.css">
 <!-- [2026-12-25] Learn (beta): a path of videos, applications and challenges. The videos play into a real editor
      (pause and change the code); "Record this video" records voice, typing, cursor and mouse into a file that goes in
-     lessons/ID.json and replaces the built-in one. Progress and code are kept in this browser. -->
+     lessons/ID.json. The course itself is course.js; a video or article with no file yet is blank. Progress and code are kept in this browser. -->
 <style>
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body); }
 .lr-wrap { box-sizing: border-box; width: 100%; max-width: 1120px; margin: 0 auto; padding: 18px clamp(12px, 3vw, 28px) 96px; }
@@ -41,6 +41,10 @@ a.lr-link { color: var(--accent); }
 .lr-node:hover .lr-dot { transform: scale(1.07); }
 .lr-node b { display: block; } .lr-node small { display: block; color: var(--text-2); font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: .05em; }
 .lr-soon { text-align: center; border: 2px dashed var(--border-strong); border-radius: 12px; padding: 16px; color: var(--text-2); margin: 16px 0; }
+.lr-blank { min-height: 240px; display: grid; place-items: center; align-content: center; gap: 12px; }
+.lr-node.article .lr-dot { border-color: #17a398; color: #17a398; }
+.lr-units { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 10px 0; } .lr-units button { padding: 5px 10px; font-size: 13px; }
+.lr-checks label { align-items: flex-start; } .lr-checks input { flex: none; }
 /* editor and program, side by side */
 .lr-box { display: grid; grid-template-columns: minmax(0, 1fr) 416px; border: 1px solid var(--border-strong); height: 416px; background: var(--editor); }
 #editor { min-height: 0; border-right: 1px solid var(--border-strong); }
@@ -100,6 +104,7 @@ a.lr-link { color: var(--accent); }
 <div class="lr-up" id="up" style="display:none"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.5/ace.js"></script>
+<script src="course.js"></script>
 <script>
 (function () {
 'use strict';
@@ -118,20 +123,10 @@ function prog() { return load(PK, {}); }
 function mark(id, v) { var p = prog(); p[id] = Object.assign(p[id] || {}, v); store(PK, p); }
 
 // ================= the course =================
-var ITEMS = [
-    { id: 'intro', type: 'intro', name: 'What is programming? What is p5.js?' },
-    { id: 'circles', type: 'video', name: 'Drawing circles', docs: ['setup', 'draw', 'createCanvas', 'circle'] },
-    { id: 'snowman', type: 'apply', name: 'A simple snowman' },
-    { id: 'shapes', type: 'video', name: 'New shapes: ellipse, square, rect', docs: ['ellipse', 'square', 'rect'] },
-    { id: 'floor', type: 'apply', name: 'A floor and a sun' },
-    { id: 'color', type: 'video', name: 'Coloring', docs: ['background', 'fill', 'stroke', 'noStroke', 'strokeWeight'] },
-    { id: 'paint', type: 'apply', name: 'Color your picture' },
-    { id: 'more', type: 'video', name: 'Even more shapes: triangle, quad, line, arc', docs: ['triangle', 'quad', 'line', 'arc'] },
-    { id: 'beautiful', type: 'challenge', name: 'Beautiful snowman' }
-];
-var KIND = { intro: 'Video', video: 'Interactive video', apply: 'Application', challenge: 'Challenge' };
-var ICON = { intro: '\u25B6', video: '\u25B6', apply: '\u270E', challenge: '\u2605' };
-var DOC_PAGES = ['setup', 'draw', 'createCanvas', 'rect', 'circle', 'ellipse', 'line', 'background', 'fill', 'stroke']; // (the p5.js entries the documentation has)
+var UNITS = COURSE.units, APPS = COURSE.apps, CHALLENGES = COURSE.challenges;
+var ITEMS = UNITS.reduce(function (all, u) { return all.concat(u.items); }, []);
+var KIND = { video: 'Video', article: 'Article', apply: 'Application', challenge: 'Challenge' };
+var ICON = { video: '\u25B6', article: '\u00B6', apply: '\u270E', challenge: '\u2605' };
 function itemIndex(id) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return i; return -1; }
 function upNext(id) {
     var n = ITEMS[itemIndex(id) + 1];
@@ -141,29 +136,37 @@ function setUp(node) { upBar.textContent = ''; upBar.style.display = node ? 'fle
 function titleRow(it) { return el('div', { 'class': 'lr-title' }, [el('a', { href: '#', text: 'Learn' }), ' \u203A ', el('span', { text: it.name }), el('span', { 'class': 'sp' }), el('span', { 'class': 'lr-beta', text: 'BETA' })]); }
 
 function home() {
-    var p = prog(), nextFound = false;
+    var p = prog(), nextFound = false, paths = [];
     app.appendChild(el('div', { 'class': 'lr-title' }, [el('b', { text: 'Learn' }), el('span', { 'class': 'lr-beta', text: 'BETA' })]));
-    var map = el('div', { 'class': 'lr-map' }, [el('h1', { 'class': 'lr-h', text: 'Learn p5.js' }), el('p', { 'class': 'lr-sub', text: 'Follow the path down: watch, try it, then make something of your own.' }), el('h2', { 'class': 'lr-sec', text: 'Section 1: Drawing' })]);
-    var path = el('div', { 'class': 'lr-path' });
-    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); path.appendChild(svg);
-    ITEMS.forEach(function (it, i) {
-        var done = p[it.id] && p[it.id].done, next = !done && !nextFound; if (next) nextFound = true;
-        path.appendChild(el('a', { 'class': 'lr-node ' + it.type + (i % 2 ? ' r' : '') + (done ? ' done' : '') + (next ? ' next' : ''), href: '#' + it.id }, [
-            el('span', { 'class': 'lr-dot', text: done ? '\u2713' : ICON[it.type] }),
-            el('span', {}, [el('small', { text: KIND[it.type] }), el('b', { text: it.name })])]));
+    var map = el('div', { 'class': 'lr-map' }, [el('h1', { 'class': 'lr-h', text: 'Learn p5.js' }), el('p', { 'class': 'lr-sub', text: 'Follow the path down: watch or read, try it, then make something of your own.' })]);
+    var jump = el('div', { 'class': 'lr-units' });
+    map.appendChild(jump);
+    UNITS.forEach(function (u) {
+        var head = el('h2', { 'class': 'lr-sec', text: u.name }), path = el('div', { 'class': 'lr-path' });
+        jump.appendChild(el('button', { type: 'button', 'class': 'lr-b', text: u.name.split(':')[0], onclick: function () { head.scrollIntoView({ behavior: 'smooth' }); } }));
+        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); path.appendChild(svg);
+        u.items.forEach(function (it, i) {
+            // (the glowing one is the next thing to make: videos and articles can be blank)
+            var done = p[it.id] && p[it.id].done, next = !done && !nextFound && (it.type === 'apply' || it.type === 'challenge'); if (next) nextFound = true;
+            path.appendChild(el('a', { 'class': 'lr-node ' + it.type + (i % 2 ? ' r' : '') + (done ? ' done' : '') + (next ? ' next' : ''), href: '#' + it.id }, [
+                el('span', { 'class': 'lr-dot', text: done ? '\u2713' : ICON[it.type] }),
+                el('span', {}, [el('small', { text: KIND[it.type] }), el('b', { text: it.name })])]));
+        });
+        map.appendChild(head); map.appendChild(path);
+        paths.push({ path: path, svg: svg, items: u.items });
     });
-    map.appendChild(path);
-    map.appendChild(el('div', { 'class': 'lr-soon', text: 'Section 2 is coming later.' }));
     app.appendChild(map);
     function lines() { // the trail between the circles
-        var box = path.getBoundingClientRect(), pts = [].map.call(path.querySelectorAll('.lr-dot'), function (d) { var r = d.getBoundingClientRect(); return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2]; });
-        svg.textContent = '';
-        for (var i = 1; i < pts.length; i++) {
-            var a = pts[i - 1], b = pts[i], m = (a[1] + b[1]) / 2, q = document.createElementNS(svg.namespaceURI, 'path');
-            q.setAttribute('d', 'M' + a + ' C' + a[0] + ',' + m + ' ' + b[0] + ',' + m + ' ' + b); q.setAttribute('fill', 'none');
-            q.setAttribute('style', 'stroke:' + (p[ITEMS[i - 1].id] && p[ITEMS[i - 1].id].done ? '#1f9d55' : 'var(--border-strong)') + ';stroke-width:7;stroke-linecap:round;stroke-dasharray:1 15');
-            svg.appendChild(q);
-        }
+        paths.forEach(function (g) {
+            var box = g.path.getBoundingClientRect(), pts = [].map.call(g.path.querySelectorAll('.lr-dot'), function (d) { var r = d.getBoundingClientRect(); return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2]; });
+            g.svg.textContent = '';
+            for (var i = 1; i < pts.length; i++) {
+                var a = pts[i - 1], b = pts[i], m = (a[1] + b[1]) / 2, q = document.createElementNS(g.svg.namespaceURI, 'path');
+                q.setAttribute('d', 'M' + a + ' C' + a[0] + ',' + m + ' ' + b[0] + ',' + m + ' ' + b); q.setAttribute('fill', 'none');
+                q.setAttribute('style', 'stroke:' + (p[g.items[i - 1].id] && p[g.items[i - 1].id].done ? '#1f9d55' : 'var(--border-strong)') + ';stroke-width:7;stroke-linecap:round;stroke-dasharray:1 15');
+                g.svg.appendChild(q);
+            }
+        });
     }
     lines(); cleanups.push(on(window, 'resize', lines));
 }
@@ -222,85 +225,8 @@ function inkPainter(cv) {
 
 // ================= talk-throughs =================
 // { v: 2, title, start, segments: [{ dur, audio?, events: [{ t, k: 'e'|'s'|'p'|'d'|'c'|'cap', ... }] }] }
-// The built-in ones are typed from a script; a recorded file in lessons/ID.json takes its place.
-function script(start, build) {
-    var doc = start.split('\n'), row = 0, col = 0, t = 0.3, ev = [];
-    function push(e) { e.t = Math.round(t * 1000) / 1000; ev.push(e); }
-    function cursor() { push({ k: 's', r: [row, col, row, col] }); }
-    var s = {
-        say: function (text) { push({ k: 'cap', text: text }); t += Math.max(2.6, text.length * 0.055); },
-        wait: function (sec) { t += sec; },
-        // put the cursor at the end of the line that has this text
-        after: function (text) { for (var i = 0; i < doc.length; i++) if (doc[i].indexOf(text) >= 0) { row = i; col = doc[i].length; break; } t += 0.5; cursor(); },
-        type: function (text) {
-            text.split('').forEach(function (ch) {
-                var d;
-                if (ch === '\n') { d = { action: 'insert', start: { row: row, column: col }, end: { row: row + 1, column: 0 }, lines: ['', ''] }; doc.splice(row, 1, doc[row].slice(0, col), doc[row].slice(col)); row++; col = 0; }
-                else { d = { action: 'insert', start: { row: row, column: col }, end: { row: row, column: col + 1 }, lines: [ch] }; doc[row] = doc[row].slice(0, col) + ch + doc[row].slice(col); col++; }
-                t += 0.075; push({ k: 'e', d: d }); cursor();
-            });
-            t += 0.6;
-        },
-        line: function (code) { s.type('\n  ' + code); },
-        // select some text on the screen, then type over it
-        change: function (find, from, to) {
-            for (var i = 0; i < doc.length; i++) {
-                var at = doc[i].indexOf(find); if (at < 0) continue;
-                var c = at + find.indexOf(from); row = i; col = c;
-                push({ k: 's', r: [i, c, i, c + from.length] }); t += 1;
-                push({ k: 'e', d: { action: 'remove', start: { row: i, column: c }, end: { row: i, column: c + from.length }, lines: [from] } });
-                doc[i] = doc[i].slice(0, c) + doc[i].slice(c + from.length); s.type(to); return;
-            }
-        },
-        point: function (x, y) { push({ k: 'p', x: x, y: y }); t += 1.4; }
-    };
-    build(s);
-    return { v: 2, start: start, segments: [{ dur: t + 2, audio: null, events: ev }] };
-}
+// A recorded file in lessons/ID.json is the video.
 function program(body) { return 'function setup() {\n  createCanvas(400, 400);\n}\n\nfunction draw() {\n' + body + '\n}\n'; }
-var BUILTIN = {
-    circles: function () { return script(program('  background(220);'), function (s) {
-        s.say('Hi! A p5.js program has two main parts. setup runs once, at the start.');
-        s.say('createCanvas(400, 400) makes a drawing space 400 pixels wide and 400 tall.');
-        s.say('draw runs over and over. That is where our shapes go.');
-        s.say('Let\u2019s draw a circle. It needs three numbers: x, y, and size.');
-        s.after('background(220)'); s.line('circle(200, 200, 100);');
-        s.say('The first number, x, is how far across. The second, y, is how far DOWN.'); s.point(2, 2); s.say('This corner is 0, 0. y gets bigger as you go down.'); s.point(200, 200); s.say('So 200, 200 is the middle.');
-        s.say('Watch what happens when I change x.'); s.change('circle(200, 200, 100)', '200', '90');
-        s.wait(1); s.change('circle(90, 200, 100)', '90', '300'); s.say('And a bigger size makes a bigger circle.'); s.change('circle(300, 200, 100)', '100', '180');
-        s.say('Now pause and try your own numbers. Press play and I\u2019ll pick up where we were.');
-    }); },
-    shapes: function () { return script(program('  background(220);'), function (s) {
-        s.say('Circles are not the only shape. Here is ellipse: a circle you can stretch.');
-        s.after('background(220)'); s.line('ellipse(200, 90, 160, 80);');
-        s.say('x, y, then width and height. Different width and height makes an oval.');
-        s.say('Next is square: x, y and size.'); s.line('square(60, 180, 90);');
-        s.say('Careful: for a square, x and y are its TOP LEFT corner, not the middle.'); s.point(60, 180);
-        s.say('And rect is a rectangle: x, y, width, height.'); s.line('rect(200, 200, 150, 60);');
-        s.say('Shapes are drawn in order. A later shape covers an earlier one.'); s.line('rect(0, 340, 400, 60);');
-        s.say('That one is as wide as the canvas. It looks a lot like a floor!');
-    }); },
-    color: function () { return script(program('  background(220);\n  rect(60, 60, 130, 130);\n  circle(270, 250, 160);'), function (s) {
-        s.say('Time for color. background paints the whole canvas. Three numbers: red, green and blue.');
-        s.change('background(220)', '220', '40, 60, 120'); s.say('Each one goes from 0 to 255. This is mostly blue.');
-        s.say('fill sets the color inside every shape drawn AFTER it.'); s.after('background('); s.line('fill(255, 200, 0);');
-        s.say('Both shapes turned orange-yellow. To color them differently, add another fill in between.'); s.after('rect(60'); s.line('fill(255, 90, 90);');
-        s.say('stroke is the color of the outline.'); s.after('fill(255, 90, 90)'); s.line('stroke(255);');
-        s.say('strokeWeight is how thick the outline is.'); s.line('strokeWeight(8);');
-        s.say('And noStroke turns the outline off.'); s.change('stroke(255);', 'stroke(255)', 'noStroke()');
-        s.say('Play with these! Try fill(0, 255, 0).');
-    }); },
-    more: function () { return script(program('  background(220);'), function (s) {
-        s.say('Four more shapes. triangle takes three corners: six numbers.');
-        s.after('background(220)'); s.line('triangle(80, 40, 30, 130, 130, 130);');
-        s.point(80, 40); s.point(30, 130); s.point(130, 130);
-        s.say('quad is the same idea with four corners.'); s.line('quad(220, 40, 350, 60, 330, 140, 200, 120);');
-        s.say('line goes from one point to another. It uses stroke, not fill.'); s.line('strokeWeight(6);'); s.line('line(50, 200, 180, 280);');
-        s.say('arc is part of an oval: x, y, width, height, then where it starts and stops.'); s.line('arc(280, 250, 120, 120, 0, PI);');
-        s.say('PI is half way around. That makes a great smile.');
-        s.say('Now you have every shape you need for the challenge!');
-    }); }
-};
 function okLesson(L) {
     return L && L.v === 2 && typeof L.start === 'string' && Array.isArray(L.segments) && L.segments.every(function (g) {
         return g && g.dur >= 0 && Array.isArray(g.events) && (!g.audio || /^data:audio\//.test(g.audio));
@@ -360,7 +286,32 @@ function tabsFor(panes) {
     panes.forEach(function (p, i) { bar.appendChild(el('button', { type: 'button', text: p[0], onclick: function () { show(i); } })); });
     show(0); app.appendChild(bar); app.appendChild(body);
 }
+function blank(it, words) {
+    return el('div', { 'class': 'lr-soon lr-blank' }, [el('b', { text: words }), it.type === 'video' ? el('a', { 'class': 'lr-link', href: '#record/' + it.id, text: 'Record this video (for makers)' }) : null]);
+}
 function video(it) {
+    var alive = true; cleanups.push(function () { alive = false; });
+    fetch('lessons/' + it.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (L) {
+        if (!alive) return;
+        if (okLesson(L)) return playLesson(it, L);
+        app.appendChild(titleRow(it)); app.appendChild(blank(it, 'No video yet.')); setUp(upNext(it.id));
+    });
+}
+// an article is articles/ID.txt: a blank line between paragraphs, four spaces before code
+function article(it) {
+    app.appendChild(titleRow(it));
+    var body = el('div', { 'class': 'lr-narrow' }); app.appendChild(body); setUp(upNext(it.id));
+    var alive = true; cleanups.push(function () { alive = false; });
+    fetch('articles/' + it.id + '.txt').then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; }).then(function (t) {
+        if (!alive) return;
+        if (!t.trim()) { body.appendChild(blank(it, 'Not written yet.')); return; }
+        body.appendChild(el('h2', { text: it.name }));
+        t.replace(/\r/g, '').split(/\n{2,}/).forEach(function (part) {
+            body.appendChild(/^    /.test(part) ? el('pre', { text: part.replace(/^    /gm, '') }) : el('p', { text: part }));
+        });
+    });
+}
+function playLesson(it, lesson) {
     app.appendChild(titleRow(it));
     var bench = workbench(), tr = el('div');
     var ui = { play: el('button', { type: 'button', 'class': 'lr-play', 'aria-label': 'Play or pause', text: '\u25B6' }), scrub: el('input', { type: 'range', min: '0', max: '1000', value: '0', 'aria-label': 'Where in the video' }), time: el('span', { 'class': 'lr-dim' }), cap: el('p', { 'class': 'lr-cap', 'aria-live': 'polite' }), took: el('div', { 'class': 'lr-took' }) };
@@ -374,8 +325,7 @@ function video(it) {
     var sp = el('select', { 'class': 'lr-b', 'aria-label': 'Speed', onchange: function () { P.speed(Number(sp.value)); } }, ['0.75', '1', '1.25', '1.5', '2'].map(function (v) { return el('option', { value: v, text: v + '\u00D7' }); })); sp.value = '1';
     app.appendChild(el('div', { 'class': 'lr-controls' }, [ui.play, ui.scrub, ui.time, sp])); app.appendChild(ui.cap); app.appendChild(ui.took);
     onEdit.push(P.took);
-    var docs = el('div', {}, it.docs.map(function (d) { return el('p', {}, [DOC_PAGES.indexOf(d) >= 0 ? el('a', { 'class': 'lr-link', href: '../?doc=p5%2F' + d.toLowerCase(), target: '_blank', rel: 'noopener', text: d + '()' }) : el('span', { text: d + '() ' }), DOC_PAGES.indexOf(d) >= 0 ? '' : el('span', { 'class': 'lr-dim', text: '(no page yet)' })]); }));
-    tabsFor([['Transcript', tr], ['Documentation', docs]]);
+    tabsFor([['Transcript', tr]]);
     app.appendChild(el('p', { 'class': 'lr-dim lr-narrow' }, [el('a', { 'class': 'lr-link', href: '#record/' + it.id, text: 'Record this video (for makers)' })]));
     setUp(upNext(it.id));
     function use(L) {
@@ -384,9 +334,8 @@ function video(it) {
         P.events().forEach(function (x) { if (x.e.k === 'cap') tr.appendChild(el('div', { 'class': 'tr', onclick: function () { big.style.display = 'none'; P.pause(); P.seek(x.at); } }, [el('b', { text: fmt(x.at) }), el('span', { text: x.e.text })])); });
         if (!tr.children.length) tr.appendChild(el('p', { 'class': 'lr-dim', text: 'No captions for this one yet.' }));
     }
-    use(BUILTIN[it.id]());
-    var alive = true; cleanups.push(function () { alive = false; P.stop(); });
-    fetch('lessons/' + it.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).then(function (L) { if (alive && okLesson(L)) use(L); }).catch(function () {});
+    use(lesson);
+    cleanups.push(function () { P.stop(); });
 }
 
 // ================= the recorder =================
@@ -395,7 +344,7 @@ function recorder(it) {
     app.appendChild(titleRow({ name: 'Record: ' + it.name }));
     app.appendChild(el('p', { 'class': 'lr-dim', text: 'Press the red button, talk, and type. Your voice, typing, cursor, selections and mouse over the program are recorded. Stop any time and press it again to add the next piece. Nothing is uploaded: you save a file.' }));
     var bench = workbench(), ink = inkPainter(bench.ink), segs = [], cur = null, t0 = 0, mic = null, ac = null, meterT = 0, pen = false, down = false, lastP = 0, preview = null;
-    var start = BUILTIN[it.id] ? BUILTIN[it.id]().start : program('  background(220);');
+    var start = program('  background(220);');
     setDoc(start);
     var rec = el('button', { type: 'button', 'class': 'lr-rec', 'aria-label': 'Record' }), time = el('b', { text: '0:00' }), meter = el('i'), chunks = el('div', { 'class': 'lr-chunks' }), note = el('div', { 'class': 'lr-dim' });
     function now() { return Math.round(performance.now() - t0) / 1000; }
@@ -474,39 +423,6 @@ function recorder(it) {
     cleanups.push(function () { clearInterval(clock); clearInterval(meterT); if (preview) preview.stop(); if (cur && cur.mr) cur.mr.stop(); cur = null; if (mic) mic.getTracks().forEach(function (t) { t.stop(); }); if (ac) ac.close(); });
 }
 
-// ================= the first video (only watched) =================
-var SLIDES = [
-    [5, 'What is programming?', ['Writing instructions that a computer follows.'], 'Hi! Programming means writing instructions that a computer follows.'],
-    [7, 'Computers are very literal', ['1. Make a canvas', '2. Paint it blue', '3. Draw a circle'], 'It does exactly what you say, one step at a time, from top to bottom.'],
-    [6, 'Code', ['circle(200, 200, 100);'], 'The instructions are called code. Code has its own spelling rules, so details matter.'],
-    [6, 'JavaScript', ['The language of the web'], 'We will write JavaScript, the language that runs in every web browser.'],
-    [7, 'p5.js', ['Drawing and animation,', 'made friendly'], 'p5.js is a set of ready-made JavaScript commands for drawing, animation and games.'],
-    [6, 'Mistakes are normal', ['Read the message.', 'Fix one thing.', 'Run it again.'], 'Everyone makes mistakes. Fixing them is a big part of programming.'],
-    [5, 'Let\u2019s draw!', ['Next: circles'], 'Next up: your first shape.']
-];
-function intro(it) {
-    app.appendChild(titleRow(it));
-    var cv = el('canvas', { 'class': 'lr-screen', width: '960', height: '540' }), g = cv.getContext('2d'), total = SLIDES.reduce(function (n, s) { return n + s[0]; }, 0), t = 0, playing = false, raf = 0, last = 0;
-    var play = el('button', { type: 'button', 'class': 'lr-play', 'aria-label': 'Play or pause' }), scrub = el('input', { type: 'range', min: '0', max: '1000', 'aria-label': 'Where in the video' }), time = el('span', { 'class': 'lr-dim' }), cap = el('p', { 'class': 'lr-cap' });
-    function paint() {
-        var at = 0, i = 0; while (i < SLIDES.length - 1 && t >= at + SLIDES[i][0]) at += SLIDES[i++][0];
-        var s = SLIDES[i], k = t - at;
-        g.fillStyle = '#10141f'; g.fillRect(0, 0, 960, 540); g.textAlign = 'center';
-        g.globalAlpha = Math.min(1, k / 0.5 + 0.15); g.fillStyle = '#fff'; g.font = '800 58px "Plus Jakarta Sans", sans-serif'; g.fillText(s[1], 480, 150);
-        s[2].forEach(function (line, j) { g.globalAlpha = Math.max(0, Math.min(1, (k - 0.5 - j * 0.9) * 2)); g.fillStyle = /\(/.test(line) ? '#7ee2a8' : '#c9d2e8'; g.font = /\(/.test(line) ? '40px ui-monospace, Consolas, monospace' : '34px Lato, sans-serif'; g.fillText(line, 480, 260 + j * 56); });
-        g.globalAlpha = 1;
-        var r = 26 + Math.sin(t * 2) * 5; g.fillStyle = '#ff9f1a'; g.beginPath(); g.arc(90 + (t / total) * 780, 470, r, 0, 7); g.fill();
-        cap.textContent = s[3]; time.textContent = fmt(t) + ' / ' + fmt(total); scrub.value = String(Math.round(t / total * 1000)); play.textContent = playing ? '\u275A\u275A' : '\u25B6';
-    }
-    function tick(n) { if (!playing) return; t = Math.min(total, t + Math.max(0, n - last) / 1000); last = n; if (t >= total) { playing = false; mark(it.id, { done: true }); } paint(); if (playing) raf = requestAnimationFrame(tick); }
-    function toggle() { playing = !playing; if (playing) { if (t >= total) t = 0; last = performance.now(); raf = requestAnimationFrame(tick); } else cancelAnimationFrame(raf); paint(); }
-    play.onclick = toggle; cv.onclick = toggle;
-    scrub.oninput = function () { t = Number(scrub.value) / 1000 * total; paint(); };
-    app.appendChild(cv); app.appendChild(el('div', { 'class': 'lr-controls lr-narrow' }, [play, scrub, time])); app.appendChild(cap);
-    setUp(upNext(it.id)); paint();
-    cleanups.push(function () { playing = false; cancelAnimationFrame(raf); });
-}
-
 // ================= applications (set steps, checked) and the challenge (open, you tick the list) =================
 var START = program('  background(220);\n\n  // your snowman');
 function near(a, b, d) { return Math.abs(a - b) <= (d || 15); }
@@ -515,7 +431,7 @@ function circleAt(r, x, y, d) { return shapes(r, 'circle').filter(function (c) {
 function snowman(r) { return [circleAt(r, 200, 300, 150), circleAt(r, 200, 190, 100), circleAt(r, 200, 110, 70)]; }
 function floorOf(r) { return shapes(r, 'rect').filter(function (c) { return c.a[0] <= 10 && c.a[0] + c.a[2] >= 390 && c.a[1] >= 340 && c.a[1] <= 385; })[0]; }
 function sunOf(r) { return shapes(r, 'ellipse').filter(function (c) { return c.a[0] >= 270 && c.a[1] <= 120 && c.a[2] >= 40 && c.a[2] <= 120; })[0]; }
-var APPS = {
+var LINEAPPS = {
     snowman: { from: null, base: START, steps: [
         { name: 'The bottom', text: 'Draw a big circle for the bottom: across 200, down 300, size 150. Type it under // your snowman.', code: 'circle(200, 300, 150);', ok: function (r) { return snowman(r)[0]; }, add: ['  // your snowman', '  circle(200, 300, 150);'] },
         { name: 'The middle', text: 'Add a smaller circle above it: across 200, down 190, size 100.', code: 'circle(200, 190, 100);', ok: function (r) { return snowman(r)[1]; }, add: ['circle(200, 300, 150);', '  circle(200, 190, 100);'] },
@@ -524,18 +440,16 @@ var APPS = {
     floor: { from: 'snowman', steps: [
         { name: 'The floor', text: 'Give him somewhere to stand: a rect from the left edge, at 360 down, as wide as the canvas and 40 tall. Put it ABOVE your circles, so he stands in front of it.', code: 'rect(0, 360, 400, 40);', ok: function (r) { var f = floorOf(r), c = shapes(r, 'circle')[0]; return f && c && f.i < c.i; }, add: ['  // your snowman', '  rect(0, 360, 400, 40);'], before: true },
         { name: 'The sun', text: 'Add a sun in the top right with ellipse: across 340, down 60, 70 wide and 70 tall.', code: 'ellipse(340, 60, 70, 70);', ok: sunOf, add: ['rect(0, 360, 400, 40);', '  ellipse(340, 60, 70, 70);'] }
-    ] },
-    paint: { from: 'floor', steps: [
-        { name: 'The sky', text: 'Change the background to a sky blue.', code: 'background(135, 206, 235);', ok: function (r) { var b = r.bg; return b && b[2] > b[0] + 40; }, swap: ['background(220);', 'background(135, 206, 235);'] },
-        { name: 'The snowy floor', text: 'Put a fill just above the rect to make the floor icy white-blue.', code: 'fill(215, 235, 255);', ok: function (r) { var f = floorOf(r); return f && f.fill && f.fill[2] > f.fill[0] + 10 && f.fill[0] > 150; }, addAbove: ['rect(0, 360', '  fill(215, 235, 255);'] },
-        { name: 'A yellow sun', text: 'Put a yellow fill just above the sun\u2019s ellipse.', code: 'fill(255, 215, 0);', ok: function (r) { var s = sunOf(r); return s && s.fill && s.fill[0] > 200 && s.fill[1] > 150 && s.fill[2] < 130; }, addAbove: ['ellipse(340', '  fill(255, 215, 0);'] },
-        { name: 'A white snowman', text: 'Your circles are yellow now! Put a white fill just above the first circle.', code: 'fill(255);', ok: function (r) { return snowman(r).every(function (c) { return c && c.fill && c.fill[0] > 235 && c.fill[1] > 235 && c.fill[2] > 235; }); }, addAbove: ['circle(200, 300', '  fill(255);'] },
-        { name: 'No outlines', text: 'Turn the outlines off with noStroke(). Put it right under the background line.', code: 'noStroke();', ok: function (r) { return r.calls.length && r.calls.every(function (c) { return !c.stroke; }); }, add: ['background(', '  noStroke();'] }
     ] }
 };
+APPS.snowman = LINEAPPS.snowman; APPS.floor = LINEAPPS.floor; APPS.snowman.pic = APPS.floor.pic = 1;
 // the program as it should be after a step (for the picture, and for someone who skipped ahead)
 function reference(id, upto) {
-    var A = APPS[id], code = A.from ? reference(A.from, APPS[A.from].steps.length - 1) : A.base;
+    var A = APPS[id];
+    if (CHALLENGES[id]) return startFor(id);
+    if (A.solution) return A.solution;
+    var code = A.from ? reference(A.from, APPS[A.from].steps.length - 1) : A.base;
+    if (!LINEAPPS[id]) return code; // (a part with no picture of its own starts from the one before)
     for (var i = 0; i <= upto; i++) {
         var s = A.steps[i], l = code.split('\n'), find = s.swap ? s.swap[0] : s.addAbove ? s.addAbove[0] : s.add[0];
         var n = l.findIndex(function (x) { return x.indexOf(find) >= 0; });
@@ -545,24 +459,23 @@ function reference(id, upto) {
     return code;
 }
 function codeKey(id) { return PK + '-code-' + id; }
-// each part carries on from your own picture
+// each part carries on from your own code
 function startFor(id) {
-    if (id === 'beautiful') return load(codeKey('paint'), null) || reference('paint', APPS.paint.steps.length - 1);
-    var A = APPS[id]; if (!A.from) return A.base;
-    var p = prog();
-    return (p[A.from] && p[A.from].done && load(codeKey(A.from), null)) || reference(A.from, APPS[A.from].steps.length - 1);
+    var A = APPS[id] || CHALLENGES[id]; if (!A.from) return A.base;
+    return load(codeKey(A.from), null) || reference(A.from, APPS[A.from] ? APPS[A.from].steps.length - 1 : 0);
 }
 // draws the program out of sight and notes every shape it draws, with its colors
 function checkerDoc(code, n, img) {
-    var spy = '(function(){var P=p5.prototype,R={calls:[],bg:null},st={fill:[255,255,255,255],stroke:[0,0,0,255]},stack=[];' +
+    var spy = '(function(){var P=p5.prototype,R={calls:[],bg:null},st={fill:[255,255,255,255],stroke:[0,0,0,255],weight:1},stack=[];' +
         'function col(p,a){try{return p.color.apply(p,a).levels.slice()}catch(e){return null}}' +
         'function wrap(k,f){var o=P[k];if(!o)return;P[k]=function(){f.call(this,[].slice.call(arguments));return o.apply(this,arguments)}}' +
         'wrap("fill",function(a){st.fill=col(this,a)});wrap("noFill",function(){st.fill=null});wrap("stroke",function(a){st.stroke=col(this,a)});wrap("noStroke",function(){st.stroke=null});' +
-        'wrap("push",function(){stack.push({fill:st.fill,stroke:st.stroke})});wrap("pop",function(){st=stack.pop()||st});' +
+        'wrap("strokeWeight",function(a){st.weight=a[0]});' +
+        'wrap("push",function(){stack.push({fill:st.fill,stroke:st.stroke,weight:st.weight})});wrap("pop",function(){st=stack.pop()||st});' +
         'wrap("background",function(a){R.bg=col(this,a);R.calls=[]});' +
-        '["circle","ellipse","rect","square","triangle","quad","line","arc"].forEach(function(k){wrap(k,function(a){if(R.calls.length<400)R.calls.push({fn:k,a:a,fill:st.fill,stroke:st.stroke,i:R.calls.length})})});' +
+        '["circle","ellipse","rect","square","triangle","quad","line","arc","text"].forEach(function(k){wrap(k,function(a){if(R.calls.length<400)R.calls.push({fn:k,a:a,fill:st.fill,stroke:st.stroke,weight:st.weight,i:R.calls.length})})});' +
         'var T=Date.now();(function wait(){if(!(typeof frameCount!=="undefined"&&frameCount>=1)&&Date.now()-T<4000)return setTimeout(wait,50);' +
-        'var c=document.querySelector("canvas");parent.postMessage({n:' + JSON.stringify(n) + ',calls:R.calls,bg:R.bg,error:c?"":"No canvas: does setup call createCanvas?",img:' + (img ? 'c?c.toDataURL():""' : '""') + '},"*")})()})();';
+        'var c=document.querySelector("canvas");parent.postMessage({n:' + JSON.stringify(n) + ',calls:R.calls,bg:R.bg,w:typeof width!=="undefined"?width:0,error:c?"":"No canvas: does setup call createCanvas?",img:' + (img ? 'c?c.toDataURL():""' : '""') + '},"*")})()})();';
     return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\' https://cdn.jsdelivr.net"><body style="margin:0">' +
         '<script src="https://cdn.jsdelivr.net/npm/p5@1.11.1/lib/p5.min.js"><\/script><script>window.onerror=function(m){parent.postMessage({n:' + JSON.stringify(n) + ',calls:[],error:String(m)},"*")};' + spy + '<\/script>' +
         '<script>' + code.replace(/<\/script/gi, '<\\/script') + '\n<\/script>';
@@ -579,78 +492,93 @@ function inspect(code, img) {
     });
 }
 function practice(it) {
-    var challenge = it.type === 'challenge', A = APPS[it.id], saved = prog()[it.id] || {}, step = challenge ? 0 : Math.min(saved.step || 0, A.steps.length - 1);
+    var challenge = it.type === 'challenge', A = challenge ? CHALLENGES[it.id] : APPS[it.id], saved = prog()[it.id] || {}, step = challenge ? 0 : Math.min(saved.step || 0, A.steps.length - 1);
     var finished = !!saved.done, passed = false, checkN = 0, checkT = 0, alive = true;
     app.appendChild(titleRow(it));
     var top = el('div', { 'class': 'lr-top' }); app.appendChild(top);
     workbench();
     var bar = el('div', { 'class': 'lr-controls' }); app.appendChild(bar);
     var msg = el('div', { 'class': 'lr-say' }), next = el('button', { type: 'button', 'class': 'lr-b go' }), segs = el('div', { 'class': 'lr-segs' });
+    var skip = el('button', { type: 'button', 'class': 'lr-b', text: 'Skip step', onclick: function () { passed = true; advance(); } });
     setDoc(load(codeKey(it.id), null) || startFor(it.id));
     function reset() { if (!confirm('Start this one over? Your code here goes back to how it began.')) return; try { localStorage.removeItem(codeKey(it.id)); } catch (e) {} var p = prog(); delete p[it.id]; store(PK, p); route(); }
     bar.appendChild(el('button', { type: 'button', 'class': 'lr-b', text: 'Undo', onclick: function () { ed.undo(); } }));
     bar.appendChild(el('button', { type: 'button', 'class': 'lr-b', text: 'Start over', onclick: reset }));
-    bar.appendChild(msg); if (!challenge) bar.appendChild(segs); bar.appendChild(next);
+    bar.appendChild(msg); if (!challenge) { bar.appendChild(segs); bar.appendChild(skip); } bar.appendChild(next);
     onEdit.push(function () { store(codeKey(it.id), ed.getValue()); if (!challenge) { passed = false; next.disabled = !finished; clearTimeout(checkT); checkT = setTimeout(check, 700); } });
     function check() {
-        var mine = ++checkN;
-        inspect(ed.getValue()).then(function (r) {
+        var mine = ++checkN, code = ed.getValue();
+        inspect(code).then(function (r) {
             if (!alive || mine !== checkN || finished) return;
-            var missing = -1; for (var i = 0; i <= step && missing < 0; i++) if (r.error || !A.steps[i].ok(r)) missing = i;
+            var bare = bareCode(code), missing = -1;
+            for (var i = 0; i <= step && missing < 0; i++) if (r.error || !A.steps[i].ok(r, bare)) missing = i;
             passed = missing < 0;
             msg.textContent = passed ? 'That\u2019s it! On to the next one.' : r.error ? r.error : missing < step ? 'Keep the earlier part too: \u201C' + A.steps[missing].name + '\u201D isn\u2019t right any more.' : 'Not yet. Check the numbers and the spelling.';
             next.disabled = !passed;
         });
     }
+    function done() { return finished ? 'Nice work! That one is done.' : 'Tick each one when you\u2019re happy with it. Nobody grades this.'; }
     function show() {
         top.textContent = ''; segs.textContent = '';
         var left = el('div'); top.appendChild(left);
         if (challenge) {
-            var ticks = load(PK + '-ticks', {});
-            left.appendChild(el('h2', { text: 'Challenge: beautiful snowman' }));
-            left.appendChild(el('p', { text: 'Decorate your snowman! Make him yours, any way you like. He must have:' }));
-            var ul = el('ul', { 'class': 'lr-checks' });
-            [['face', 'A face'], ['arms', 'Arms'], ['deco', 'A decoration']].forEach(function (c) {
-                var box = el('input', { type: 'checkbox' }); box.checked = !!ticks[c[0]];
-                box.onchange = function () { ticks[c[0]] = box.checked; store(PK + '-ticks', ticks); var all = ticks.face && ticks.arms && ticks.deco; next.disabled = !all; if (!all) { mark(it.id, { done: false }); finished = false; msg.textContent = 'Tick each one when you\u2019re happy with it.'; } };
-                ul.appendChild(el('li', {}, [el('label', {}, [box, c[1]])]));
+            var all = load(PK + '-ticks', {}), ticks = all[it.id] || (all[it.id] = {}), boxes = [];
+            var full = function () { return boxes.every(function (b) { return b.checked; }); };
+            left.appendChild(el('h2', { text: 'Challenge: ' + it.name }));
+            left.appendChild(el('p', { text: A.say }));
+            A.groups.forEach(function (g) {
+                if (g[0]) left.appendChild(el('h3', { text: g[0] }));
+                var ul = el('ul', { 'class': 'lr-checks' });
+                g[1].forEach(function (words) {
+                    var box = el('input', { type: 'checkbox' }); box.checked = !!ticks[words]; boxes.push(box);
+                    box.onchange = function () { ticks[words] = box.checked; store(PK + '-ticks', all); next.disabled = !full(); if (!full()) { mark(it.id, { done: false }); finished = false; msg.textContent = done(); } };
+                    ul.appendChild(el('li', {}, [el('label', {}, [box, words])]));
+                });
+                left.appendChild(ul);
             });
-            left.appendChild(ul);
-            left.appendChild(el('p', { 'class': 'lr-dim', text: 'Ideas: a top hat, a scarf, buttons, a better background, falling snow, a friend.' }));
-            next.textContent = 'I\u2019m done'; next.disabled = !(ticks.face && ticks.arms && ticks.deco);
-            msg.textContent = finished ? 'Beautiful! Section 1 complete.' : 'Tick each one when you\u2019re happy with it. Nobody grades this.';
+            left.appendChild(el('p', { 'class': 'lr-dim', text: 'Ideas: ' + A.ideas }));
+            next.textContent = 'I\u2019m done'; next.disabled = !full(); msg.textContent = done();
             return;
         }
         var s = A.steps[step];
         A.steps.forEach(function (x, i) { segs.appendChild(el('i', { 'class': finished || i < step ? 'done' : i === step ? 'now' : '' })); });
         left.appendChild(el('h2', { text: finished ? 'You did it!' : 'Step ' + (step + 1) + ' of ' + A.steps.length + ': ' + s.name }));
-        left.appendChild(el('p', { text: finished ? 'Your picture carries on into the next part.' : s.text }));
-        if (!finished) left.appendChild(el('pre', { text: s.code }));
-        var pic = el('img', { 'class': 'lr-pic', alt: 'What it should look like' }); top.appendChild(pic);
-        inspect(reference(it.id, step), true).then(function (r) { if (r.img) pic.src = r.img; });
+        left.appendChild(el('p', { text: finished ? 'Your code carries on into the next part.' : s.text }));
+        if (!finished && s.code) left.appendChild(el('pre', { text: s.code }));
+        if (A.pic) {
+            var pic = el('img', { 'class': 'lr-pic', alt: 'What it could look like' }); top.appendChild(pic);
+            inspect(reference(it.id, step), true).then(function (r) { if (r.img) pic.src = r.img; });
+        }
+        skip.style.display = finished ? 'none' : '';
         next.textContent = finished ? 'Done \u2713' : step === A.steps.length - 1 ? 'Finish' : 'Next step'; next.disabled = finished || !passed;
         msg.textContent = finished ? '' : 'Checking\u2026';
     }
-    next.onclick = function () {
-        if (challenge) { finished = true; mark(it.id, { done: true }); msg.textContent = 'Beautiful! Section 1 complete.'; return; }
+    function advance() {
         if (!passed || finished) return;
         passed = false;
-        if (step === A.steps.length - 1) { finished = true; mark(it.id, { done: true, step: step }); show(); }
+        if (step === A.steps.length - 1) { finished = true; mark(it.id, { done: true, step: step }); store(codeKey(it.id), ed.getValue()); show(); }
         else { step++; mark(it.id, { step: step }); show(); check(); }
+    }
+    next.onclick = function () {
+        if (!challenge) return advance();
+        finished = true; mark(it.id, { done: true }); store(codeKey(it.id), ed.getValue()); msg.textContent = done();
     };
     show(); if (!challenge && !finished) check();
     runPreview(); setUp(upNext(it.id));
     cleanups.push(function () { alive = false; clearTimeout(checkT); });
 }
+// the code without its comments, for the checks
+function bareCode(c) { return c.replace(/(['"`])(?:\\.|(?!\1)[^\\\n])*\1|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, function (m, q) { return q ? m : ' '; }); }
 
 function route() {
     cleanups.splice(0).forEach(function (f) { f(); });
     clearTimeout(runT); if (ed) { ed.destroy(); ed = null; } frame = null;
     app.textContent = ''; setUp(null);
     var h = location.hash.slice(1), r = /^record\/(\w+)$/.exec(h), it = ITEMS[itemIndex(r ? r[1] : h)];
-    if (!it) home(); else if (r && it.type === 'video') recorder(it); else if (it.type === 'video') video(it); else if (it.type === 'intro') intro(it); else practice(it);
+    if (!it) home(); else if (r && it.type === 'video') recorder(it); else if (it.type === 'video') video(it); else if (it.type === 'article') article(it); else practice(it);
     window.scrollTo(0, 0);
 }
+window.LearnCheck = { inspect: inspect, bare: bareCode, reference: reference, start: startFor }; // (for testing the lessons)
 window.addEventListener('hashchange', route);
 route();
 })();
