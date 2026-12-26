@@ -649,15 +649,15 @@
     }
     // [2026-12-17] one New program button: which language, in a box
     var CHOICES = [
-        ['pjs', 'ProcessingJS', 'Drawing and animation, as on Khan Academy: draw = function() { ... }'],
         ['p5', 'p5.js', 'The Processing Foundation’s JavaScript library: setup() and draw()'],
         ['html', 'HTML', 'A web page: HTML, CSS and JavaScript'],
         ['py', 'Python', 'Basic Python: print, input(), loops and functions, run in your browser'],
+        ['cs', 'C#', 'Console programs: Console.WriteLine, LINQ, classes. C# 15. Loads about 40 MB the first time'],
         ['lua', 'Lua', 'The small scripting language games use: print, tables and functions (Lua 5.4)'],
         ['cpp', 'C++', 'Real C++ (Clang): the standard library, cin and cout. Loads about 30 MB the first time'],
-        ['cs', 'C#', 'Console programs: Console.WriteLine, LINQ, classes. C# 15. Loads about 40 MB the first time'],
-        ['godot', 'Godot', 'A game made in the Godot engine: upload its web export as a .zip'],
-        ['unity', 'Unity', 'A game made in Unity: upload its Web build as a .zip']
+        ['pjs', 'ProcessingJS', 'Drawing and animation, as on Khan Academy: draw = function() { ... }'],
+        ['unity', 'Unity', 'A game made in Unity: upload its Web build as a .zip'],
+        ['godot', 'Godot', 'A game made in the Godot engine: upload its web export as a .zip']
     ];
     function newProgram() {
         dialog('New program', function (box, close) {
