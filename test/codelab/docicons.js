@@ -88,7 +88,7 @@
 
         loop: path('M31 16A12 12 0 0 0 9 18M9 24a12 12 0 0 0 22-2') + path('M32 8V17H23M8 32V23H17'),
         gravity: circle(20, 12, 7, soft) + path('M20 23V31M16 28l4 4 4-4M7 35H33'),
-        hit: rect(6, 9, 18, 18, soft) + circle(26, 26, 9, soft),
+        hit: rect(6, 8, 19, 19, soft) + rect(16, 17, 18, 16, soft),
         bump: circle(14, 20, 9, soft) + circle(27, 20, 9, soft) + path('M20 5v5M20 30v5'),
         screens: rect(5, 9, 20, 15, ' rx="3"') + rect(15, 18, 20, 15, ' rx="3"' + soft),
         trophy: path('M13 8H27V16a7 7 0 0 1-14 0Z', soft) + path('M13 10H8c0 6 2 8 6 8M27 10h5c0 6-2 8-6 8M20 23V30M13 33H27'),
