@@ -53,6 +53,7 @@
         var o = { name: String(p.name), pass: !!p.pass };
         if (p.role === 'dev' || p.role === 'helper') o.role = p.role;
         if (p.email) o.email = String(p.email);
+        if (p.dev) o.dev = String(p.dev); // (refresh compares it: dropped, a developer's account looked changed every time)
         return o;
     }
     try { player = JSON.parse(store.get(ME) || 'null'); } catch (e) {}
