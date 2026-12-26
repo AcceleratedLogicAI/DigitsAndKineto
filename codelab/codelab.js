@@ -1383,7 +1383,8 @@
     }
     // ---- [2026-12-19] Contributors: who made Code Lab. The people are named here; each one's documentation is read from the docs list ----
     var LEADS = [['Digitsofpi', 'Lead developer and coowner of Digits & Kineto. Started Code Lab with Kineto.'], ['Kineto', 'Lead developer and coowner of Digits & Kineto. Started Code Lab with Digitsofpi.']];
-    var MODS = [['FILIPE', 'Moderator. Helps keep Code Lab friendly.']];
+    // [2026-12-26] moderators (helpers) show no words by their names: the section says what they do
+    var MODS = [['FILIPE', ''], ['CoderGuy', '']];
     // ---- [2026-12-19] FAQ: the questions people coming from Khan Academy ask first ----
     var FAQ = [
         ['The basics', [
@@ -1445,10 +1446,17 @@
         Promise.all(who.map(function (x) { return profileOf(x[0]).catch(function () { return null; }); }).concat([S.call('/lab/docs').then(function (j) { return j.entries || []; }, function () { return []; })])).then(function (r) {
             box.innerHTML = '';
             var docs = r[who.length];
-            function row(pr, name, what, extra) {
+            // how many documentation programs each person has written (a tag by the developers and moderators)
+            var docCount = {};
+            docs.forEach(function (e) { if (e.doc && e.doc.author) { var k = String(e.doc.author.name).toLowerCase(); docCount[k] = (docCount[k] || 0) + 1; } });
+            function docTag(name, after) {
+                var n = docCount[String(name).toLowerCase()] || 0;
+                return el('span', { 'class': 'cl-tag', style: after ? 'margin-left:6px' : null, text: n + (n === 1 ? ' documentation program' : ' documentation programs') });
+            }
+            function row(pr, name, what, extra, tag) {
                 var left = pr ? avatar(pr, 40) : el('span', { 'class': 'cl-av', text: name.charAt(0).toUpperCase() });
                 var top = pr ? nameLink(pr) : el('b', { text: name });
-                return el('div', { 'class': 'cl-contrib' }, [left, el('div', { 'class': 'who' }, [top, el('div', { 'class': 'cl-note', text: what }), extra || null])]);
+                return el('div', { 'class': 'cl-contrib' }, [left, el('div', { 'class': 'who' }, [top, what || tag ? el('div', { 'class': 'cl-note' }, [what || null, tag ? docTag(name, !!what) : null]) : null, extra || null])]);
             }
             function section(title, rows, note) {
                 var s = el('section', { 'class': 'cl-sec' }, [el('h2', { text: title })]);
@@ -1456,11 +1464,13 @@
                 rows.forEach(function (x) { s.appendChild(x); });
                 box.appendChild(s);
             }
-            section('Lead developers', LEADS.map(function (x, i) { return row(r[i], x[0], x[1]); }));
-            section('Moderators', MODS.map(function (x, i) { return row(r[LEADS.length + i], x[0], x[1]); }));
-            // the documentation: each person's programs, from the entries that have one
-            var by = {};
-            docs.forEach(function (e) { if (e.doc && e.doc.author) { var k = e.doc.author.name; (by[k] = by[k] || { a: e.doc.author, list: [] }).list.push(e); } });
+            section('Lead developers', LEADS.map(function (x, i) { return row(r[i], x[0], x[1], null, true); }));
+            section('Moderators', MODS.map(function (x, i) { return row(r[LEADS.length + i], x[0], x[1], null, true); }), 'Helps keep Code Lab friendly and functioning.');
+            // the documentation: each person's programs, from the entries that have one (moderators are
+            // listed above, with their count, so not again here)
+            var by = {}, isMod = {};
+            MODS.forEach(function (x) { isMod[x[0].toLowerCase()] = true; });
+            docs.forEach(function (e) { if (e.doc && e.doc.author && !isMod[String(e.doc.author.name).toLowerCase()]) { var k = e.doc.author.name; (by[k] = by[k] || { a: e.doc.author, list: [] }).list.push(e); } });
             var people = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, z) { return z.list.length - a.list.length || a.a.name.localeCompare(z.a.name); });
             var total = people.reduce(function (n, x) { return n + x.list.length; }, 0);
             if (people.length) section('Documentation', people.map(function (x) {
