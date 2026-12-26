@@ -1517,7 +1517,7 @@
         S.call('/lab/docs?lib=' + lib).then(function (j) {
             box.innerHTML = '';
             var n = j.entries.length, d = j.entries.filter(function (x) { return x.doc; }).length;
-            box.appendChild(el('p', { 'class': 'cl-note', text: d + ' of ' + n + ' documented' + (n - d ? ', ' + (n - d) + ' blank' : '') + '.' }));
+            if (n - d) box.appendChild(el('p', { 'class': 'cl-note', text: d + ' of ' + n + ' documented, ' + (n - d) + ' blank.' }));
             if (j.staff) {
                 top.appendChild(btn('Add an entry', 'go small', function () { entryDialog(null, lib, function (e) { go('?doc=' + encodeURIComponent(e.id)); }); }));
                 if (j.pending) top.appendChild(el('span', { 'class': 'cl-tag warn', text: j.pending + ' waiting for a check, in all languages' }));

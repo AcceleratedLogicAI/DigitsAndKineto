@@ -1342,8 +1342,19 @@
         var cls = 'cl-doc ' + (x.doc ? 'done' : 'blank') + (x.mine === 'pending' ? ' wait' : '');
         // [2026-12-19] a documented entry goes straight to its program (one documentation each); a blank one to the page that says how to write it
         var to = x.doc ? '?p=' + x.doc.id : '?doc=' + encodeURIComponent(x.id);
-        return el('a', { 'class': cls, href: CL + pretty(to), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name, target: tab ? '_blank' : null, rel: tab ? 'noopener' : null, onclick: tab ? null : function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } },
-            inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]));
+        function open(to, attrs, kids) {
+            return el('a', Object.assign({ href: CL + pretty(to), target: tab ? '_blank' : null, rel: tab ? 'noopener' : null, onclick: tab ? null : function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } }, attrs), kids);
+        }
+        // [2026-12-26] a little picture beside each one (docicons.js: our own drawings)
+        var pic = null;
+        if (window.DKDocIcon) {
+            pic = el('i', { 'class': 'cl-docpic', style: '--hue:' + window.DKDocIcon.hue(x) });
+            pic.innerHTML = window.DKDocIcon(x);
+        }
+        var tile = open(to, { 'class': cls + (pic ? ' has-pic' : ''), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name },
+            [pic, el('div', { 'class': 'cl-doctext' }, inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]))]);
+        // ([2026-12-24] "Write a better one" isn't under every card: it's on the program a card opens)
+        return tile;
     }
     // the entries in groups by category, with a find box and a filter (blank / documented)
     function docList(box, entries, opts) {
@@ -1492,7 +1503,7 @@
         S.call('/lab/docs?lib=' + lib).then(function (j) {
             box.innerHTML = '';
             var n = j.entries.length, d = j.entries.filter(function (x) { return x.doc; }).length;
-            box.appendChild(el('p', { 'class': 'cl-note', text: d + ' of ' + n + ' documented' + (n - d ? ', ' + (n - d) + ' blank' : '') + '.' }));
+            if (n - d) box.appendChild(el('p', { 'class': 'cl-note', text: d + ' of ' + n + ' documented, ' + (n - d) + ' blank.' }));
             if (j.staff) {
                 top.appendChild(btn('Add an entry', 'go small', function () { entryDialog(null, lib, function (e) { go('?doc=' + encodeURIComponent(e.id)); }); }));
                 if (j.pending) top.appendChild(el('span', { 'class': 'cl-tag warn', text: j.pending + ' waiting for a check, in all languages' }));
