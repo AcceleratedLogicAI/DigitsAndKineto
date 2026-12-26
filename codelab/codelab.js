@@ -3855,21 +3855,110 @@
         root.innerHTML = '';
         root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Contests' }));
         root.appendChild(el('p', { 'class': 'cl-lede', text: 'Contests by people like you. Sign up for one that\u2019s open, follow the ones running, see who won. Run your own: a moderator checks it first.' }));
-        var top = el('div', { 'class': 'cl-row cl-new' }), box = el('div', { 'class': 'cl-clist' });
+        var top = el('div', { 'class': 'cl-row cl-new' }), box = el('div', {}, [el('p', { 'class': 'cl-wait', text: 'Loading the contests\u2026' })]);
         root.appendChild(top);
         root.appendChild(box);
         S.call('/lab/contests').then(function (j) {
             config.staff = !!j.staff;
+            box.innerHTML = '';
             if (signedIn()) top.appendChild(btn('Run a contest', 'go', function () { contestDialog(null, function (k) { toast(k.status === 'pending' ? 'Posted. A moderator will check it, then it\u2019s public.' : 'Posted.'); go('?contest=' + k.id); }); }));
-            if (!j.contests.length) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No contests yet.' }));
-            var groups = [['Open for sign-up', function (k) { return k.phase === 'signup' && !k.status; }], ['Running now', function (k) { return k.phase === 'active' && !k.status; }], ['Finished', function (k) { return k.phase === 'finished' && !k.status; }], ['Yours and waiting', function (k) { return !!k.status; }]];
-            groups.forEach(function (g) {
-                var items = j.contests.filter(g[1]);
-                if (!items.length) return;
-                box.appendChild(el('h2', { 'class': 'cl-h2', text: g[0] }));
-                items.forEach(function (k) { contestRow(box, k); });
-            });
-        }, function (e) { box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+            // [2026-12-26] three rows of cards (the sketched page): Upcoming (sign up now), Active, Past
+            var pub = j.contests.filter(function (k) { return !k.status; }), now = Date.now();
+            var pop = function (k) { return (k.entries || 0) + (k.signups || 0) + (k.followers || 0); };
+            var hot = function (k) { return (pop(k) + 1) / Math.pow(Math.max(0, now - k.at) / 864e5 + 2, 0.8); };
+            var ended = function (k) { return k.ended || k.ends || k.at; };
+            var up = pub.filter(function (k) { return k.phase === 'signup'; }).sort(function (a, z) { return hot(z) - hot(a); });
+            var act = pub.filter(function (k) { return k.phase === 'active'; }).sort(function (a, z) { return pop(z) - pop(a) || z.at - a.at; });
+            var past = pub.filter(function (k) { return k.phase === 'finished'; }).sort(function (a, z) { return ended(z) - ended(a); });
+            contestSection(box, 'up', 'Upcoming', 'Sign up now!', 'Hottest first', up.map(upcomingCard), 3, 'Nothing open for sign-up right now.');
+            contestSection(box, 'act', 'Active', '', 'Most popular first', act.map(activeCard), 2, 'No contests running right now.');
+            contestSection(box, 'past', 'Past', '', 'Most recently ended first', past.map(pastCard), 3, 'No finished contests yet.');
+            // yours that wait for a moderator (or weren't approved): only you (and moderators) see them
+            var wait = j.contests.filter(function (k) { return !!k.status; });
+            if (wait.length) {
+                var list = el('div', { 'class': 'cl-clist' });
+                box.appendChild(el('section', { 'class': 'cl-ksec wait' }, [el('div', { 'class': 'cl-khead' }, [el('h2', { text: 'Yours and waiting' })]), list]));
+                wait.forEach(function (k) { contestRow(list, k); });
+            }
+        }, function (e) { box.innerHTML = ''; box.appendChild(el('p', { 'class': 'cl-empty', text: errText(e) })); });
+    }
+    function kindText(k) { return (k.mode === 'team' || k.mode === 'set' ? 'Teams' : 'Solo') + ' \u00b7 ' + (k.scoring === 'bracket' ? 'Bracket' : 'Scores'); }
+    function countText(k) { return k.mode === 'set' && !k.entries ? (k.signups || 0) + ' signed up' : k.entries + (k.entries === 1 ? ' entry' : ' entries'); }
+    function dayText(t, time) { return new Date(t).toLocaleString([], time ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' }); }
+    function contestLink(k, cls, kids) {
+        return el('a', { 'class': 'cl-kc ' + cls, href: CL + pretty('?contest=' + k.id), onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('?contest=' + k.id); } }, kids);
+    }
+    function kPic(p, cls, kids) {
+        return el('div', { 'class': 'img ' + cls }, [p && p.thumb ? el('img', { src: thumbUrl(p), alt: '', loading: 'lazy' }) : el('span', { 'class': 'noart' })].concat(kids || []));
+    }
+    function kWho(a, size) { return el('span', { 'class': 'who' }, [avatar(a, size), el('span', { text: shownName(a) })]); }
+    function kChip(text, cls) { return el('span', { 'class': 'chip' + (cls ? ' ' + cls : ''), text: text }); }
+    // Upcoming: the contest's program picture, or (with none) a text card with more of the rules
+    function upcomingCard(k) {
+        var sign = kChip(k.ends ? 'Sign up until ' + dayText(k.ends) : 'Sign-up open', 'go');
+        if (k.program && k.program.thumb) return contestLink(k, 'pic', [
+            kPic(k.program, '', [el('span', { 'class': 'tag', text: kindText(k) })]),
+            el('div', { 'class': 'body' }, [el('div', { 'class': 't', text: k.title }), el('div', { 'class': 'd two', text: k.description || '' }), el('div', { 'class': 'f' }, [kWho(k.by, 22), sign])])
+        ]);
+        return contestLink(k, 'nopic', [el('div', { 'class': 'body' }, [
+            el('div', { 'class': 'kick', text: kindText(k) + (k.reward ? ' \u00b7 Rewards' : '') }),
+            el('div', { 'class': 't big', text: k.title }),
+            el('div', { 'class': 'by', text: 'by ' + shownName(k.by) }),
+            el('div', { 'class': 'd many', text: k.description || '' }),
+            el('div', { 'class': 'f' }, [kChip(countText(k)), sign])
+        ])]);
+    }
+    // Active: a bigger picture with the title and when sign-up closed on it
+    function activeCard(k) {
+        var closed = k.ends && k.ends <= Date.now() ? 'Sign-up closed ' + dayText(k.ends, true) : 'Sign-up closed';
+        return contestLink(k, 'act', [
+            kPic(k.program, '', [el('div', { 'class': 'over' }, [el('div', { 'class': 'ot', text: k.title }), el('div', { 'class': 'od', text: closed })])]),
+            el('div', { 'class': 'body row' }, [kWho(k.by, 22), el('span', { 'class': 'sp' }), kChip(kindText(k)), kChip(countText(k)), kChip((k.followers || 0) + ' following')])
+        ]);
+    }
+    // Past: the contest (with its program's picture if it has one), and the winner small at the bottom
+    function pastCard(k) {
+        var w = k.winner;
+        return contestLink(k, 'past', [
+            k.program && k.program.thumb ? kPic(k.program, 'wide', [el('span', { 'class': 'tag', text: 'Contest program: ' + k.program.title })]) : null,
+            el('div', { 'class': 'body' }, [
+                el('div', { 'class': 'kick done', text: 'Finished \u00b7 ' + kindText(k) }),
+                el('div', { 'class': 't', text: k.title }),
+                el('div', { 'class': 'by', text: 'by ' + shownName(k.by) }),
+                el('div', { 'class': 'd two', text: k.description || 'No rules written.' }),
+                el('div', { 'class': 'f left' }, [kChip(countText(k)), kChip((k.followers || 0) + ' following')]),
+                w ? el('div', { 'class': 'winrow' }, [
+                    el('div', { 'class': 'cov' }, [w.thumb ? el('img', { src: thumbUrl(w), alt: '', loading: 'lazy' }) : el('span', { 'class': 'noart' })]),
+                    el('div', { 'class': 'wi' }, [el('div', { 'class': 'wl' }, [svg('award'), ' Winner']), el('div', { 'class': 'wt', text: w.title }), el('div', { 'class': 'wa' }, [avatar(w.author, 16), el('span', { text: shownName(w.author) })])])
+                ]) : null
+            ])
+        ]);
+    }
+    // a titled row of cards: the first row shows, the next peeks out under a fade, and the round
+    // button shows the rest (and folds them away again)
+    function contestSection(box, cls, title, sub, sort, cards, perRow, none) {
+        var grid = el('div', { 'class': 'cl-kgrid g' + perRow }, cards), clip = el('div', { 'class': 'cl-kclip' }, [grid]);
+        var label = el('span', { 'class': 'cl-kmore-l' }), open = false;
+        var toggle = el('button', { type: 'button', 'class': 'cl-kmore-b', 'aria-expanded': 'false', onclick: function () { open = !open; fit(); } }, [svg('down'), label]);
+        var more = el('div', { 'class': 'cl-kmore' }, [el('span', { 'class': 'ln' }), toggle, el('span', { 'class': 'ln' })]);
+        box.appendChild(el('section', { 'class': 'cl-ksec ' + cls }, [
+            el('div', { 'class': 'cl-khead' }, [el('h2', { text: title }), sub && cards.length ? el('span', { 'class': 'sub', text: sub }) : null, cards.length > 1 ? el('span', { 'class': 'sort', text: sort }) : null]),
+            cards.length ? clip : el('p', { 'class': 'cl-empty', text: none }),
+            cards.length ? more : null
+        ]));
+        if (!cards.length) return;
+        function fit() {
+            if (!clip.isConnected) return;
+            var cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || perRow, hidden = cards.length - cols;
+            more.style.display = hidden > 0 ? '' : 'none';
+            clip.classList.toggle('faded', hidden > 0 && !open);
+            clip.style.maxHeight = hidden > 0 && !open ? (cards[0].offsetHeight + 110) + 'px' : '';
+            toggle.classList.toggle('open', open);
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            label.textContent = open ? 'Show less' : 'Show ' + hidden + ' more';
+        }
+        fit();
+        if (window.ResizeObserver) new ResizeObserver(fit).observe(grid);
     }
     function contestRow(box, k) {
         box.appendChild(el('a', { 'class': 'cl-contest', href: CL + pretty('?contest=' + k.id), onclick: function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); go('?contest=' + k.id); } }, [
