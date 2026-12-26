@@ -401,21 +401,51 @@
         name.value = player ? player.name : String(opts.name || old).replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
 
         // [2026-12-26] the picture code for a new account
-        var capId = '';
+        var capId = '', tsOn = false, tsToken = '', tsId = null;
+        var tsBox = el('div', { style: 'margin:0 0 8px;min-height:65px' });
         var capHead = el('label', { text: 'Type the numbers in the picture' });
         var capPic = el('img', { alt: 'Picture of five numbers', width: '200', height: '70', style: 'display:block;margin:0 auto 8px' });
         var capIn = el('input', { maxlength: '5', inputmode: 'numeric', autocomplete: 'off', placeholder: '5 numbers' });
         var capNew = el('button', { 'class': 'dkn-link', type: 'button', text: 'New picture', onclick: function () { loadCap(); } });
         // (a honeypot: off the screen and out of the tab order, so only a bot fills it in)
         var hpIn = el('input', { name: 'dk_extra', autocomplete: 'off', tabindex: '-1', 'aria-hidden': 'true', 'data-lpignore': 'true', 'data-1p-ignore': 'true', style: 'position:absolute;left:-9999px;width:1px;height:1px' });
-        var capBox = el('div', {}, [capHead, capPic, capIn, capNew, hpIn]);
+        var capBox = el('div', {}, [capHead, capPic, capIn, capNew, tsBox, hpIn]);
+        show(tsBox, false);
         function loadCap() {
-            capId = ''; capIn.value = ''; capPic.removeAttribute('src');
+            capId = ''; capIn.value = ''; capPic.removeAttribute('src'); tsToken = '';
             call('/captcha').then(function (j) {
-                if (!j || !j.id) return;
+                if (!j) return;
+                tsOn = !!j.turnstile;
+                [capHead, capPic, capIn, capNew].forEach(function (e) { show(e, !tsOn); });
+                show(tsBox, tsOn);
+                if (tsOn) { turnstile(j.turnstile); return; }
+                if (!j.id) return;
                 capId = j.id;
                 capPic.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(j.svg);
             }, function () {});
+        }
+        // [2026-12-26] Cloudflare's "are you human" check, once its keys are on the server
+        function turnstile(site) {
+            function draw() {
+                if (!window.turnstile || dead) return;
+                if (tsId !== null) { window.turnstile.reset(tsId); return; }
+                tsId = window.turnstile.render(tsBox, {
+                    sitekey: site,
+                    callback: function (t) { tsToken = t; },
+                    'expired-callback': function () { tsToken = ''; },
+                    'error-callback': function () { tsToken = ''; fail({ error: 'The "are you human" check didn\'t load. Make your account at digitsandkineto.com/account.' }); }
+                });
+            }
+            if (window.turnstile) { draw(); return; }
+            var tag = document.getElementById('dk-turnstile');
+            if (!tag) {
+                tag = document.createElement('script');
+                tag.id = 'dk-turnstile';
+                tag.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+                tag.onerror = function () { tag.remove(); fail({ error: 'The "are you human" check is blocked here. Turn off any blocker and reload.' }); };
+                document.head.appendChild(tag);
+            }
+            tag.addEventListener('load', draw);
         }
 
         var form = el('form', { onsubmit: submit, novalidate: '' }, [
@@ -651,7 +681,7 @@
                 var em = skipMail ? '' : email.value.trim();
                 if (!skipMail && !EMAIL_OK.test(em)) { fail({ error: em ? 'That email address doesn\'t look right.' : 'Type your email address (for resetting your password), or press SKIP.' }); email.focus(); return; }
                 if (!skipMail && !age.checked) { fail({ error: 'To add an email, tick "I\'m 13 or older". Or press SKIP: no email.' }); age.focus(); return; }
-                body = { name: n, pass: np, mode: 'create', email: em, cap: { id: capId, text: capIn.value }, hp: hpIn.value };
+                body = { name: n, pass: np, mode: 'create', email: em, cap: tsOn ? { token: tsToken } : { id: capId, text: capIn.value }, hp: hpIn.value };
                 if (!skipMail) body.age = true;
                 if (skipMail) { try { sessionStorage.setItem(SKIP_KEY, '1'); } catch (e) {} } // (not asked again this visit)
                 var wantsNews = upd.checked && !skipMail;

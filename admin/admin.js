@@ -1896,6 +1896,7 @@
         QUICK.forEach(function (q) { quick.appendChild(button(q[0], '', function () { go(q[1]); })); });
         f.onsubmit = function (e) { e.preventDefault(); var v = f.querySelector('input').value; if (!v.trim()) return; go(v.trim()); f.querySelector('input').value = ''; };
         relaySetup();
+        turnstileSetup();
         // [2026-12-09] (from the old Scores tab) every board, for everyone
         var wsec = el('div', 'adm-sub adm-danger', '<h2>Wipe every board</h2><p class="adm-small">Every score and playtime on every board goes, for everyone (accounts and saved progress stay). This can&rsquo;t be undone.</p>');
         wsec.appendChild(sureButton('Wipe every board', 'no', function () {
@@ -1906,6 +1907,33 @@
         var wbox = el('div', 'adm-box');
         wbox.appendChild(wsec);
         pane.appendChild(wbox);
+    }
+
+    // ---------------- the sign-up check: Cloudflare Turnstile's keys (under the Pi tab) ----------------
+    function turnstileSetup() {
+        var box = el('div', 'adm-box');
+        pane.appendChild(box);
+        box.appendChild(el('h2', '', 'Sign-up check (Cloudflare Turnstile)'));
+        var state = box.appendChild(el('p', 'adm-lead', 'Checking&hellip;'));
+        box.appendChild(el('ol', 'adm-small', '<li>Open <a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener">Cloudflare: Turnstile</a> and press <b>Add widget</b>.</li>' +
+            '<li>Hostname: <b>digitsandkineto.com</b>. Mode: <b>Managed</b>.</li>' +
+            '<li>Copy the <b>Site Key</b> and <b>Secret Key</b> into the boxes below.</li>'));
+        var f = el('form', 'adm-form',
+            '<label>Site Key<input name="s" autocomplete="off" spellcheck="false"></label>' +
+            '<label>Secret Key<input name="k" type="password" autocomplete="off" spellcheck="false"></label>' +
+            '<button class="adm-btn ok" type="submit">Turn it on</button>');
+        box.appendChild(f);
+        var off = sureButton('Go back to the picture code', 'no', function () { send({ off: true }); });
+        box.appendChild(off);
+        function paint(j) {
+            state.textContent = j.on ? 'ON: new accounts get Cloudflare\u2019s check.' : 'OFF: new accounts type the numbers in a picture.';
+            off.style.display = j.on ? '' : 'none';
+        }
+        function send(body) {
+            adm('/turnstile', body).then(function (j) { paint(j); if (body.secret) { f.reset(); note(box, 'Saved. Try making an account in a private window.'); } else if (body.off) note(box, 'Off.'); }, function (e) { note(box, errText(e), true); });
+        }
+        f.onsubmit = function (e) { e.preventDefault(); send({ site: f.elements.s.value.trim(), secret: f.elements.k.value.trim() }); };
+        send({});
     }
 
     // ---------------- the Cloudflare relay: setting it up (under the Pi tab) ----------------
