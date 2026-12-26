@@ -776,7 +776,7 @@
     }
     function setNames(fmt, list) {
         if (!Array.isArray(list)) return;
-        list = list.filter(function (n) { return typeof n === 'string' && /^[A-Za-z$][\w$]*$/.test(n); }).slice(0, 3000);
+        list = list.filter(function (n) { return typeof n === 'string' && /^[A-Za-z_$][\w$]*$/.test(n); }).slice(0, 3000); // (_ too: _clearLogs)
         NAMES[fmt] = list;
         try { localStorage.setItem('dk-codelab-names-' + fmt, JSON.stringify(list)); } catch (e) {}
     }
