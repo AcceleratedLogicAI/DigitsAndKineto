@@ -1360,8 +1360,14 @@
         function open(to, attrs, kids) {
             return el('a', Object.assign({ href: CL + pretty(to), target: tab ? '_blank' : null, rel: tab ? 'noopener' : null, onclick: tab ? null : function (e) { if (e.ctrlKey || e.metaKey || e.shiftKey || !onLab()) return; e.preventDefault(); go(to); } }, attrs), kids);
         }
-        var tile = open(to, { 'class': cls, title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name },
-            inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]));
+        // [2026-12-26] a little picture beside each one (docicons.js: our own drawings)
+        var pic = null;
+        if (window.DKDocIcon) {
+            pic = el('i', { 'class': 'cl-docpic', style: '--hue:' + window.DKDocIcon.hue(x) });
+            pic.innerHTML = window.DKDocIcon(x);
+        }
+        var tile = open(to, { 'class': cls + (pic ? ' has-pic' : ''), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name },
+            [pic, el('div', { 'class': 'cl-doctext' }, inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]))]);
         // ([2026-12-24] "Write a better one" isn't under every card: it's on the program a card opens)
         return tile;
     }
