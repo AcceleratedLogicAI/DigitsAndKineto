@@ -3858,9 +3858,9 @@
             var up = pub.filter(function (k) { return k.phase === 'signup'; }).sort(function (a, z) { return hot(z) - hot(a); });
             var act = pub.filter(function (k) { return k.phase === 'active'; }).sort(function (a, z) { return pop(z) - pop(a) || z.at - a.at; });
             var past = pub.filter(function (k) { return k.phase === 'finished'; }).sort(function (a, z) { return ended(z) - ended(a); });
-            contestSection(box, 'up', 'Upcoming', 'Sign up now!', 'Hottest first', up.map(upcomingCard), 3, 'Nothing open for sign-up right now.');
-            contestSection(box, 'act', 'Active', '', 'Most popular first', act.map(activeCard), 2, 'No contests running right now.');
-            contestSection(box, 'past', 'Past', '', 'Most recently ended first', past.map(pastCard), 3, 'No finished contests yet.');
+            contestSection(box, 'up', 'Upcoming', 'Sign up now!', 'Hottest first', up.map(upcomingCard), 4, 'Nothing open for sign-up right now.');
+            contestSection(box, 'act', 'Active', '', 'Most popular first', act.map(activeCard), 3, 'No contests running right now.');
+            contestSection(box, 'past', 'Past', '', 'Most recently ended first', past.map(pastCard), 4, 'No finished contests yet.');
             // yours that wait for a moderator (or weren't approved): only you (and moderators) see them
             var wait = j.contests.filter(function (k) { return !!k.status; });
             if (wait.length) {
