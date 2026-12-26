@@ -107,7 +107,6 @@ a.lr-link { color: var(--accent); }
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.5/ace.js"></script>
 <script src="course.js"></script>
-<script src="coach.js"></script>
 <script>
 (function () {
 'use strict';
@@ -126,12 +125,13 @@ function prog() { return load(PK, {}); }
 function mark(id, v) { var p = prog(); p[id] = Object.assign(p[id] || {}, v); store(PK, p); }
 
 // ================= the course =================
-var UNITS = COURSE.units, APPS = COURSE.apps, CHALLENGES = COURSE.challenges;
+var UNITS = COURSE.units;
 var ITEMS = UNITS.reduce(function (all, u) { return all.concat(u.items); }, []);
 var KIND = { video: 'Video', article: 'Article', apply: 'Application', challenge: 'Challenge' };
 var ICON = { video: '\u25B6', article: '\u00B6', apply: '\u270E', challenge: '\u2605' };
 function itemIndex(id) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return i; return -1; }
 function upNext(id) {
+    if (/embed=1/.test(location.search)) return null;
     var n = ITEMS[itemIndex(id) + 1];
     return n ? el('a', { href: '#' + n.id, text: 'Up next: ' + n.name + ' \u203A' }) : el('a', { href: '#', text: 'Back to the map' });
 }
@@ -151,7 +151,7 @@ function home() {
         u.items.forEach(function (it, i) {
             // (the glowing one is the next thing to make: videos and articles can be blank)
             var done = p[it.id] && p[it.id].done, next = !done && !nextFound && (it.type === 'apply' || it.type === 'challenge'); if (next) nextFound = true;
-            path.appendChild(el('a', { 'class': 'lr-node ' + it.type + (i % 2 ? ' r' : '') + (done ? ' done' : '') + (next ? ' next' : ''), href: '#' + it.id }, [
+            path.appendChild(el('a', { 'class': 'lr-node ' + it.type + (i % 2 ? ' r' : '') + (done ? ' done' : '') + (next ? ' next' : ''), href: '../?learn=' + it.id }, [
                 el('span', { 'class': 'lr-dot', text: done ? '\u2713' : ICON[it.type] }),
                 el('span', {}, [el('small', { text: KIND[it.type] }), el('b', { text: it.name })])]));
         });
@@ -289,29 +289,12 @@ function tabsFor(panes) {
     panes.forEach(function (p, i) { bar.appendChild(el('button', { type: 'button', text: p[0], onclick: function () { show(i); } })); });
     show(0); app.appendChild(bar); app.appendChild(body);
 }
-function blank(it, words) {
-    return el('div', { 'class': 'lr-soon lr-blank' }, [el('b', { text: words }), it.type === 'video' ? el('a', { 'class': 'lr-link', href: '#record/' + it.id, text: 'Record this video (for makers)' }) : null]);
-}
 function video(it) {
     var alive = true; cleanups.push(function () { alive = false; });
     fetch('lessons/' + it.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (L) {
         if (!alive) return;
-        if (okLesson(L)) return playLesson(it, L);
-        app.appendChild(titleRow(it)); app.appendChild(blank(it, 'No video yet.')); setUp(upNext(it.id));
-    });
-}
-// an article is articles/ID.txt: a blank line between paragraphs, four spaces before code
-function article(it) {
-    app.appendChild(titleRow(it));
-    var body = el('div', { 'class': 'lr-narrow' }); app.appendChild(body); setUp(upNext(it.id));
-    var alive = true; cleanups.push(function () { alive = false; });
-    fetch('articles/' + it.id + '.txt').then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; }).then(function (t) {
-        if (!alive) return;
-        if (!t.trim()) { body.appendChild(blank(it, 'Not written yet.')); return; }
-        body.appendChild(el('h2', { text: it.name }));
-        t.replace(/\r/g, '').split(/\n{2,}/).forEach(function (part) {
-            body.appendChild(/^    /.test(part) ? el('pre', { text: part.replace(/^    /gm, '') }) : el('p', { text: part }));
-        });
+        if (!okLesson(L)) return location.replace('../?learn=' + it.id);
+        playLesson(it, L);
     });
 }
 function playLesson(it, lesson) {
@@ -426,169 +409,17 @@ function recorder(it) {
     cleanups.push(function () { clearInterval(clock); clearInterval(meterT); if (preview) preview.stop(); if (cur && cur.mr) cur.mr.stop(); cur = null; if (mic) mic.getTracks().forEach(function (t) { t.stop(); }); if (ac) ac.close(); });
 }
 
-// ================= applications (set steps, checked) and the challenge (open, you tick the list) =================
-// the finished program of a part (for its picture, and for someone who skipped ahead)
-function reference(id) {
-    var A = APPS[id];
-    if (!A) return startFor(id);
-    return A.solution || (A.from ? reference(A.from) : A.base);
-}
-function codeKey(id) { return PK + '-code-' + id; }
-// each part carries on from your own code
-function startFor(id) {
-    var A = APPS[id] || CHALLENGES[id]; if (!A.from) return A.base;
-    return load(codeKey(A.from), null) || reference(A.from);
-}
-// draws the program out of sight and notes every shape it draws, with its colors
-function checkerDoc(code, n, img) {
-    var spy = '(function(){var P=p5.prototype,R={calls:[],bg:null},st={fill:[255,255,255,255],stroke:[0,0,0,255],weight:1},stack=[];' +
-        'function col(p,a){try{return p.color.apply(p,a).levels.slice()}catch(e){return null}}' +
-        'function wrap(k,f){var o=P[k];if(!o)return;P[k]=function(){f.call(this,[].slice.call(arguments));return o.apply(this,arguments)}}' +
-        'wrap("fill",function(a){st.fill=col(this,a)});wrap("noFill",function(){st.fill=null});wrap("stroke",function(a){st.stroke=col(this,a)});wrap("noStroke",function(){st.stroke=null});' +
-        'wrap("strokeWeight",function(a){st.weight=a[0]});' +
-        'wrap("push",function(){stack.push({fill:st.fill,stroke:st.stroke,weight:st.weight})});wrap("pop",function(){st=stack.pop()||st});' +
-        'wrap("background",function(a){R.bg=col(this,a);R.calls=[]});' +
-        '["circle","ellipse","rect","square","triangle","quad","line","arc","text"].forEach(function(k){wrap(k,function(a){if(R.calls.length<400)R.calls.push({fn:k,a:a,fill:st.fill,stroke:st.stroke,weight:st.weight,i:R.calls.length})})});' +
-        'var T=Date.now();(function wait(){if(!(typeof frameCount!=="undefined"&&frameCount>=1)&&Date.now()-T<4000)return setTimeout(wait,50);' +
-        'var c=document.querySelector("canvas");parent.postMessage({n:' + JSON.stringify(n) + ',calls:R.calls,bg:R.bg,w:typeof width!=="undefined"?width:0,error:c?"":"No canvas: does setup call createCanvas?",img:' + (img ? 'c?c.toDataURL():""' : '""') + '},"*")})()})();';
-    return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' \'unsafe-eval\' https://cdn.jsdelivr.net"><body style="margin:0">' +
-        '<script src="https://cdn.jsdelivr.net/npm/p5@1.11.1/lib/p5.min.js"><\/script><script>window.onerror=function(m,s,l){parent.postMessage({n:' + JSON.stringify(n) + ',calls:[],error:String(m),line:l-window.__top},"*")};' + spy + '<\/script>' +
-        '<script>window.__top=0<\/script>\n<script>' + code.replace(/<\/script/gi, '<\\/script') + '\n<\/script>';
-}
-function docFor(code, n, img) {
-    var d = checkerDoc(code, n, img), at = d.indexOf('window.__top=0');
-    var before = d.slice(0, d.indexOf('<script>', at + 14)).split('\n').length - 1;
-    return d.replace('window.__top=0', 'window.__top=' + before);
-}
-function inspect(code, img) {
-    return new Promise(function (res) {
-        var f = el('iframe', { sandbox: 'allow-scripts', 'aria-hidden': 'true', tabindex: '-1' }), n = Math.random().toString(36).slice(2), done = false;
-        f.style.cssText = 'position:fixed;left:0;top:0;border:0;opacity:0.01;pointer-events:none;z-index:-1;width:400px;height:400px';
-        function fin(r) { if (done) return; done = true; removeEventListener('message', got); f.remove(); res(r); }
-        function got(e) { if (e.source === f.contentWindow && e.data && e.data.n === n) fin(e.data); }
-        addEventListener('message', got);
-        f.srcdoc = docFor(code, n, img); document.body.appendChild(f);
-        setTimeout(function () { fin({ calls: [], error: 'It took too long to draw.' }); }, 6000);
-    });
-}
-var GUY_SVG = '<svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">' +
-    '<path d="M27 14 L31 2 L34 10 L40 1 L39 15 Z" fill="#ffd166"/>' +
-    '<circle cx="32" cy="38" r="24" fill="#fd3a40"/>' +
-    '<ellipse cx="32" cy="46" rx="20" ry="13" fill="#e0262c" opacity=".45"/>' +
-    '<ellipse cx="23" cy="34" rx="7.5" ry="8.5" fill="#fff"/><ellipse cx="41" cy="34" rx="7.5" ry="8.5" fill="#fff"/>' +
-    '<circle cx="25" cy="36" r="3.6" fill="#1b1b2f"/><circle cx="43" cy="36" r="3.6" fill="#1b1b2f"/>' +
-    '<path d="M15 25 L27 21 M49 25 L37 21" stroke="#1b1b2f" stroke-width="3.2" stroke-linecap="round"/>' +
-    '<ellipse cx="32" cy="51" rx="5" ry="4.2" fill="#1b1b2f"/></svg>';
-function errorGuy() {
-    var face = el('div', { 'class': 'cl-guy-face' }); face.innerHTML = GUY_SVG;
-    var task = el('p', { 'class': 'task' }), note = el('p');
-    var box = el('div', { 'class': 'cl-guy lr-guy', role: 'status' }, [face, el('div', { 'class': 'cl-guy-say' }, [el('b', { text: 'Error Guy' }), task, note])]);
-    return {
-        box: box,
-        say: function (what, hint, good) { task.textContent = what; task.style.display = what ? '' : 'none'; note.textContent = hint || ''; box.classList.toggle('good', !!good); }
-    };
-}
-// a mistake in the code, in his words
-function oops(message, line) {
-    var m = String(message || ''), at = line > 0 ? 'Line ' + line + ': ' : '', name = /(\S+) is not defined/.exec(m);
-    if (name) return at + '\u201C' + name[1] + '\u201D isn\u2019t defined. Is it spelled right? If it\u2019s your own variable, make it with let first.';
-    if (/SyntaxError|Unexpected|Invalid or|missing/i.test(m)) return at + 'I can\u2019t read this. Check for a missing ( ) { } , or quote!';
-    return at + m.replace(/^Uncaught /, '');
-}
-var onOops = null; // (a mistake that happens while it runs, as on a click)
-function practice(it) {
-    var challenge = it.type === 'challenge', A = challenge ? CHALLENGES[it.id] : APPS[it.id], saved = prog()[it.id] || {}, step = challenge ? 0 : Math.min(saved.step || 0, A.steps.length - 1);
-    var finished = !!saved.done, passed = false, checkN = 0, checkT = 0, alive = true;
-    app.appendChild(titleRow(it));
-    var top = el('div', { 'class': 'lr-top' }); app.appendChild(top);
-    workbench();
-    var bar = el('div', { 'class': 'lr-controls' }); app.appendChild(bar);
-    var guy = errorGuy(), touched = false, msg = el('div', { 'class': 'lr-say' }), next = el('button', { type: 'button', 'class': 'lr-b go' }), segs = el('div', { 'class': 'lr-segs' });
-    var skip = el('button', { type: 'button', 'class': 'lr-b', text: 'Skip step', onclick: function () { passed = true; advance(); } });
-    setDoc(load(codeKey(it.id), null) || startFor(it.id));
-    function reset() { if (!confirm('Start this one over? Your code here goes back to how it began.')) return; try { localStorage.removeItem(codeKey(it.id)); } catch (e) {} var p = prog(); delete p[it.id]; store(PK, p); route(); }
-    bar.appendChild(el('button', { type: 'button', 'class': 'lr-b', text: 'Undo', onclick: function () { ed.undo(); } }));
-    bar.appendChild(el('button', { type: 'button', 'class': 'lr-b', text: 'Start over', onclick: reset }));
-    bar.appendChild(msg); if (!challenge) { bar.appendChild(segs); bar.appendChild(skip); } bar.appendChild(next);
-    onEdit.push(function () { store(codeKey(it.id), ed.getValue()); touched = true; if (!challenge) { passed = false; next.disabled = !finished; } clearTimeout(checkT); checkT = setTimeout(check, 700); });
-    onOops = function (words) { guy.say(challenge || finished ? '' : A.steps[step].text, words); guy.box.style.display = ''; };
-    function check() {
-        var mine = ++checkN, code = ed.getValue();
-        inspect(code).then(function (r) {
-            if (!alive || mine !== checkN) return;
-            var wrong = r.error ? oops(r.error, r.line) : '';
-            if (challenge || finished) { guy.say('', wrong); guy.box.style.display = wrong ? '' : 'none'; return; }
-            var bare = bareCode(code), missing = -1, said = true;
-            for (var i = 0; i <= step && missing < 0; i++) { said = wrong || A.steps[i].ok(r, bare); if (said !== true) missing = i; }
-            passed = missing < 0;
-            guy.say(A.steps[step].text, passed ? 'That\u2019s it! Press ' + next.textContent + '.' : !touched && !wrong ? '' : wrong || (missing < step ? 'Wait, something from before changed. ' : '') + said, passed);
-            next.disabled = !passed;
-        });
-    }
-    function done() { return finished ? 'Nice work! That one is done.' : 'Tick each one when you\u2019re happy with it. Nobody grades this.'; }
-    function show() {
-        top.textContent = ''; segs.textContent = '';
-        var left = el('div'); top.appendChild(left);
-        if (challenge) {
-            left.appendChild(guy.box); guy.box.style.display = 'none';
-            var all = load(PK + '-ticks', {}), ticks = all[it.id] || (all[it.id] = {}), boxes = [];
-            var full = function () { return boxes.every(function (b) { return b.checked; }); };
-            left.appendChild(el('h2', { text: 'Challenge: ' + it.name }));
-            left.appendChild(el('p', { text: A.say }));
-            A.groups.forEach(function (g) {
-                if (g[0]) left.appendChild(el('h3', { text: g[0] }));
-                var ul = el('ul', { 'class': 'lr-checks' });
-                g[1].forEach(function (words) {
-                    var box = el('input', { type: 'checkbox' }); box.checked = !!ticks[words]; boxes.push(box);
-                    box.onchange = function () { ticks[words] = box.checked; store(PK + '-ticks', all); next.disabled = !full(); if (!full()) { mark(it.id, { done: false }); finished = false; msg.textContent = done(); } };
-                    ul.appendChild(el('li', {}, [el('label', {}, [box, words])]));
-                });
-                left.appendChild(ul);
-            });
-            left.appendChild(el('p', { 'class': 'lr-dim', text: 'Ideas: ' + A.ideas }));
-            next.textContent = 'I\u2019m done'; next.disabled = !full(); msg.textContent = done();
-            return;
-        }
-        var s = A.steps[step];
-        A.steps.forEach(function (x, i) { segs.appendChild(el('i', { 'class': finished || i < step ? 'done' : i === step ? 'now' : '' })); });
-        left.appendChild(el('h2', { text: finished ? 'You did it!' : 'Step ' + (step + 1) + ' of ' + A.steps.length + ': ' + s.name }));
-        touched = false;
-        left.appendChild(guy.box); guy.box.style.display = '';
-        guy.say(finished ? 'Nice work!' : s.text, finished ? 'Your code carries on into the next part.' : '', finished);
-        if (A.pic) {
-            var pic = el('img', { 'class': 'lr-pic', alt: 'What it could look like' }); top.appendChild(pic);
-            inspect(reference(it.id), true).then(function (r) { if (r.img) pic.src = r.img; });
-        }
-        skip.style.display = finished ? 'none' : '';
-        next.textContent = finished ? 'Done \u2713' : step === A.steps.length - 1 ? 'Finish' : 'Next step'; next.disabled = finished || !passed;
-        msg.textContent = '';
-    }
-    function advance() {
-        if (!passed || finished) return;
-        passed = false;
-        if (step === A.steps.length - 1) { finished = true; mark(it.id, { done: true, step: step }); store(codeKey(it.id), ed.getValue()); show(); }
-        else { step++; mark(it.id, { step: step }); show(); check(); }
-    }
-    next.onclick = function () {
-        if (!challenge) return advance();
-        finished = true; mark(it.id, { done: true }); store(codeKey(it.id), ed.getValue()); msg.textContent = done();
-    };
-    show(); check();
-    runPreview(); setUp(upNext(it.id));
-    cleanups.push(function () { alive = false; onOops = null; clearTimeout(checkT); });
-}
-// the code without its comments, for the checks
-function bareCode(c) { return c.replace(/(['"`])(?:\\.|(?!\1)[^\\\n])*\1|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, function (m, q) { return q ? m : ' '; }); }
-
 function route() {
     cleanups.splice(0).forEach(function (f) { f(); });
     clearTimeout(runT); if (ed) { ed.destroy(); ed = null; } frame = null;
     app.textContent = ''; setUp(null);
     var h = location.hash.slice(1), r = /^record\/(\w+)$/.exec(h), it = ITEMS[itemIndex(r ? r[1] : h)];
-    if (!it) home(); else if (r && it.type === 'video') recorder(it); else if (it.type === 'video') video(it); else if (it.type === 'article') article(it); else practice(it);
+    if (!it) home();
+    else if (r && it.type === 'video') recorder(it);
+    else if (it.type === 'video' && /embed=1/.test(location.search)) { document.getElementById('cl-top').hidden = true; video(it); }
+    else location.replace('../?learn=' + it.id);
     window.scrollTo(0, 0);
 }
-window.LearnCheck = { inspect: inspect, bare: bareCode, reference: reference, start: startFor }; // (for testing the lessons)
 window.addEventListener('hashchange', route);
 route();
 })();

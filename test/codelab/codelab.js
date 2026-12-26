@@ -20,15 +20,16 @@
     var page = document.querySelector('.cl-page');
     var ACE = 'https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.5/';
     var FMT = { pjs: 'ProcessingJS', p5: 'p5.js', html: 'HTML', py: 'Python', lua: 'Lua', cpp: 'C++', cs: 'C#', godot: 'Godot', unity: 'Unity' };
-    // [2026-12-21] Godot and Unity programs are a web export on the maker's own GitHub Pages: the one file, "web", is its address
+    // [2026-12-24] Godot and Unity: the web export, uploaded as a .zip (no code to edit here)
     var EMBED = { godot: 1, unity: 1 };
-    // the languages that print text and take no live edits (Python, Lua, C++, C#): one file, a Restart to run it
+    // the languages that print text and take no live edits: one file, a Restart to run it
     var SINGLE = { py: 1, lua: 1, cpp: 1, cs: 1, godot: 1, unity: 1 };
-    // (Lua, C++ and C# run in runner-text.html, on engines from jsDelivr)
+    // (Lua and C# run in runner-text.html)
     var TEXTRUN = { lua: 1, cpp: 1, cs: 1 };
     var FILES = { pjs: ['js'], p5: ['js'], html: ['html', 'css', 'js'], py: ['py'], lua: ['lua'], cpp: ['cpp'], cs: ['cs'], godot: ['web'], unity: ['web'] };
-    var FILE_NAMES = { html: 'index.html', css: 'style.css', js: 'script.js', py: 'main.py', lua: 'main.lua', cpp: 'main.cpp', cs: 'Program.cs', web: 'game address' };
+    var FILE_NAMES = { html: 'index.html', css: 'style.css', js: 'script.js', py: 'main.py', lua: 'main.lua', cpp: 'main.cpp', cs: 'Program.cs', web: 'game' };
     var MAX = 1024 * 1024;
+    var wantUpload = ''; // (a Godot or Unity program just published: ask for its .zip)
     var config = { reasons: {}, titleMax: 80, descMax: 2000, commentMax: 1000 };
     var leave = null; // (the open program: what to do before leaving it)
     var hasUnsaved = null; // (the open program: true while there are changes not saved yet, for the links out of Code Lab)
@@ -86,6 +87,7 @@
     // on every device). Paths after Lucide (ISC license).
     var ICONS = {
         gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+        full: '<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>',
         open: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
         trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
         flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>',
@@ -417,6 +419,11 @@
         if (window.DKNames) setTimeout(function () { DKNames.find(n); }, 0);
         return n;
     }
+    // [2026-12-25] a picture that goes to its profile (the name beside it does too, so the
+    // picture is skipped by keyboards and screen readers)
+    function avatarLink(a, size) {
+        return el('a', { 'class': 'cl-avlink', href: profileUrl(a.name), tabindex: '-1', 'aria-hidden': 'true' }, [avatar(a, size)]);
+    }
     var AV = ['#fd3a40', '#2c8aff', '#1fb57a', '#f5a623', '#9b59ff', '#ff6fb5', '#16b3c9', '#e8703a', '#6c7cff', '#c0d72f'];
     function avatar(a, size) {
         // [2026-12-17] a profile picture (once a moderator approved it), or a coloured circle
@@ -520,12 +527,13 @@
     // [2026-12-18] the word "subscribe" in a comment is a link to the subpage of whoever wrote it
     // (not in code or in a link already)
     function subLinks(node, author) {
-        if (!author) return;
+        var name = author && author.name; // (the comment's author is { id, name, … })
+        if (!name) return;
         var texts = [], w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null);
         while (w.nextNode()) { var par = w.currentNode.parentNode; if (par.closest && !par.closest('pre, code, a') && /\bsubscribe\b/i.test(w.currentNode.nodeValue)) texts.push(w.currentNode); }
         texts.forEach(function (t) {
             var frag = document.createDocumentFragment(), parts = t.nodeValue.split(/(\bsubscribe\b)/i);
-            parts.forEach(function (s, i) { frag.appendChild(i % 2 ? el('a', { href: CL + 'subpage/' + encodeURIComponent(author), 'class': 'cl-sublink', text: s }) : document.createTextNode(s)); });
+            parts.forEach(function (s, i) { frag.appendChild(i % 2 ? el('a', { href: CL + 'subpage/' + encodeURIComponent(name), 'class': 'cl-sublink', text: s }) : document.createTextNode(s)); });
             t.parentNode.replaceChild(frag, t);
         });
     }
@@ -567,7 +575,14 @@
         if (p.thumb) pic.appendChild(el('img', { src: thumbUrl(p), alt: '', loading: 'lazy' }));
         else pic.textContent = FMT[p.format] || p.format;
         t.textContent = p.title;
-        m.textContent = 'by ' + shownName(p.author) + ' · ' + (FMT[p.format] || p.format) + ' · ' + p.votes + (p.votes === 1 ? ' vote' : ' votes');
+        m.textContent = 'by ' + byNames(p) + ' · ' + (FMT[p.format] || p.format) + ' · ' + p.votes + (p.votes === 1 ? ' vote' : ' votes');
+    }
+    // (everyone who made it: the owner, then the people who edit it with them)
+    function byNames(p) { return [p.author].concat(p.with || []).map(shownName).join(' & '); }
+    function byLinks(p) {
+        var kids = [nameLink(p.author)];
+        (p.with || []).forEach(function (x) { kids.push(document.createTextNode(' & '), nameLink(x)); });
+        return el('span', { 'class': 'cl-makers' }, kids);
     }
     var FORMAT_HELP = '*bold*  %italics%  _underline_  `code`  ```a block of code```  · links to Code Lab programs show as cards (other links aren’t allowed)';
 
@@ -585,7 +600,7 @@
             ])]),
             el('div', { 'class': 'body' }, [
                 el('a', { 'class': 't', href: href, onclick: open, text: p.title }),
-                el('div', { 'class': 'm' }, [nameLink(p.author), el('span', { 'class': 'v', title: p.votes + ' votes' }, [svg('up'), String(p.votes)])]),
+                el('div', { 'class': 'm' }, [byLinks(p), el('span', { 'class': 'v', title: p.votes + ' votes' }, [svg('up'), String(p.votes)])]),
                 p.tags ? tagRow(p.tags.slice(0, 4)) : null
             ])
         ]);
@@ -644,8 +659,8 @@
         ['lua', 'Lua', 'The small scripting language games use: print, tables and functions (Lua 5.4)'],
         ['cpp', 'C++', 'Real C++ (Clang): the standard library, cin and cout. Loads about 30 MB the first time'],
         ['pjs', 'ProcessingJS', 'Drawing and animation, as on Khan Academy: draw = function() { ... }'],
-        ['unity', 'Unity', 'A game made in Unity (Web build), shown from your GitHub Pages site'],
-        ['godot', 'Godot', 'A game made in the Godot engine (4.3 or newer), shown from your GitHub Pages site']
+        ['unity', 'Unity', 'A game made in Unity: upload its Web build as a .zip'],
+        ['godot', 'Godot', 'A game made in the Godot engine: upload its web export as a .zip']
     ];
     function newProgram() {
         dialog('New program', function (box, close) {
@@ -775,7 +790,9 @@
     };
     // (for "Did you mean ...?": names JSHint knows by itself)
     var STANDARD = ['Math', 'Number', 'String', 'Array', 'Object', 'JSON', 'Date', 'parseInt', 'parseFloat', 'isNaN', 'Infinity', 'NaN', 'undefined', 'console', 'Boolean', 'RegExp', 'Error', 'Map', 'Set', 'Promise'];
-    var BROWSER = ['document', 'window', 'alert', 'prompt', 'confirm', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'localStorage', 'navigator', 'location', 'Image', 'Audio', 'performance', 'addEventListener', 'getComputedStyle', 'innerWidth', 'innerHeight'];
+    var BROWSER = ['document', 'window', 'alert', 'prompt', 'confirm', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'localStorage', 'Program', 'navigator', 'location', 'Image', 'Audio', 'performance', 'addEventListener', 'getComputedStyle', 'innerWidth', 'innerHeight'];
+    // (browser names a web page has that JSHint doesn't know: sound, mostly)
+    var PAGE_NAMES = ['AudioContext', 'webkitAudioContext', 'OfflineAudioContext', 'SpeechSynthesisUtterance', 'speechSynthesis'];
     // (JSHint's warnings that aren't mistakes in a program like these)
     var QUIET = ['W069', 'W083', 'W040', 'W089', 'W061', 'W079', 'W014', 'W082', 'W093', 'W086', 'W018', 'W004']; // ([2026-12-18] W004: a var again: harmless, and Khan Academy says nothing)
     function dist(a, b) {
@@ -821,7 +838,7 @@
         QUIET.forEach(function (c) { opts['-' + c] = true; });
         var predef = {};
         // ([2026-12-17] localStorage and sessionStorage: every program has its own, see program-store.js)
-        (names || []).concat(EVENT_NAMES[fmt] || [], fmt === 'html' ? [] : ['drawingContext'], ['localStorage', 'sessionStorage']).forEach(function (n) { predef[n] = true; });
+        (names || []).concat(EVENT_NAMES[fmt] || [], fmt === 'html' ? [] : ['drawingContext'], ['localStorage', 'sessionStorage', 'Program'], fmt === 'html' ? PAGE_NAMES : []).forEach(function (n) { predef[n] = true; });
         try { window.JSHINT(code, opts, predef); } catch (e) { return []; }
         var data = window.JSHINT.data() || {};
         var mine = (data.globals || []).concat((data.functions || []).map(function (f) { return f.name; }));
@@ -884,7 +901,7 @@
         return out.sort(function (a, b) { return a.line - b.line; });
     }
     function lint(files, fmt) {
-        if (SINGLE[fmt]) return Promise.resolve([]); // (Python's, Lua's, C++'s and C#'s own mistakes show when it runs)
+        if (SINGLE[fmt]) return Promise.resolve([]); // (Python's, Lua's and C#'s own mistakes show when they run)
         return loadHint().then(function () {
             var out = fmt === 'html' ? lintHtml(files.html || '').concat(lintCss(files.css || ''), lintJs(files.js || '', 'html', 'js', /<script[^>]*\ssrc\s*=/i.test(files.html || ''))) : lintJs(files.js || '', fmt, 'js');
             return out.slice(0, 100);
@@ -1081,11 +1098,16 @@
             if (!frame || e.source !== frame.contentWindow) return;
             var d = e.data;
             if (!d || typeof d !== 'object') return;
+            // ([2026-12-24] an uploaded game answering "take a thumbnail": a JPEG data: URL, nothing else)
+            if (EMBED[format]) { if (d.type === 'dk-shot' && shotWait) { var s = String(d.url || ''); shotWait(/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(s) && s.length < 90000 ? s : ''); } return; }
             if (d.type === 'ready' && !frame.sent) {
                 frame.sent = true;
                 var go = function (py, eng) {
-                    if (!frame || !frame.contentWindow) return;
-                    frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.okAssets || [], store: on.storeKey ? storeGet(on.storeKey()) : {}, py: py || null, eng: eng || null }, '*');
+                    loaded().then(function () { send(py, eng); });
+                };
+                var f0 = frame, send = function (py, eng) {
+                    if (!frame || frame !== f0 || !frame.contentWindow) return;
+                    frame.contentWindow.postMessage({ type: 'run', nonce: nonce, format: format, files: frame.files, canvas: frame.canvas, allow: frame.okAssets || [], info: on.info ? on.info() : {}, store: on.storeKey ? storeGet(on.storeKey()) : {}, py: py || null, eng: eng || null }, '*');
                 };
                 // Python: Pyodide's files come from here, kept in memory, so a run doesn't download them again (the sandboxed frame has no cache of its own)
                 if (format === 'py') pyodideFiles().then(function (f) { return frame && frame.pg ? pygameFiles(f) : f; }).then(go, function () { go(null); });
@@ -1107,80 +1129,53 @@
                 on.error(d);
             } else if (d.type === 'restart' && Date.now() - frame.at > 1000) on.restart(); // (Program.restart(): at most once a second)
         }
+        function loaded() { return on.load ? on.load() : Promise.resolve(); }
         window.addEventListener('message', onMsg);
         window.addEventListener('pagehide', storeFlush);
-        // [2026-12-21] Godot and Unity: the maker's exported game, a page on their own GitHub Pages, in a frame of its own
-        // (another site: it can't reach Code Lab's page or storage; it can't open pages or send us messages we'd believe, because it doesn't know the run's nonce)
+        // [2026-12-24] an uploaded Godot or Unity game, in a frame of its own. The server sends it with a "sandbox" header
+        // without allow-same-origin: the game gets no origin and no storage, and can't touch Code Lab
         var GUIDE = {
-            godot: ['This program shows a game made in Godot, from your own GitHub Pages site.',
-                '1. In Godot (4.3 or newer): Project > Export > Add > Web. Leave Thread Support off.',
-                '2. Export Project as index.html into an empty folder.',
-                '3. Put those files in a GitHub repository, then in the repository: Settings > Pages > Deploy from a branch.',
-                '4. Press Link GitHub here (once), so Code Lab knows the site is yours.',
-                '5. Put the site’s address (https://yourname.github.io/yourgame/) in the editor below, press Restart, then Publish.',
-                'The game stays on GitHub. GitHub takes files up to 100 MB each.'],
-            unity: ['This program shows a game made in Unity, from your own GitHub Pages site.',
-                '1. In Unity: File > Build Profiles > Web. In Player Settings > Publishing Settings, pick Compression Format Gzip and tick Decompression Fallback (or pick Disabled).',
-                '2. Build into an empty folder.',
-                '3. Put those files (index.html, Build, TemplateData) in a GitHub repository, then in the repository: Settings > Pages > Deploy from a branch.',
-                '4. Press Link GitHub here (once), so Code Lab knows the site is yours.',
-                '5. Put the site’s address (https://yourname.github.io/yourgame/) in the editor below, press Restart, then Publish.',
-                'The game stays on GitHub. GitHub takes files up to 100 MB each.']
+            godot: ['A game made in the Godot engine (4.3 or newer).', '1. In Godot: Project > Export > Add > Web. Leave Thread Support off.', '2. Export Project as index.html into an empty folder.', '3. Zip everything in that folder.', '4. Press Publish here, then Upload game.'],
+            unity: ['A game made in Unity.', '1. In Unity: File > Build Profiles > Web. In Player Settings > Publishing Settings, tick Decompression Fallback.', '2. Build into an empty folder.', '3. Zip everything in that folder (index.html, Build, TemplateData).', '4. Press Publish here, then Upload game.']
         };
-        function pagesAddress(s) {
-            s = String(s || '').trim();
-            var u; try { u = new URL(s); } catch (e) { return ''; }
-            if (u.protocol !== 'https:' || u.username || u.password || u.port || !/^[a-z0-9][a-z0-9-]*\.github\.io$/.test(u.hostname) || /[\s"'<>`\\;,|]/.test(s)) return '';
-            return u.origin + u.pathname;
-        }
-        // (words in the picture's own place, since there's no game to show yet)
-        function note(lines, cls) {
-            var d = el('div', { 'class': 'cl-embednote' }, lines.map(function (t, i) { return el('p', { 'class': (i === 0 ? 'cl-embedhead' : '') + (cls ? ' ' + cls : ''), text: t }); }));
+        function note(lines) {
+            var d = el('div', { 'class': 'cl-embednote' }, lines.map(function (t, i) { return el('p', { 'class': i ? '' : 'cl-embedhead', text: t }); }));
             holder.appendChild(d);
             if (on.frame) on.frame(d);
         }
-        function embed(files, canvas) {
+        function embed() {
             if (frame) { frame.remove(); frame = null; }
             [].slice.call(holder.querySelectorAll('.cl-embednote')).forEach(function (n) { n.remove(); });
-            clearLog();
+            consoleBox.innerHTML = '';
+            lines = 0;
             nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
-            // an uploaded build comes first (the address is the other way): the public link once a moderator said yes, the maker's private one till then
+            // (the public link once a moderator said yes, the maker's private one till then)
             var bd = on.build && on.build();
-            // (an uploaded game's own server answer carries a "sandbox" header with no allow-same-origin: that, not this list, is what decides: the game gets no origin, no storage, and can't touch Code Lab. The list is only here because some browsers won't load a frame whose own list leaves it out.)
             if (bd && (bd.approved ? bd.url : bd.preview)) {
-                var bf = frame = el('iframe', { sandbox: 'allow-scripts allow-same-origin allow-pointer-lock', allow: 'fullscreen; gamepad; autoplay', title: 'The game', referrerpolicy: 'no-referrer' });
-                bf.sent = true; bf.at = Date.now(); bf.files = {}; bf.src = S.api + '/api' + (bd.approved ? bd.url : bd.preview);
-                holder.appendChild(bf);
+                var f = frame = el('iframe', { sandbox: 'allow-scripts allow-same-origin allow-pointer-lock', allow: 'fullscreen *; gamepad *; autoplay *', allowfullscreen: 'true', title: 'The game', referrerpolicy: 'no-referrer' });
+                f.sent = true; f.at = Date.now(); f.files = {}; f.src = S.api + '/api' + (bd.approved ? bd.url : bd.preview);
+                holder.appendChild(f);
                 if (!bd.approved) log('Only you can play this until a moderator looks at it.', 'warn');
-                if (on.frame) on.frame(bf);
+                if (on.frame) on.frame(f);
                 return;
             }
-            if (bd) { note(['This game is waiting for a moderator.', 'They look at each new game before other people can play it.']); return; }
-            var raw = String(files.web || '').trim(), url = pagesAddress(raw);
-            if (!raw) { note(GUIDE[format]); return; }
-            if (!url) { note(['That isn’t a GitHub Pages address.', 'It has to look like https://yourname.github.io/yourgame/ (https, and no port, ? or #).'], 'bad'); return; }
-            assetsAt = 0;
-            loadAssets().then(function (ok) {
-                var good = ok.some(function (a) { return a.k === 'game' && a.u === url; });
-                if (!good && !(on.canTry && on.canTry())) { note(['This game is waiting for a moderator.', 'They look at each new address before other people can play it.']); return; }
-                if (!good) log('Only you can see it until a moderator looks at this address. (Press Publish, and they’re told.)', 'warn');
-                var f = frame = el('iframe', { sandbox: 'allow-scripts allow-same-origin allow-pointer-lock', allow: 'fullscreen; gamepad; autoplay', allowfullscreen: 'true', title: 'The game', referrerpolicy: 'no-referrer' });
-                f.sent = true; f.at = Date.now(); f.files = {}; f.src = url;
-                holder.appendChild(f);
-                if (on.frame) on.frame(f);
-            });
+            if (bd) note(['This game is waiting for a moderator.', 'They look at each new game before other people can play it.']);
+            else if (on.made && !on.made()) note(['No game has been uploaded yet.']);
+            else note(GUIDE[format]);
         }
         return {
             run: function (files, canvas) {
                 storeFlush();
-                if (EMBED[format]) { embed(files, canvas); return; }
+                if (EMBED[format]) { embed(); return; }
                 // [2026-12-20] Python: Restart goes to the same page (Python stays loaded there, a spare is ready), not a new one
                 if ((TEXTRUN[format] || format === 'py') && frame && frame.sent && frame.contentWindow && frame.isConnected && !frame.pg && !usesPygame(files)) {
-                    clearLog();
+                    consoleBox.innerHTML = '';
+                    lines = 0;
                     nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
                     frame.files = JSON.parse(JSON.stringify(files));
                     frame.at = Date.now();
-                    frame.contentWindow.postMessage({ type: 'rerun', nonce: nonce, files: frame.files }, '*');
+                    var again = nonce, f1 = frame;
+                    loaded().then(function () { if (frame === f1 && nonce === again && f1.contentWindow) f1.contentWindow.postMessage({ type: 'rerun', nonce: again, files: f1.files, info: on.info ? on.info() : {} }, '*'); });
                     return;
                 }
                 if (frame) frame.remove();
@@ -1215,8 +1210,12 @@
                 if (!frame || !frame.sent || !frame.contentWindow) return false;
                 frame.files = JSON.parse(JSON.stringify(files));
                 frame.contentWindow.postMessage({ type: 'update', nonce: nonce, files: frame.files }, '*');
+                // (an edit that starts asking for the comments gets them)
+                if (on.load) { var f2 = frame; on.load().then(function () { if (frame === f2 && f2.contentWindow) f2.contentWindow.postMessage({ type: 'info', info: on.info() }, '*'); }); }
                 return true;
             },
+            // [2026-12-24] what Program.getVotes() and the rest answer, sent again when it changes
+            info: function () { if (!EMBED[format] && frame && frame.sent && frame.contentWindow && on.info) frame.contentWindow.postMessage({ type: 'info', info: on.info() }, '*'); },
             // [2026-12-17] the program's thumbnail as it is now ('' if there's none)
             shot: function () {
                 if (EMBED[format]) return Promise.resolve('');
@@ -1224,7 +1223,7 @@
                 return new Promise(function (ok) {
                     var t = setTimeout(function () { shotWait = null; ok(''); }, 1500);
                     shotWait = function (u) { clearTimeout(t); shotWait = null; ok(u); };
-                    frame.contentWindow.postMessage({ type: 'shot', nonce: nonce }, '*');
+                    frame.contentWindow.postMessage({ type: EMBED[format] ? 'dk-shot' : 'shot', nonce: nonce }, '*');
                 });
             },
             stop: function () { storeFlush(); if (frame) frame.remove(); frame = null; window.removeEventListener('message', onMsg); }
@@ -1233,16 +1232,16 @@
 
     // ---- starting code ----
     var START = {
-        pjs: { js: 'var x = 200;\nvar speed = 3;\n\ndraw = function() {\n    background(255, 255, 255);\n    noStroke();\n    fill(44, 138, 255);\n    ellipse(x, 200, 80, 80);\n    x += speed;\n    if (x > 360 || x < 40) {\n        speed = -speed;\n    }\n    fill(253, 58, 64);\n    ellipse(mouseX, mouseY, 30, 30);\n};\n' },
+        pjs: { js: 'var x = 200;\nvar speed = 3;\n\ndraw = function() {\n  background(255, 255, 255);\n  noStroke();\n  fill(44, 138, 255);\n  ellipse(x, 200, 80, 80);\n  x += speed;\n  if (x > 360 || x < 40) {\n    speed = -speed;\n  }\n  fill(253, 58, 64);\n  ellipse(mouseX, mouseY, 30, 30);\n};\n' },
         p5: { js: 'function setup() {\n  createCanvas(windowWidth, windowHeight);\n}\n\nfunction windowResized() {\n  resizeCanvas(windowWidth, windowHeight);\n}\n\nfunction draw() {\n  background(240);\n  noStroke();\n  fill(44, 138, 255);\n  circle(mouseX, mouseY, 60);\n}\n' },
         html: {
-            html: '<!DOCTYPE html>\n<html>\n<head>\n    <meta charset="utf-8">\n    <title>My page</title>\n</head>\n<body>\n    <h1>Hello!</h1>\n    <button id="go">Click me</button>\n    <p id="out"></p>\n</body>\n</html>\n',
-            css: 'body {\n    font-family: sans-serif;\n    padding: 20px;\n}\n\nh1 {\n    color: #2c8aff;\n}\n',
-            js: 'var count = 0;\ndocument.getElementById("go").addEventListener("click", function () {\n    count++;\n    document.getElementById("out").textContent = "Clicked " + count + " times";\n});\n'
+            html: '<!DOCTYPE html>\n<html>\n<head>\n  <meta charset="utf-8">\n  <title>My page</title>\n</head>\n<body>\n  <h1>Hello!</h1>\n  <button id="go">Click me</button>\n  <p id="out"></p>\n</body>\n</html>\n',
+            css: 'body {\n  font-family: sans-serif;\n  padding: 20px;\n}\n\nh1 {\n  color: #2c8aff;\n}\n',
+            js: 'var count = 0;\ndocument.getElementById("go").addEventListener("click", function () {\n  count++;\n  document.getElementById("out").textContent = "Clicked " + count + " times";\n});\n'
         }
     };
     START.py = { py: '# Python in Code Lab. Press Restart to run it.\n# print() shows its text in the box above, and input() asks for an answer there.\n\nname = input("What is your name? ")\nprint("Hello,", name)\n\nfor i in range(1, 6):\n    print(i, "squared is", i * i)\n\ntotal = sum(i * i for i in range(1, 6))\nprint("Together:", total)\n' };
-    START.lua = { lua: '-- Lua in Code Lab. Press Restart to run it.\n-- print() shows its text in the box above. io.read() reads the Input box.\n\nlocal name = "world"\nprint("Hello, " .. name .. "!")\n\nlocal total = 0\nfor i = 1, 5 do\n    print(i .. " squared is " .. i * i)\n    total = total + i * i\nend\nprint("Together: " .. total)\n\nlocal function fact(n)\n    if n <= 1 then return 1 end\n    return n * fact(n - 1)\nend\nprint("5! = " .. fact(5))\n' };
+    START.lua = { lua: '-- Lua in Code Lab. Press Restart to run it.\n-- print() shows its text in the box above. io.read() asks you while it runs.\n\nlocal name = "world"\nprint("Hello, " .. name .. "!")\n\nlocal total = 0\nfor i = 1, 5 do\n    print(i .. " squared is " .. i * i)\n    total = total + i * i\nend\nprint("Together: " .. total)\n\nlocal function fact(n)\n    if n <= 1 then return 1 end\n    return n * fact(n - 1)\nend\nprint("5! = " .. fact(5))\n' };
     START.cpp = { cpp: '// C++ in Code Lab (Clang 22). Press Restart to run it.\n// cout shows its text in the box above. cin reads the Input box.\n#include <iostream>\n#include <vector>\n#include <string>\n#include <algorithm>\nusing namespace std;\n\nint main() {\n    vector<int> numbers = {5, 3, 8, 1, 9, 2};\n    sort(numbers.begin(), numbers.end());\n    cout << "Sorted:";\n    for (int n : numbers) cout << " " << n;\n    cout << endl;\n\n    string name = "world";\n    cout << "Hello, " << name << "!" << endl;\n    return 0;\n}\n' };
     START.cs = { cs: '// C# 15 in Code Lab (.NET 11). Press Restart to run it.\n// Console.WriteLine shows its text in the box above. Console.ReadLine reads the Input box.\nusing System;\nusing System.Linq;\n\npublic class Program\n{\n    public static void Main()\n    {\n        var squares = Enumerable.Range(1, 5).Select(n => n * n);\n        Console.WriteLine("Squares: " + string.Join(", ", squares));\n\n        string name = "world";\n        Console.WriteLine($"Hello, {name}!");\n    }\n}\n' };
     START.godot = { web: '' };
@@ -1373,6 +1372,7 @@
     }
     // the entries in groups by category, with a find box and a filter (blank / documented)
     function docList(box, entries, opts) {
+        entries.forEach(freshAbout);
         var find = el('input', { 'class': 'cl-input cl-docfind', type: 'search', placeholder: 'Find a function (ellipse, fill...)', 'aria-label': 'Find in the documentation', value: '' });
         var show = el('select', { 'class': 'cl-input cl-docshow', 'aria-label': 'Show' }, [el('option', { value: 'all', text: 'All entries' }), el('option', { value: 'blank', text: 'Blank ones' }), el('option', { value: 'done', text: 'Documented ones' })]);
         var list = el('div', { 'class': 'cl-docs' });
@@ -1424,8 +1424,8 @@
             ['What is different from Khan Academy?', ['Programs are shared under the MIT license, so anyone can learn from and build on them (with credit). Beyond that:', '\u2022 Subpages: a page for your own news, with Subscribe and Updates, so followers hear when you post something new.', '\u2022 Contests anyone can propose; a moderator checks each one before it opens.', '\u2022 Documentation written by the community, each entry a working program.', '\u2022 Edit a program together with friends, live.', '\u2022 Error Guy, a helper in the editor that explains mistakes in plain words.', '\u2022 Lists never run out: keep scrolling.', '\u2022 Short addresses like /codelab/program/ID, /codelab/subpage/NAME and /codelab/contest/ID.']],
             ['Why is my program a different size?', ['A ProcessingJS program can be any size from 100 to 1000 pixels wide and high: add ?width=600&height=400 to its address, or use the size box in the editor. A p5.js program starts at the size of its window (createCanvas(windowWidth, windowHeight)).']],
             ['What about Python?', ['Python runs basic programs that print their answers and can ask with input(), run in your browser (like Khan Academy, it uses Pyodide). input() works, and so does print(). It can draw with pygame too: start with import pygame, make a window with pygame.display.set_mode((400, 400)), and the picture shows above the printed text (the first run downloads a bit more). Click the picture to use the keyboard. Files aren\'t there yet. Pick Python in New program.']],
-            ['What about Lua, C++ and C#?', ['They run in your browser too, and print text: Lua 5.4 (print, tables, functions), C++ compiled by Clang 22 with the whole standard library (cout, vector, map, algorithm...), and C# 15 on .NET 11. Press Restart to run. What the program reads (io.read, cin, Console.ReadLine) comes from the Input box above the output, one line each. The first time takes a download (Lua about 1 MB, C# about 40 MB, C++ about 30 MB), then it is quick; if a program never ends, Restart throws it away. C# can use top-level statements or a Main method, but console colors and ReadKey don\'t work in the browser. There is no drawing, files or network. Pick one in New program.']],
-            ['Can I use Godot or Unity?', ['Yes, as a web export on your own GitHub Pages. Export your game for the web (Godot 4.3 or newer with Thread Support off; Unity: Build Profiles > Web, with Decompression Fallback ticked), put the files in a GitHub repository and turn on Pages for it. In Code Lab pick Godot or Unity in New program, press Link GitHub (you put a short code in your GitHub bio, no password), then put your https://yourname.github.io/yourgame/ address in the program and Publish. A moderator looks at each new address before other people can play it. Code Lab doesn’t store the game. There is no documentation for these two: they show a finished game.']]
+            ['Can I use Godot or Unity?', ['Yes. Export your game for the web (Godot 4.3 or newer with Thread Support off; Unity: Build Profiles > Web, with Decompression Fallback ticked) and zip the folder. In Code Lab choose New program, pick Godot or Unity, publish it, then press Upload game. A moderator checks it before others can play it. Up to 80 MB zipped and 250 MB unpacked, 4 games and 160 MB for each account. Saved progress isn\u2019t kept between visits.']],
+            ['What about Lua, C++ and C#?', ['They run in your browser too, and print text: Lua 5.4 (print, tables, functions), C++ compiled by Clang 22 with the whole standard library (cout, vector, map, algorithm...), and C# 15 on .NET 11. Press Restart to run. In Lua, io.read() asks you while the program runs (lines typed in the Input box are used first). In C++ and C#, what the program reads (cin, Console.ReadLine) comes from the Input box above the output, one line each. The first time takes a download (Lua about 1 MB, C# about 40 MB, C++ about 30 MB), then it is quick; if a program never ends, Restart throws it away. C# can use top-level statements or a Main method, but console colors and ReadKey don\'t work in the browser. There is no drawing, files or network. Pick one in New program.']],
         ]],
         ['KACL and other places', [
             ['What is KACL (CloverCode), and how is it different?', ['KACL, now called CloverCode, is another community project that grew up around the same time, made by someone else (Arrow) and a different team. We are going separate ways: it has its own accounts, its own servers, its own rules and its own programs, and so do we. Your account and programs on one do not move to the other.', 'It is fine to use both, and we wish them well. We would rather make Code Lab the best it can be than argue about who is better.']],
@@ -1626,7 +1626,10 @@
             root.appendChild(backLink('?docs=1', 'Documentation'));
         });
     }
+    // (the C# entry was written for the old engine: say what is true now, unless a moderator has changed it)
+    function freshAbout(e) { if (e && e.id === 'cs/c-in-code-lab' && /older C#/.test(e.about || '')) e.about = 'C# 15 on .NET 11, what doesn\u2019t work in the browser, and how Input works'; }
     function drawDoc(e, staff) {
+        freshAbout(e);
         root.innerHTML = '';
         document.title = e.name + ' \u00B7 Documentation \u00B7 Code Lab';
         var again = function (n) { drawDoc(n, staff); };
@@ -1857,7 +1860,7 @@
                     var re = /\b(getImage|getSound)\s*\(\s*(["'])([^"'\n]*)(["']?)/g, m;
                     while ((m = re.exec(line))) {
                         var qa = m.index + m[0].indexOf(m[2]) + 1, qb = qa + m[3].length;
-                        if (pos.column >= qa && pos.column <= qb) return picker(m[1] === 'getImage' ? 'img' : 'snd', pos.row, qa, qb, m[3], !!m[4]);
+                        if (m[3].indexOf('media/') !== 0 && pos.column >= qa && pos.column <= qb) return picker(m[1] === 'getImage' ? 'img' : 'snd', pos.row, qa, qb, m[3], !!m[4]);
                     }
                 }
                 // on a number (not in a comment or a string: Ace's tokens say)
@@ -1893,7 +1896,7 @@
             }, 0);
         });
         editor.on('change', function () { if (!own) close(); });
-        // [2026-12-23] p5: typing fill( (or stroke, background, color, tint) writes red into it and opens the
+        // [2026-12-23] p5 (and ProcessingJS, [2026-12-25]): typing fill( (or stroke, background, color, tint) writes red into it and opens the
         // picker. The numbers are selected, so typing your own takes their place.
         var auto = null;   // { row, a, b } of the numbers just written, while they're still selected
         var closing = -1;  // the line whose ")" and ";" were written that way: typing them steps over them
@@ -1925,7 +1928,7 @@
             }
         });
         editor.commands.on('afterExec', function (e) {
-            if (format !== 'p5' || e.command.name !== 'insertstring' || e.args !== '(' || fileNow() !== 'js' || !editor.selection.isEmpty()) return;
+            if ((format !== 'p5' && format !== 'pjs') || e.command.name !== 'insertstring' || e.args !== '(' || fileNow() !== 'js' || !editor.selection.isEmpty()) return;
             var pos = editor.getCursorPosition(), line = editor.getSession().getLine(pos.row);
             var head = line.slice(0, pos.column), rest = line.slice(pos.column);
             var m = /(^|[^\w$])(fill|stroke|background|color|tint)\($/.exec(head);
@@ -1941,6 +1944,19 @@
             closing = pos.row;
             close();
             colorPicker(pos.row, a, b, 'call');
+        });
+        // [2026-12-25] ProcessingJS: typing "draw=" on its own line finishes it, like Khan Academy
+        editor.commands.on('afterExec', function (e) {
+            if (format !== 'pjs' || e.command.name !== 'insertstring' || e.args !== '=' || fileNow() !== 'js' || !editor.selection.isEmpty()) return;
+            var pos = editor.getCursorPosition(), line = editor.getSession().getLine(pos.row);
+            var head = line.slice(0, pos.column);
+            if (!/^\s*(var\s+)?draw\s*=$/.test(head) || line.slice(pos.column).trim()) return;
+            var tok = editor.getSession().getTokenAt(pos.row, pos.column);
+            if (tok && /comment|string|regex/.test(tok.type)) return;
+            var sp = /\s=$/.test(head) ? ' ' : '';
+            var text = sp + 'function' + (sp ? '() {};' : '(){};');
+            replace(pos.row, pos.column, pos.column, text);
+            goTo(pos.row, pos.column + text.length - 2);
         });
         editor.on('changeSession', close);
         editor.on('blur', function () { setTimeout(function () { if (pop && !pop.contains(document.activeElement)) close(); }, 150); });
@@ -2155,6 +2171,7 @@
         page.classList.add('is-wide');
         root.innerHTML = '';
         var format = p ? p.format : fmt;
+        var lesson = tpl && tpl.lesson; // [2026-12-26] a Learn lesson in this editor (learn/lesson.js)
         var saved = p ? p.files : null;
         var start = p ? p.files : tpl ? tpl.files : (draft(fmt) || START[fmt]);
         var files = {};
@@ -2176,6 +2193,7 @@
         root.appendChild(head);
         function drawHead() {
             head.innerHTML = '';
+            if (lesson) return void head.appendChild(lesson.head);
             if (!p) {
                 head.appendChild(el('h1', { 'class': 'cl-title', text: 'New ' + FMT[format] + ' program' }));
                 head.appendChild(el('div', { 'class': 'cl-by', text: signedIn() ? 'Not saved yet: press Publish to save it to your account.' : 'Not saved yet. Sign in to publish it.' }));
@@ -2183,7 +2201,7 @@
             }
             head.appendChild(el('h1', { 'class': 'cl-title', text: p.title }));
             head.appendChild(el('div', { 'class': 'cl-by' }, [
-                avatar(p.author, 22), nameLink(p.author), el('span', { text: '· ' + FMT[p.format] + ' · ' + (p.up !== p.at ? 'updated ' + ago(p.up) : ago(p.at)) }),
+                avatarLink(p.author, 22), nameLink(p.author), el('span', { text: '· ' + FMT[p.format] + ' · ' + (p.up !== p.at ? 'updated ' + ago(p.up) : ago(p.at)) }),
                 p.hidden ? el('span', { 'class': 'cl-tag warn', text: p.modHidden ? 'hidden by a moderator' : 'hidden' }) : null
             ]));
             // [2026-12-21] an entry's documentation: anyone can send a better one for a moderator to compare
@@ -2193,6 +2211,20 @@
             ]));
             if (p.parent) head.appendChild(el('div', { 'class': 'cl-credit' }, ['Spin-off of ', p.parent.gone ? el('b', { text: p.parent.title }) : link('?p=' + p.parent.id, p.parent.title), ' by ' + p.parent.name + (p.parent.gone ? ' (deleted)' : '')]));
             if (p.origin) head.appendChild(el('div', { 'class': 'cl-credit' }, ['Originally ', link('?p=' + p.origin.id, p.origin.title), ' by ' + p.origin.name]));
+            // [2026-12-24] a request to edit it with them: nothing changes until you say yes
+            if (p.invited) {
+                var answer = function (yes) {
+                    S.call('/lab/collab/answer', { id: p.id, yes: yes }).then(function (j) {
+                        setEditors(j.program); drawActions();
+                        toast(yes ? 'You’re in: you can edit it with them now.' : 'Turned down.');
+                    }, function (e) { toast(errText(e), true); });
+                };
+                head.appendChild(el('div', { 'class': 'cl-credit cl-invite' }, [
+                    el('span', {}, [nameLink(p.author), ' wants you to edit this with them.']),
+                    btn('Accept', 'small go', function () { answer(true); }),
+                    btn('No thanks', 'small', function () { answer(false); })
+                ]));
+            }
             // ([2026-12-17] the people who edit it with its owner)
             if (p.editors && p.editors.length) {
                 var wth = el('div', { 'class': 'cl-credit' }, ['Made together with ']);
@@ -2303,12 +2335,12 @@
 
         var editor = null, sessions = {}, pickFile = null, lastGuy = '';
         var problems = [], flags = flagsOf(files.js), checks = 0;
-        var guy = errorGuy(side, format, function (pr) {
+        var guy = errorGuy(lesson ? lesson.guyHost : side, format, function (pr) {
             if (!editor) return;
             if (pickFile && sessions[pr.file]) pickFile(pr.file);
             editor.gotoLine(pr.line, Math.max(0, (pr.col || 1) - 1), true);
             editor.focus();
-        }, null, consoleBox, function (kind, pr, list) {
+        }, null, lesson ? null : consoleBox, function (kind, pr, list) {
             // the missing ; at the end of a line (every one, from the bottom up, if there are more)
             if (kind !== 'semi' || !editor) return;
             var done = 0;
@@ -2321,6 +2353,7 @@
             });
             if (done) { editor.focus(); toast(done === 1 ? 'Added the ;' : 'Added ' + done + ' ;'); }
         });
+        if (lesson) guy = lesson.wrap(guy);
         var R = runner(holder, consoleBox, format, {
             restart: function () { run(); },
             names: function (list) { var had = !!namesOf(format); setNames(format, list); if (!had) check(); },
@@ -2332,11 +2365,31 @@
             live: function (result) { if (result === 'swapped' && !problems.length) guy.hide(); },
             frame: function () { fit(); },
             storeKey: function () { return p ? p.id : 'new-' + format; },
-            // (a game's address that nobody has checked yet runs for the people who made the program only)
-            canTry: function () { return !p || !!(p.mine || p.collab); },
-            build: function () { return p && p.build ? p.build : null; }
+            build: function () { return p && p.build ? p.build : null; },
+            made: function () { return !p || !!p.mine; },
+            info: aboutProgram,
+            load: loadAbout
         });
+        var ran = ''; // (the code the program is running)
+        // ([2026-12-24] and who is running it, to fill in a player's name: the username and the nickname (display name), nothing else)
+        function aboutProgram() {
+            var me = meNow(), viewer = me ? { user: me.name, nick: shownName(me) } : {};
+            return Object.assign(viewer, p ? { id: p.id, title: p.title, author: p.author ? shownName(p.author) : '', votes: p.votes, spinoffs: p.spinoffs, comments: p.comments, commentList: aboutComments.id === p.id ? aboutComments.list : [] } : {});
+        }
+        // Program.getComments(): the comments anyone can read, fetched only for a program that asks for them
+        onComments = function (id, list) { if (p && p.id === id) { keepComments(id, list); R.info(); } };
+        var aboutComments = { id: '', at: 0, list: [] };
+        function keepComments(id, got) {
+            var one = function (c) { return { author: c.author ? shownName(c.author) : '', text: String(c.text || '').slice(0, 2000), type: c.kind === 'question' ? 'question' : 'tip', votes: c.score || 0, time: c.at || 0, replies: (c.replies || []).slice(0, 20).map(one) }; };
+            aboutComments = { id: id, at: Date.now(), list: (got || []).slice(0, 100).map(one) };
+        }
+        function loadAbout() {
+            if (!p || !/getComments/.test(JSON.stringify(files)) || (aboutComments.id === p.id && Date.now() - aboutComments.at < 30000)) return Promise.resolve();
+            var id = p.id;
+            return S.call('/lab/comments?id=' + id).then(function (j) { keepComments(id, j.comments); }, function () {});
+        }
         function run() {
+            ran = JSON.stringify(files);
             if (!problems.length) guy.hide();
             keepDraft(true);
             R.run(files, format === 'pjs' ? canvas : null);
@@ -2350,6 +2403,7 @@
                 problems = flags.ignore ? [] : list;
                 annotate();
                 if (problems.length) guy.show(problems); else guy.hide();
+                if (lesson && !problems.length) lesson.checked(files.js);
                 return problems;
             });
         }
@@ -2365,8 +2419,10 @@
         function afterEdit() {
             check().then(function (list) {
                 if (list === null || list.length || !auto.checked) return;
-                if (SINGLE[format]) return; // (Python, Lua, C++ and C# run when Restart is pressed: loading them takes a moment)
-                if (format === 'html' || !R.update(files)) run();
+                if (SINGLE[format]) return; // (Python, Lua and C# run when Restart is pressed: loading them takes a moment)
+                var now = JSON.stringify(files);
+                if (now === ran) return; // (undone, or typed back: nothing to restart)
+                if (format === 'html' || !R.update(files)) run(); else ran = now;
             });
         }
         // [2026-12-20] (kept while it is typed in, changed in the settings or run: so a program typed in, then run
@@ -2386,9 +2442,11 @@
             FILES[format].forEach(function (k) { if (sessions[k]) files[k] = sessions[k].getValue(); });
             dirty = isDirty();
             keepDraft();
+            if (lesson) lesson.changed(files.js);
             drawActions();
             clearTimeout(timer);
-            timer = setTimeout(afterEdit, 350);
+            // (with others here, their typing arrives in bursts: wait until everyone has paused)
+            timer = setTimeout(afterEdit, live && lastPeople.length > 1 ? 1500 : 350);
         }
         // [2026-12-20] folded parts (//{ ... //} and { } blocks) stay folded after a reload.
         // [2026-12-24] Save and Publish keep them with the program too, so everyone who opens it sees them closed.
@@ -2445,13 +2503,21 @@
             session.on('changeFold', keep);
             session.on('change', keep);
         }
-        loadAce().then(function (ace) {
+        if (EMBED[format]) {
+            edBox.className = 'cl-editor cl-embednote';
+            edBox.appendChild(el('p', { 'class': 'cl-embedhead', text: FMT[format] + ' games have no code to edit here.' }));
+            if (!p || p.mine) edBox.appendChild(el('p', { text: 'Make the game in ' + FMT[format] + ', export it for the web, and upload the .zip with the Upload game button. A moderator looks at each upload before other people can play it.' }));
+            edBox.appendChild(el('p', { text: 'Saved progress isn\u2019t kept: a game starts fresh each time it\u2019s opened.' }));
+            // (no editor will load to start the preview, so start it here, once the page is up)
+            setTimeout(function () { if (edBox.isConnected) run(); }, 0);
+        } else loadAce().then(function (ace) {
             if (!edBox.isConnected) return;
-            editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 4, useSoftTabs: true, showPrintMargin: false, wrap: wrapPref() });
+            editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 2, useSoftTabs: true, showPrintMargin: false, wrap: wrapPref() });
             FILES[format].forEach(function (k) {
-                var mode = k === 'js' ? 'javascript' : k === 'py' ? 'python' : k === 'cpp' ? 'c_cpp' : k === 'cs' ? 'csharp' : k === 'web' ? 'text' : k;
+                var mode = k === 'js' ? 'javascript' : k === 'py' ? 'python' : k === 'cpp' ? 'c_cpp' : k === 'cs' ? 'csharp' : k;
                 sessions[k] = ace.createEditSession(files[k], 'ace/mode/' + mode);
                 sessions[k].setUseWorker(false); // (Error Guy checks it instead)
+                sessions[k].setTabSize(2); sessions[k].setUseSoftTabs(true);
                 sessions[k].setUseWrapMode(wrapPref());
                 sessions[k].setNewLineMode('unix'); // ([2026-12-17] the same text everywhere, for live editing)
                 sessions[k].on('change', function (d) { if (live) live.local(k, d); });
@@ -2470,6 +2536,7 @@
             helpers(ace, editor, edWrap, format, fileNow);
             semiOnEnter(editor, format);
             AceRange = ace.require('ace/range').Range;
+            if (lesson) lesson.editor(editor, edBox);
             startLive();
             var findKey = function (e) {
                 if (!edBox.isConnected) { document.removeEventListener('keydown', findKey, true); return; }
@@ -2564,22 +2631,27 @@
         }
         // who edits it: the owner adds and takes off people
         function setEditors(np) {
-            p.editors = np.editors; p.collab = np.collab;
+            p.editors = np.editors; p.collab = np.collab; p.invites = np.invites; p.invited = np.invited;
             drawHead();
             if (p.editors && p.editors.length) startLive(); else stopLive();
         }
         function inviteBox() {
             dialog('Edit together', function (box, close) {
-                box.appendChild(el('p', { 'class': 'cl-note', text: 'People you add can change this program’s code with you, live: you see each other’s typing as it happens, and any of you can save. They can’t rename, hide or delete it, and it stays yours. Up to 5 people.' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'People you ask get a request. Once they accept it, they can change this program’s code with you, live: you see each other’s typing as it happens, and any of you can save. They can’t rename, hide or delete it, and it stays yours. Up to 5 people.' }));
                 var listBox = el('div', { 'class': 'cl-collabs' });
                 box.appendChild(listBox);
                 var err = el('div', { 'class': 'cl-err' });
                 function draw() {
                     listBox.innerHTML = '';
-                    var ed = p.editors || [];
-                    if (!ed.length) listBox.appendChild(el('p', { 'class': 'cl-empty', text: 'Nobody yet.' }));
+                    var ed = p.editors || [], asked = p.invites || [];
+                    if (!ed.length && !asked.length) listBox.appendChild(el('p', { 'class': 'cl-empty', text: 'Nobody yet.' }));
                     ed.forEach(function (x) {
-                        listBox.appendChild(el('div', { 'class': 'cl-collab' }, [avatar(x, 28), nameLink(x), btn('Remove', 'small bad', function () {
+                        listBox.appendChild(el('div', { 'class': 'cl-collab' }, [avatarLink(x, 28), nameLink(x), btn('Remove', 'small bad', function () {
+                            S.call('/lab/collab/remove', { id: p.id, uid: x.id }).then(function (j) { setEditors(j.program); draw(); }, function (e) { err.textContent = errText(e); });
+                        })]));
+                    });
+                    asked.forEach(function (x) {
+                        listBox.appendChild(el('div', { 'class': 'cl-collab' }, [avatarLink(x, 28), nameLink(x), el('span', { 'class': 'cl-note', text: 'hasn’t answered yet' }), btn('Cancel request', 'small', function () {
                             S.call('/lab/collab/remove', { id: p.id, uid: x.id }).then(function (j) { setEditors(j.program); draw(); }, function (e) { err.textContent = errText(e); });
                         })]));
                     });
@@ -2592,12 +2664,12 @@
                     S.call('/lab/collab/invite', { id: p.id, name: v }).then(function (j) {
                         name.value = ''; err.textContent = '';
                         setEditors(j.program); draw();
-                        toast(j.already ? 'They can edit it already.' : 'Added. They got a notification, and can edit it now.');
+                        toast(j.already ? 'They can edit it already.' : j.asked ? 'You already asked them.' : 'Request sent. They can edit it once they accept.');
                     }, function (e) { err.textContent = errText(e); });
                 };
                 name.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
-                box.appendChild(el('label', { text: 'Add someone' }));
-                box.appendChild(el('div', { 'class': 'cl-row' }, [personPicker(name, function () { /* (it fills the box: then Add) */ }), btn('Add', 'go', add, 'plus')]));
+                box.appendChild(el('label', { text: 'Ask someone' }));
+                box.appendChild(el('div', { 'class': 'cl-row' }, [personPicker(name, function () { /* (it fills the box: then Ask) */ }), btn('Ask', 'go', add, 'plus')]));
                 box.appendChild(err);
                 box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Done', '', close)]));
                 draw();
@@ -2614,12 +2686,20 @@
         // then the votes, the full tab (p5.js and HTML) and the settings
         function drawActions() {
             toolbar.innerHTML = '';
+            if (lesson && !p) {
+                lesson.actions(toolbar, { run: run, spin: function () { publish(null); }, redraw: drawActions });
+                var tools = el('div', { 'class': 'cl-tools-r' }), cog = iconBtn('gear', 'Settings', function () { settings(cog); });
+                tools.appendChild(cog);
+                toolbar.appendChild(tools);
+                return;
+            }
             var mine = p && p.mine;
             toolbar.appendChild(btn('Restart', 'restart', function () { run(); }, 'restart'));
             if (!p) toolbar.appendChild(btn('Publish', 'go', function () { publish(null); }, 'upload'));
             else {
-                toolbar.appendChild(btn('Spin-off', mine ? '' : 'go', function () { publish(p); }, 'fork'));
-                if (editable()) {
+                if (!EMBED[format]) toolbar.appendChild(btn('Spin-off', mine ? '' : 'go', function () { publish(p); }, 'fork'));
+                if (mine && EMBED[format]) toolbar.appendChild(btn(p.build ? 'Replace game' : 'Upload game', p.build ? '' : 'go', uploadGame, 'upload'));
+                if (editable() && !EMBED[format]) {
                     // ([2026-12-17] with no changes it still saves: a new thumbnail, of the program as it is now)
                     var unkept = dirty || foldDirty;
                     var save = btn('Save', unkept ? 'go' : '', doSave, unkept ? 'save' : 'check');
@@ -2627,12 +2707,14 @@
                     toolbar.appendChild(save);
                 }
             }
-            // ([2026-12-23] your own program's code to the clipboard, exactly as it is: the file that's open)
-            if (mine) toolbar.appendChild(btn('Copy code', '', copyCode, 'copy'));
-            if (EMBED[format] && (!p || mine)) toolbar.appendChild(btn('Link GitHub', '', linkGithub));
-            if (UPLOADS && EMBED[format] && mine) toolbar.appendChild(btn(p.build ? 'Replace game' : 'Upload game', '', uploadGame, 'upload'));
+            if (mine && !EMBED[format]) toolbar.appendChild(btn('Copy code', '', copyCode, 'copy'));
+            if (mine && EMBED[format] && p.build) toolbar.appendChild(btn('Thumbnail', '', thumbBox));
+            // [2026-12-25] your own pictures, sounds and videos
+            if ((format === 'pjs' || format === 'p5' || format === 'html' || format === 'py') && config && config.media && config.me && (!p || editable())) toolbar.appendChild(btn('Media', '', mediaBox, 'upload'));
             var right = el('div', { 'class': 'cl-tools-r' });
-            if (p && mine) right.appendChild(el('span', { 'class': 'cl-votes', title: 'Votes (you can’t vote for your own program)' }, [svg('up'), String(p.votes)]));
+            if (p && EMBED[format] && p.build) right.appendChild(iconBtn('full', 'Fullscreen', gameFull));
+            var made = mine || !!(p && config.me && (p.editors || []).some(function (x) { return x.id === config.me.id; }));
+            if (p && made) right.appendChild(el('span', { 'class': 'cl-votes', title: 'Votes (you can’t vote for your own program)' }, [svg('up'), String(p.votes)]));
             // (voting is what gets programs seen: a big button with words, in the row with the others)
             else if (p) toolbar.appendChild(el('button', { type: 'button', 'class': 'cl-votes cl-voteup' + (p.voted ? ' on' : ''), title: p.voted ? 'Take your vote back' : 'Vote for this program', 'aria-pressed': String(!!p.voted), onclick: doVote }, [svg('up'), (p.voted ? 'Voted' : 'Vote up') + ' \u00b7 ' + p.votes]));
             if (format !== 'pjs' && !SINGLE[format]) right.appendChild(iconBtn('open', 'Open it in a full tab', fullTab));
@@ -2640,60 +2722,99 @@
             right.appendChild(gear);
             toolbar.appendChild(right);
         }
-        function copyCode() {
-            var k = editor ? fileNow() : FILES[format][0], text = sessions[k] ? sessions[k].getValue() : String(files[k] || '');
-            var said = function () { toast(FILES[format].length > 1 ? FILE_NAMES[k] + ' copied.' : 'Code copied.'); };
-            var old = function () {
-                var t = el('textarea', { style: 'position:fixed;left:-9999px;top:0', 'aria-hidden': 'true' });
-                t.value = text; document.body.appendChild(t); t.select();
-                var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-                t.remove();
-                if (ok) said(); else toast('Your browser wouldn’t copy it. Click in the code and press Ctrl+A, then Ctrl+C.', true);
-            };
-            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(said, old); else old();
-        }
-        // [2026-12-21] Godot and Unity: the game stays on the maker's own GitHub Pages, so nothing is stored by Code Lab. Linking the
-        // GitHub account (a code put in its public bio) proves the site is theirs: only that account's github.io is shown.
-        function linkGithub() {
-            if (needSignIn('Sign in to link your GitHub account.')) return;
-            dialog('Link GitHub', function (box, close) {
-                var body = el('div');
-                var err = el('div', { 'class': 'cl-err', role: 'alert' });
-                box.appendChild(body);
+        // [2026-12-25] upload a picture, sound or video (a moderator checks it), and put its code where the cursor is
+        function mediaBox() {
+            dialog('Your pictures, sounds and videos', function (box, close) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'A moderator checks each file before it works in a program. Pictures up to 2 MB (PNG, JPEG, GIF, WebP), sounds up to 5 MB (MP3, WAV, OGG, M4A), videos up to 12 MB (MP4, WebM). Only upload what you made or are allowed to use.' }));
+                if (format === 'py') box.appendChild(el('p', { 'class': 'cl-note', text: 'Python uses them with pygame (import pygame first): PNG, JPEG, GIF or WebP pictures, and MP3, WAV or OGG sounds. Videos and M4A don’t play in pygame.' }));
+                var err = el('p', { 'class': 'cl-err', role: 'alert' });
+                var list = el('div', {});
+                var file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,audio/*,video/mp4,video/webm' });
+                file.addEventListener('change', function () {
+                    var f = file.files && file.files[0];
+                    if (!f) return;
+                    err.textContent = 'Sending…';
+                    S.upload('/lab/media?name=' + encodeURIComponent(f.name), f, function (x) { err.textContent = 'Sending ' + Math.round(x * 100) + '%'; }).then(function (j) {
+                        err.textContent = j.file.state === 'ok' ? 'Uploaded.' : 'Uploaded. It works once a moderator approves it.';
+                        file.value = '';
+                        draw();
+                    }, function (e) { err.textContent = errText(e); file.value = ''; });
+                });
+                var code = function (x) {
+                    var n = '"media/' + x.file + '"';
+                    if (format === 'py') return (x.kind === 'image' ? 'pygame.image.load(' : 'pygame.mixer.Sound(') + n + ')';
+                    if (format === 'html') return x.kind === 'image' ? '<img src=' + n + ' alt="">' : '<' + x.kind + ' src=' + n + ' controls></' + x.kind + '>';
+                    if (format === 'p5') return (x.kind === 'image' ? 'loadImage(' : x.kind === 'audio' ? 'createAudio(' : 'createVideo(') + n + ')';
+                    return (x.kind === 'image' ? 'getImage(' : x.kind === 'audio' ? 'getSound(' : 'getVideo(') + n + ')';
+                };
+                var draw = function () {
+                    S.call('/lab/media').then(function (j) {
+                        list.innerHTML = '';
+                        if (!j.files.length) list.appendChild(el('p', { 'class': 'cl-note', text: 'Nothing uploaded yet.' }));
+                        j.files.forEach(function (x) {
+                            var row = el('div', { 'class': 'cl-row' }, [el('span', { text: x.name + ' · ' + (x.state === 'ok' ? 'approved' : x.state === 'no' ? 'turned down' : 'waiting for a check') })]);
+                            if (x.state !== 'no' && !(format === 'py' && (x.kind === 'video' || /\.m4a$/.test(x.file)))) row.appendChild(btn('Insert', 'small', function () { editor.insert(code(x)); close(); editor.focus(); }));
+                            row.appendChild(btn('Delete', 'small', function () {
+                                if (!confirm('Delete “' + x.name + '”? Programs that use it will stop showing it.')) return;
+                                S.call('/lab/media/delete', { mid: x.mid }).then(draw, function (e) { err.textContent = errText(e); });
+                            }));
+                            list.appendChild(row);
+                        });
+                    }, function (e) { err.textContent = errText(e); });
+                };
+                box.appendChild(file);
                 box.appendChild(err);
-                function ask(path, data) {
+                box.appendChild(list);
+                if (format === 'pjs') box.appendChild(el('p', { 'class': 'cl-note', text: 'ProcessingJS: image(getImage(…), x, y); playSound(getSound(…)); var v = getVideo(…); v.loop(); then v.draw(x, y, w, h) in draw.' }));
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Done', '', close)]));
+                draw();
+            });
+        }
+        // [2026-12-24] a game over the whole screen. The page's own fullscreen where the browser has it, and
+        // in any case the game is laid over the page (iPhones have no fullscreen for this), with a way out
+        function gameFull() {
+            var out = el('button', { type: 'button', 'class': 'cl-gameexit', text: 'Exit fullscreen' });
+            var end = function () {
+                holder.classList.remove('cl-gamefull'); out.remove();
+                document.removeEventListener('fullscreenchange', changed);
+                if (document.fullscreenElement === holder) document.exitFullscreen();
+            };
+            var changed = function () { if (!document.fullscreenElement) end(); };
+            holder.classList.add('cl-gamefull');
+            holder.appendChild(out);
+            out.onclick = end;
+            if (holder.requestFullscreen) holder.requestFullscreen().then(function () { document.addEventListener('fullscreenchange', changed); }, function () {});
+        }
+        // [2026-12-24] a game's thumbnail: there is no code to save, so its maker takes one here
+        function thumbBox() {
+            dialog('Thumbnail', function (box, close) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'The picture the lists show. Get the game how you want it to look, then take it from the game, or choose a picture.' }));
+                var err = el('p', { 'class': 'cl-err', role: 'alert' });
+                var keep = function (thumb) {
+                    S.call('/lab/save', { id: p.id, v: p.v, thumb: thumb }, 60000).then(function (j) { j.program.files = null; close(); useProgram(j.program, true); toast('Saved the thumbnail.'); }, function (e) { err.textContent = errText(e); });
+                };
+                var file = el('input', { type: 'file', accept: 'image/*', 'aria-label': 'Picture' });
+                file.onchange = function () {
+                    var f = file.files && file.files[0];
+                    if (!f) return;
+                    var img = new Image(), url = URL.createObjectURL(f);
+                    img.onload = function () {
+                        var k = Math.min(1, 250 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+                        c.width = Math.max(1, Math.floor(img.width * k)); c.height = Math.max(1, Math.floor(img.height * k));
+                        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                        URL.revokeObjectURL(url);
+                        keep(c.toDataURL('image/jpeg', 0.82));
+                    };
+                    img.onerror = function () { err.textContent = 'That picture couldn’t be read.'; };
+                    img.src = url;
+                };
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Take from the game', 'go', function () {
                     err.textContent = '';
-                    [].slice.call(body.querySelectorAll('button')).forEach(function (x) { x.disabled = true; });
-                    return S.call('/lab/github' + path, data || {}, 20000).then(function (j) { show(j.github); }, function (e) {
-                        [].slice.call(body.querySelectorAll('button')).forEach(function (x) { x.disabled = false; });
-                        err.textContent = errText(e);
-                    });
-                }
-                function show(g) {
-                    body.innerHTML = '';
-                    if (g.login) {
-                        body.appendChild(el('p', { 'class': 'cl-note', text: 'Linked to ' + g.login + '. Your Godot and Unity programs can show sites that start with https://' + g.login.toLowerCase() + '.github.io/' }));
-                        body.appendChild(el('div', { 'class': 'cl-row' }, [btn('Done', 'go', close), btn('Unlink', 'bad', function () { ask('/unlink'); })]));
-                        return;
-                    }
-                    if (g.pending) {
-                        body.appendChild(el('p', { 'class': 'cl-note' }, ['Put this code in the bio on ' + g.pending.login + '’s GitHub profile (',
-                            el('a', { 'class': 'cl-link', href: 'https://github.com/settings/profile', target: '_blank', rel: 'noopener', text: 'github.com/settings/profile' }),
-                            '), save it there, then press Check. You can take it out of the bio afterwards.']));
-                        body.appendChild(el('p', { 'class': 'cl-ghcode', text: g.pending.code }));
-                        body.appendChild(el('div', { 'class': 'cl-row' }, [btn('Check', 'go', function () { ask('/check'); }), btn('Another name', '', function () { ask('/unlink'); }), btn('Cancel', '', close)]));
-                        return;
-                    }
-                    var name = el('input', { 'class': 'cl-input', maxlength: '40', placeholder: 'your GitHub name', autocomplete: 'off', spellcheck: 'false' });
-                    var get = function () { ask('/start', { login: name.value }); };
-                    name.addEventListener('keydown', function (e) { if (e.key === 'Enter') get(); });
-                    body.appendChild(el('p', { 'class': 'cl-note', text: 'Your Godot or Unity game stays on your own GitHub Pages. Linking shows that the site is yours. You don’t give Code Lab your GitHub password.' }));
-                    body.appendChild(el('label', { text: 'GitHub name' }));
-                    body.appendChild(name);
-                    body.appendChild(el('div', { 'class': 'cl-row' }, [btn('Get my code', 'go', get), btn('Cancel', '', close)]));
-                    name.focus();
-                }
-                ask('');
+                    R.shot().then(function (t) { if (t) keep(t); else err.textContent = 'The game didn’t give a picture. Wait for it to load, or choose a picture below.'; });
+                })]));
+                box.appendChild(el('div', { 'class': 'cl-row' }, [file]));
+                box.appendChild(err);
+                box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close)]));
             });
         }
         // [2026-12-21] Godot and Unity: the web export, zipped, sent to Code Lab (kept in files; a moderator says yes before others can play it)
@@ -2706,22 +2827,34 @@
                 var err = el('p', { 'class': 'cl-err', role: 'alert' });
                 var bar = el('div', { 'class': 'cl-bar', hidden: true }, [el('i')]);
                 var file = el('input', { type: 'file', accept: '.zip,application/zip' });
+                // [2026-12-24] or a link to the .zip (a phone often can't get at it any other way): the
+                // browser fetches it and sends it on like a picked file. GitHub's raw links work.
+                var link = el('input', { 'class': 'cl-input', type: 'url', placeholder: 'or paste a link to the .zip', 'aria-label': 'Link to the .zip' });
                 var go = btn('Upload', 'go', function () {
                     err.textContent = '';
-                    var f = file.files && file.files[0];
-                    if (!f) { err.textContent = 'Pick the .zip first.'; return; }
-                    if (f.size > 80 * 1048576) { err.textContent = 'That zip is ' + (f.size / 1048576).toFixed(0) + ' MB. The most is 80 MB.'; return; }
-                    go.disabled = true; file.disabled = true; bar.hidden = false;
-                    var label = go.lastChild; label.textContent = 'Sending…';
-                    S.upload('/lab/build?id=' + encodeURIComponent(p.id), f, function (x) { bar.firstChild.style.width = Math.round(x * 100) + '%'; label.textContent = x >= 1 ? 'Unpacking…' : 'Sending ' + Math.round(x * 100) + '%'; }, 'application/zip').then(function (j) {
+                    var f = file.files && file.files[0], url = link.value.trim();
+                    if (!f && !url) { err.textContent = 'Pick the .zip, or paste a link to it.'; return; }
+                    if (!f && !/^https:\/\//i.test(url)) { err.textContent = 'The link has to start with https://'; return; }
+                    var big = function (z) { return z.size > 80 * 1048576 && 'That zip is ' + (z.size / 1048576).toFixed(0) + ' MB. The most is 80 MB.'; };
+                    if (f && big(f)) { err.textContent = big(f); return; }
+                    go.disabled = true; file.disabled = true; link.disabled = true; bar.hidden = false;
+                    var label = go.lastChild; label.textContent = f ? 'Sending…' : 'Getting it…';
+                    (f ? Promise.resolve(f) : fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) {
+                        if (!r.ok) throw { error: 'That link answered ' + r.status + '.' };
+                        return r.blob();
+                    }, function () { throw { error: 'Couldn’t get that link. It has to be a direct link that other sites may read, like a GitHub raw link.' }; }).then(function (z) {
+                        if (big(z)) throw { error: big(z) };
+                        return z;
+                    })).then(function (f) { return S.upload('/lab/build?id=' + encodeURIComponent(p.id), f, function (x) { bar.firstChild.style.width = Math.round(x * 100) + '%'; label.textContent = x >= 1 ? 'Unpacking…' : 'Sending ' + Math.round(x * 100) + '%'; }, 'application/zip'); }).then(function (j) {
                         close();
                         p.build = j.program.build;
                         toast(p.build.approved ? 'The game is up.' : 'The game is up. A moderator looks at it before others can play it.');
                         run();
                         drawActions();
-                    }, function (e) { go.disabled = false; file.disabled = false; bar.hidden = true; label.textContent = 'Upload'; err.textContent = errText(e); });
+                    }, function (e) { go.disabled = false; file.disabled = false; link.disabled = false; bar.hidden = true; label.textContent = 'Upload'; err.textContent = errText(e) + (e && !e.error && e.message ? ' (' + e.name + ': ' + e.message + ')' : ''); });
                 }, 'upload');
                 box.appendChild(el('div', { 'class': 'cl-row' }, [file]));
+                box.appendChild(el('div', { 'class': 'cl-row' }, [link]));
                 box.appendChild(bar);
                 box.appendChild(err);
                 var row = el('div', { 'class': 'cl-row' }, [go, btn('Cancel', '', close)]);
@@ -2732,6 +2865,8 @@
             });
         }
         drawActions();
+        // (just published: straight on to sending the game)
+        if (p && p.mine && EMBED[format] && !p.build && wantUpload === p.id) { wantUpload = ''; uploadGame(); }
         // the settings: run as I type, the canvas (ProcessingJS), the code's size, and the
         // owner's title, hide and delete (or someone else's: report)
         function settings(anchor) {
@@ -2814,19 +2949,33 @@
         }
         // [2026-12-17] p5.js and HTML: the program as it is now, in a tab of its own (full.html)
         function fullTab() {
-            try { localStorage.setItem('dk-codelab-full', JSON.stringify({ format: format, files: files, title: p ? p.title : 'New program', store: p ? p.id : 'new-' + format, allow: format === 'html' ? allowFor(files) : [], at: Date.now() })); } catch (e) { return toast('Your browser wouldn’t let Code Lab open it.', true); }
+            try { localStorage.setItem('dk-codelab-full', JSON.stringify({ format: format, files: files, title: p ? p.title : 'New program', store: p ? p.id : 'new-' + format, allow: format === 'html' ? allowFor(files) : [], info: aboutProgram(), at: Date.now() })); } catch (e) { return toast('Your browser wouldn’t let Code Lab open it.', true); }
             window.open(CL + 'full.html', '_blank', 'noopener');
         }
 
         // [2026-12-17] below: About (the description and comments), Documentation, Guidelines
         // and Spin-offs, one at a time
         var tab = 'about';
+        // ([2026-12-23] your own program's code to the clipboard, exactly as it is: the file that's open)
+        function copyCode() {
+            var k = editor ? fileNow() : FILES[format][0], text = sessions[k] ? sessions[k].getValue() : String(files[k] || '');
+            var said = function () { toast(FILES[format].length > 1 ? FILE_NAMES[k] + ' copied.' : 'Code copied.'); };
+            var old = function () {
+                var t = el('textarea', { style: 'position:fixed;left:-9999px;top:0', 'aria-hidden': 'true' });
+                t.value = text; document.body.appendChild(t); t.select();
+                var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+                t.remove();
+                if (ok) said(); else toast('Your browser wouldn’t copy it. Click in the code and press Ctrl+A, then Ctrl+C.', true);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(said, old); else old();
+        }
         function drawBelow() {
             below.innerHTML = '';
+            if (lesson && !p) return lesson.below(below);
             var list = [['about', 'About']];
             if (isSubpage()) list.push(['updates', 'Updates (' + subInfo.s.posts.length + ')']);
             else if (tab === 'updates') tab = 'about';
-            if (!EMBED[format]) list.push(['docs', 'Documentation']); // (a Godot or Unity program shows a finished game: nothing to document)
+            if (!EMBED[format]) list.push(['docs', 'Documentation']); // (a finished game: nothing to document)
             list.push(['rules', 'Guidelines']);
             if (p) list.push(['spin', 'Spin-offs (' + p.spinoffs + ')']);
             below.appendChild(el('div', { 'class': 'cl-tabs cl-ptabs', role: 'tablist' }, list.map(function (t) {
@@ -2849,14 +2998,18 @@
                 else box.appendChild(el('p', { 'class': 'cl-empty', text: 'No spin-offs yet. Change the code and press Spin-off to make your own version.' }));
                 return;
             }
+            if (!p && EMBED[format]) {
+                box.appendChild(el('p', { 'class': 'cl-note', text: 'A game you made in ' + FMT[format] + ' and exported for the web. Zips can be up to 80 MB.' }));
+                return;
+            }
             if (!p) {
                 box.appendChild(el('p', { 'class': 'cl-note', text: 'Error Guy checks your code as you type, and the program waits until he’s happy. To turn him off, put //ignore errors at the top of the code. Loops that run over 2.5 seconds get stopped; to allow them, put //forever loops at the top.' }));
-                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). getImage("...") and getSound("...") use Code Lab’s own pictures and sounds: click inside the quotes to pick one. Click a number in the code for a slider.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : format === 'lua' ? 'Lua 5.4, run in your browser (wasmoon). The first run downloads about 1 MB. Press Restart to run it again. print() and io.write() show text; io.read() reads the Input box above the output. There is no drawing or files.' : format === 'cpp' ? 'C++ (Clang 22, GNU++20), compiled and run in your browser: the whole standard library, cin and cout. The first run downloads about 30 MB and starts the compiler, then it is quick. Press Restart to compile and run it. cin reads the Input box above the output. There is no drawing, files or network.' : EMBED[format] ? FMT[format] + ' games stay on their maker’s own GitHub Pages: export for the web, turn on Pages for the repository, press Link GitHub once, and put the site’s address in the program. It runs in a box of its own: it can’t see anything of Code Lab or your account. A moderator looks at each new address before other people can play it; until then only you can. Report a game that breaks the rules like any program.' : format === 'cs' ? 'C# in your browser (.NET 11). The first run downloads about 40 MB. You can use top-level statements or a Main method. Console colors and ReadKey don\u2019t work in the browser. Console.ReadLine() reads the Input box above the output (one line each). If it stops with an error, the text printed before that stays. There is no drawing, files or network.' : format === 'py' ? 'Python, run in your browser by Pyodide. The first run downloads about 10 MB, then it is quick. Press Restart to run it again. It prints text and can ask with input(). With import pygame it can draw too. There are no files.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
+                box.appendChild(el('p', { 'class': 'cl-note', text: format === 'pjs' ? 'ProcessingJS, as on Khan Academy: angles are in degrees, and draw = function() { ... } runs 60 times a second. Change the canvas size in Settings (the gear under the program). getImage("...") and getSound("...") use Code Lab’s own pictures and sounds: click inside the quotes to pick one. Click a number in the code for a slider.' : format === 'p5' ? 'p5.js 1.11: setup() runs once, then draw() runs every frame.' : format === 'lua' ? 'Lua 5.4, run in your browser (wasmoon). The first run downloads about 1 MB. Press Restart to run it again. print() and io.write() show text; io.read() asks you while the program runs; lines in the Input box above the output are used first. There is no drawing or files.' : format === 'cpp' ? 'C++ (Clang 22, GNU++20), compiled and run in your browser: the whole standard library, cin and cout. The first run downloads about 30 MB and starts the compiler, then it is quick. Press Restart to compile and run it. cin reads the Input box above the output. There is no drawing, files or network.' : format === 'cs' ? 'C# in your browser (.NET 11). The first run downloads about 40 MB. You can use top-level statements or a Main method. Console colors and ReadKey don\u2019t work in the browser. Console.ReadLine() reads the Input box above the output (one line each). If it stops with an error, the text printed before that stays. There is no drawing, files or network.' : format === 'py' ? 'Python, run in your browser by Pyodide. The first run downloads about 10 MB, then it is quick. Press Restart to run it again. It prints text and can ask with input(). With import pygame it can draw too, and load pictures and sounds you upload with the Media button. There are no other files.' : 'A web page: index.html, with style.css and script.js put in for you. It can’t load anything from the internet.' }));
                 return;
             }
             if (p.description) box.appendChild(rich(p.description, 'cl-desc'));
             if (p.tags) box.appendChild(tagRow(p.tags));
-            else if (p.mine) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No description yet: add one in Settings (the gear under the program).' }));
+            if (!p.description && p.mine) box.appendChild(el('p', { 'class': 'cl-empty', text: 'No description yet: add one in Settings (the gear under the program).' }));
             var cs = el('section', { 'class': 'cl-sec' });
             box.appendChild(cs);
             comments(cs, p);
@@ -2907,7 +3060,7 @@
         }
         function doVote() {
             if (needSignIn('Sign in to vote.')) return;
-            S.call('/lab/vote', { id: p.id, on: !p.voted }).then(function (j) { p.votes = j.votes; p.voted = j.voted; drawActions(); }, function (e) { toast(errText(e), true); });
+            S.call('/lab/vote', { id: p.id, on: !p.voted }).then(function (j) { p.votes = j.votes; p.voted = j.voted; drawActions(); R.info(); }, function (e) { toast(errText(e), true); });
         }
         function doReport() {
             if (needSignIn('Sign in to report a program.')) return;
@@ -2969,11 +3122,12 @@
                         if (!of && !tpl) try { localStorage.removeItem(DRAFT(format)); } catch (e) {}
                         dirty = false;
                         // ([2026-12-18] written from an entry's template: sent to the moderators)
-                        if (tpl && !of) {
+                        if (tpl && tpl.doc && !of) {
                             return S.call('/lab/docs/submit', { entry: tpl.doc, pid: j.program.id }).then(function (r) { toast(r.state === 'approved' ? 'Published, and it\u2019s the documentation now!' : 'Published, and sent to the moderators to check.'); go('?doc=' + encodeURIComponent(tpl.doc)); }, function (e) { toast('Published, but it couldn\u2019t be sent for the docs: ' + errText(e), true); go('?p=' + j.program.id); });
                         }
                         toast(of ? 'Your spin-off is saved.' : 'Published!');
                         assetNote(j);
+                        if (EMBED[format]) wantUpload = j.program.id;
                         go('?p=' + j.program.id);
                     }, function (e) { go2.disabled = false; err.textContent = errText(e); if (e.data && e.data.needGithub) linkGithub(); });
                 });
@@ -3033,6 +3187,7 @@
                 p.mine = j.program.mine; p.voted = j.program.voted; p.votes = j.program.votes;
                 if (live && !j.program.mine && !j.program.collab) stopLive();
                 p.collab = j.program.collab; p.editors = j.program.editors;
+                R.info();
                 startLive();
                 dirty = isDirty();
                 drawActions(); drawBelow();
@@ -3053,10 +3208,17 @@
         });
         return { box: el('div', { 'class': 'cl-write' }, [t, el('div', { 'class': 'cl-row space' }, [el('span', { 'class': 'cl-note', text: FORMAT_HELP }), el('div', { 'class': 'cl-row' }, [cancel ? btn('Cancel', 'small', cancel) : null, b])])]), text: t };
     }
+    var onComments = null; // (the editor page: a program's comments as just loaded, for Program.getComments())
     function comments(box, p) {
         box.innerHTML = '';
         var kind = 'tip', data = null, open = {}, order = 'top';
         var KINDS = [['tip', 'Tips & Thanks'], ['q', 'Questions']];
+        var EMPTY = { q: 'No questions yet.', tip: 'No tips or thanks yet.' };
+        var ASK = { q: 'Ask a question about this program', tip: 'Say thanks, or give a tip' };
+        var BATCH = 15, limit = BATCH, watcher = null;
+        // (anything that isn't a question, such as one written while there were more tabs, is a tip or thanks)
+        function kindOf(c) { return c.kind === 'q' ? 'q' : 'tip'; }
+        function ofKind(k) { return data.comments.filter(function (c) { return kindOf(c) === k; }); }
         var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
         var list = el('div', { 'class': 'cl-cms' }), foot = el('div');
         // ([2026-12-18] Top (by votes, as it was) or Recent (newest first); pinned ones stay first)
@@ -3073,7 +3235,8 @@
         function load() {
             return S.call('/lab/comments?id=' + p.id).then(function (j) {
                 data = j;
-                if (want) { var t = j.comments.find(function (c) { return c.id === want[1]; }); if (t) { kind = t.kind; open[t.id] = true; } }
+                if (onComments) onComments(p.id, j.comments);
+                if (want) { var t = j.comments.find(function (c) { return c.id === want[1]; }); if (t) { kind = kindOf(t); open[t.id] = true; limit = data.comments.length; } }
                 draw();
                 if (want) {
                     var n = document.getElementById('c-' + want[1]);
@@ -3085,29 +3248,44 @@
         function draw() {
             tabs.innerHTML = '';
             KINDS.forEach(function (t) {
-                var n = data.comments.filter(function (c) { return c.kind === t[0]; }).length;
-                tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(kind === t[0]), 'class': 'cl-tab' + (kind === t[0] ? ' on' : ''), text: t[1] + ' (' + n + ')', onclick: function () { kind = t[0]; draw(); } }));
+                var n = ofKind(t[0]).length;
+                tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(kind === t[0]), 'class': 'cl-tab' + (kind === t[0] ? ' on' : ''), text: t[1] + ' (' + n + ')', onclick: function () { kind = t[0]; limit = BATCH; draw(); } }));
             });
             list.innerHTML = '';
-            var mine = data.comments.filter(function (c) { return c.kind === kind; });
+            var mine = ofKind(kind);
             if (order === 'recent') mine.sort(function (a, b) { return (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.at - a.at; });
             sorter.innerHTML = '';
             if (mine.length > 1) [['top', 'Top'], ['recent', 'Recent']].forEach(function (o) {
-                sorter.appendChild(el('button', { type: 'button', 'class': 'cl-sort' + (order === o[0] ? ' on' : ''), 'aria-pressed': String(order === o[0]), text: o[1], onclick: function () { order = o[0]; draw(); } }));
+                sorter.appendChild(el('button', { type: 'button', 'class': 'cl-sort' + (order === o[0] ? ' on' : ''), 'aria-pressed': String(order === o[0]), text: o[1], onclick: function () { order = o[0]; limit = BATCH; draw(); } }));
             });
-            if (!mine.length) list.appendChild(el('p', { 'class': 'cl-empty', text: kind === 'q' ? 'No questions yet.' : 'No tips or thanks yet.' }));
-            mine.forEach(function (c) { list.appendChild(comment(c, false)); });
-            if (window.DKNames) DKNames.find(list);
+            if (!mine.length) list.appendChild(el('p', { 'class': 'cl-empty', text: EMPTY[kind] }));
+            show(mine, 0);
             // at the top: a new one
             foot.innerHTML = '';
             if (data.locked) foot.appendChild(el('p', { 'class': 'cl-note', text: 'Comments are locked: no new ones.' }));
             else if (!signedIn()) foot.appendChild(el('p', { 'class': 'cl-note' }, ['Sign in to comment. ', btn('Sign in', 'small', function () { needSignIn(); })]));
-            else foot.appendChild(writeBox(kind === 'q' ? 'Ask a question about this program' : 'Say thanks, or give a tip', kind === 'q' ? 'Ask' : 'Post', function (text) {
+            else foot.appendChild(writeBox(ASK[kind], kind === 'q' ? 'Ask' : 'Post', function (text) {
                 return S.call('/lab/comment', { id: p.id, text: text, kind: kind }).then(load);
             }).box);
-            if (data.mine) foot.appendChild(el('div', { 'class': 'cl-row', style: 'margin:10px 0' }, [btn(data.locked ? 'Unlock comments' : 'Lock comments', 'small', function () {
-                S.call('/lab/comments/lock', { id: p.id, lock: !data.locked }).then(load, function (e) { toast(errText(e), true); });
+            if (data.mine && data.locked) foot.appendChild(el('div', { 'class': 'cl-row', style: 'margin:10px 0' }, [btn('Unlock comments', 'small', function () {
+                S.call('/lab/comments/lock', { id: p.id, lock: false }).then(load, function (e) { toast(errText(e), true); });
             })]));
+        }
+        // (a batch at a time: the next one as the end of the list scrolls into view)
+        function show(mine, from) {
+            if (watcher) { watcher.disconnect(); watcher = null; }
+            var to = Math.min(mine.length, Math.max(limit, from));
+            mine.slice(from, to).forEach(function (c) { list.appendChild(comment(c, false)); });
+            if (window.DKNames) DKNames.find(list);
+            if (to >= mine.length) return;
+            var more = el('div', { 'class': 'cl-cm-more' });
+            var next = function () { if (!more.isConnected) return; more.remove(); limit = to + BATCH; show(mine, to); };
+            more.appendChild(btn('Show more (' + (mine.length - to) + ')', 'small', next));
+            list.appendChild(more);
+            if (window.IntersectionObserver) {
+                watcher = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) next(); }, { rootMargin: '200px' });
+                watcher.observe(more);
+            }
         }
         function comment(c, isReply) {
             var own = !!c.mine;
@@ -3161,7 +3339,7 @@
             }
             var node = el('div', { 'class': 'cl-cm' + (c.pin ? ' pin' : '') + (isReply ? ' reply' : ''), id: 'c-' + c.id }, [
                 el('div', { 'class': 'cl-cm-head' }, [
-                    avatar(c.author, isReply ? 26 : 32),
+                    avatarLink(c.author, isReply ? 26 : 32),
                     el('div', { 'class': 'who' }, [
                         nameLink(c.author),
                         c.owner ? el('span', { 'class': 'cl-tag', text: 'creator' }) : null,
@@ -3239,7 +3417,8 @@
         if (n.kind === 'sub') return [from + ' posted an update on ', el('b', { text: n.sub })];
         if (n.kind === 'docs') return [n.text || 'Your documentation was checked.'];
         if (n.kind === 'contest') return [from + ' ' + (n.text || 'did something in') + ' ', el('b', { text: n.ctitle || 'a contest' })];
-        if (n.kind === 'collab') return [from + ' let you edit ', el('b', { text: n.title || 'a program' }), ' with them'];
+        if (n.kind === 'collab') return [from + ' asked you to edit ', el('b', { text: n.title || 'a program' }), ' with them: open it to accept or say no'];
+        if (n.kind === 'collabok') return [from + ' said yes to editing ', el('b', { text: n.title || 'a program' }), ' with you'];
         var on = [' on ', el('b', { text: n.title || 'a program' })];
         if (n.kind === 'comment') return [from + (n.q ? ' asked a question' : ' commented')].concat(on);
         if (n.kind === 'reply') return [from + (n.q ? ' answered your question' : ' replied to your comment')].concat(on);
@@ -3573,7 +3752,7 @@
             box.appendChild(el('div', { 'class': 'cl-note', text: FORMAT_HELP }));
             box.appendChild(err);
             box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Save', 'go', function () {
-                S.call('/lab/profile', { display: d.value, bio: b.value }).then(function () { close(); hoverCache = {}; profilePage(pr.name); }, function (e) { err.textContent = errText(e); });
+                S.call('/lab/profile', { display: d.value, bio: b.value }).then(function () { if (config.me) config.me.display = d.value.trim(); close(); hoverCache = {}; profilePage(pr.name); }, function (e) { err.textContent = errText(e); });
             })]));
         });
     }
@@ -3691,7 +3870,7 @@
                 S.call(x.hidden ? '/lab/sub/unhide' : '/lab/sub/hide', { owner: pr.id, post: x.id, why: why }).then(function (j) { setSub(j.sub); toast(j.text); }, function (e) { toast(errText(e), true); });
             }));
             box.appendChild(el('div', { 'class': 'cl-cm' + (x.hidden ? ' cl-hidden' : '') }, [
-                el('div', { 'class': 'cl-cm-head' }, [avatar(pr, 32), el('div', { 'class': 'who' }, [nameLink(pr), el('span', { 'class': 'when', text: ago(x.at) + (x.edited ? ' (edited)' : '') })]),
+                el('div', { 'class': 'cl-cm-head' }, [avatarLink(pr, 32), el('div', { 'class': 'who' }, [nameLink(pr), el('span', { 'class': 'when', text: ago(x.at) + (x.edited ? ' (edited)' : '') })]),
                     icons.length ? el('div', { 'class': 'cl-cm-icons' }, icons) : null]),
                 x.hidden ? el('p', { 'class': 'cl-note', text: s.staff ? 'Hidden by ' + (x.hiddenBy || 'a moderator') + '. Only its owner and the staff see it.' : 'A moderator hid this update. Only you see it.' }) : null,
                 body
@@ -4245,6 +4424,25 @@
 
     // ---- which page ----
     var commentJump = null; // (set by the comments under the program that is open)
+    // [2026-12-26] ?learn=ID: a lesson of Learn (learn/course.js the course, coach.js the steps, lesson.js the page)
+    var lessonFiles = null;
+    function lessonPage(id) {
+        page.classList.remove('is-wide');
+        root.innerHTML = '<p class="cl-wait">Loading the lesson\u2026</p>';
+        lessonFiles = lessonFiles || ['course.js', 'coach.js', 'lesson.js'].reduce(function (before, f) {
+            return before.then(function () {
+                return new Promise(function (ok, no) {
+                    var s = document.createElement('script');
+                    s.src = CL + 'learn/' + f; s.onload = ok; s.onerror = no;
+                    document.head.appendChild(s);
+                });
+            });
+        }, Promise.resolve());
+        lessonFiles.then(function () {
+            if (qs().get('learn') !== id) return;
+            window.DKLesson(id, { el: el, btn: btn, toast: toast, go: go, root: root, base: CL, bench: bench, comments: comments, docs: docs, guyFace: GUY_SVG });
+        }, function () { lessonFiles = null; root.textContent = 'The lesson couldn\u2019t load. Check your connection, then reload.'; });
+    }
     function route() {
         commentJump = null;
         if (leave) { leave(); leave = null; }
@@ -4276,6 +4474,7 @@
             });
             return;
         }
+        if (q.get('learn')) return lessonPage(q.get('learn'));
         if (q.get('p')) {
             page.classList.add('is-wide');
             root.innerHTML = '<p class="cl-wait">Loading the program…</p>';

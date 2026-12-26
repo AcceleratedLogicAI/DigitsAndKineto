@@ -571,6 +571,8 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-collabs { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 14px; }
 .cl-collab { display: flex; align-items: center; gap: 10px; }
 .cl-collab .cl-btn { margin-left: auto; }
+/* [2026-12-24] a request to edit a program together, waiting for your answer */
+.cl-invite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* [2026-12-17] the first visit: light or dark */
 .cl-themebox { width: min(560px, calc(100vw - 24px)); }
@@ -703,23 +705,51 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-subside { flex: 1 1 120px; min-width: 0; }
 .cl-subside .cl-note { margin: 0 0 6px; }
 
-/* [2026-12-21] Godot and Unity: words where the game will be */
-.cl-embednote { box-sizing: border-box; width: 100%; height: 100%; overflow: auto; padding: 14px 16px; background: #fff; color: #1c2230; font: 14px/1.5 system-ui, sans-serif; text-align: left; }
-.cl-embednote p { margin: 0 0 8px; }
-.cl-embednote .cl-embedhead { font-weight: 700; font-size: 15px; }
-.cl-embednote .bad { color: #b3261e; }
-/* [2026-12-23] find (Ctrl+F) and a selected word: every match stands out */
-.ace_editor .ace_marker-layer .ace_selected-word { background: rgba(255, 196, 0, .35) !important; border: 1px solid #e6a800 !important; border-radius: 3px; }
-/* [2026-12-23] your comments, on your profile */
-.cl-said { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--border); color: var(--text); text-decoration: none; white-space: pre-wrap; overflow-wrap: anywhere; }
-a.cl-said:hover .cl-note { color: var(--accent); }
+/* programs made together, and comment categories */
+.cl-card .m .cl-makers { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-cm-more { display: flex; justify-content: center; padding: 8px 0; }
+/* Lua and C# cards */
+.cl-card .art.lua { background: linear-gradient(135deg, #1b3a8a, #3b6cf2); }
+.cl-card .art.cs { background: linear-gradient(135deg, #5b2a8f, #a03a8f); }
+.cl-choice.lua { background: linear-gradient(135deg, #1b3a8a, #3b6cf2); }
+.cl-choice.cs { background: linear-gradient(135deg, #5b2a8f, #a03a8f); }
 /* the Vote up button: easy to see and to press */
 button.cl-votes.cl-voteup { background: #1f9d45; border-color: transparent; color: #fff; padding: 9px 16px; font-size: 15px; font-weight: 800; box-shadow: 0 3px 0 #12662c; white-space: nowrap; }
 button.cl-votes.cl-voteup:hover { filter: brightness(1.12); }
 button.cl-votes.cl-voteup.on { background: transparent; border-color: #2bbd57; color: #2bbd57; box-shadow: none; }
+.cl-card .art.cpp { background: linear-gradient(135deg, #2a4f8f, #1c8aa8); }
+.cl-choice.cpp { background: linear-gradient(135deg, #2a4f8f, #1c8aa8); }
 /* [2026-12-24] the X on a box, and Vote up / Voted the same width */
 .cl-box { position: relative; }
 .cl-box > h2 { padding-right: 40px; }
 .cl-box > .cl-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text); font: 400 24px/36px var(--font-body); cursor: pointer; }
 .cl-box > .cl-close:hover { filter: brightness(1.2); }
 button.cl-votes.cl-voteup { min-width: 9.6em; justify-content: center; }
+
+/* [2026-12-24] Godot and Unity */
+.cl-embednote { box-sizing: border-box; width: 100%; height: 100%; overflow: auto; padding: 14px 16px; background: #fff; color: #1c2230; font: 14px/1.5 system-ui, sans-serif; text-align: left; }
+.cl-embednote p { margin: 0 0 8px; }
+.cl-embednote .cl-embedhead { font-weight: 700; font-size: 15px; }
+.cl-embednote .bad { color: #b3261e; }
+
+/* [2026-12-24] an uploaded game over the whole screen */
+.cl-preview.cl-gamefull { position: fixed !important; inset: 0; z-index: 1000; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; margin: 0; border: 0; border-radius: 0; background: #000; aspect-ratio: auto; }
+.cl-gameexit { position: absolute; top: max(8px, env(safe-area-inset-top)); right: 8px; z-index: 2; border: 0; border-radius: 9px; padding: 7px 11px; background: rgba(21, 23, 31, .85); color: #fff; font: 600 13px system-ui, sans-serif; cursor: pointer; opacity: .7; }
+
+/* [2026-12-25] profile pictures that are links */
+.cl-avlink { display: inline-flex; flex: none; border-radius: 50%; }
+.cl-avlink:hover .cl-av { filter: brightness(1.15); }
+/* [2026-12-26] Learn's lessons (learn/lesson.js) */
+.cl-learnbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; color: var(--text-2); }
+.cl-coachrow { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 12px; }
+.cl-coachwords { flex: 1 1 320px; min-width: 0; }
+.cl-coachguy .cl-guy-face, .cl-coachguy .cl-guy-face svg { width: 54px; height: 54px; }
+.cl-coachguy .cl-guy-say { font-size: 15px; line-height: 1.5; }
+.cl-coachguy .task { font-weight: 800; font-size: 17px; }
+.cl-coachguy.good .cl-guy-say { border-color: #1f9d55; background: #effcf3; }
+.cl-learnpic { width: 180px; height: 180px; background: #fff; border: 1px solid var(--border-strong); border-radius: 8px; }
+.cl-checks { list-style: none; padding: 0; margin: 8px 0; }
+.cl-checks label { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; cursor: pointer; font-weight: 700; }
+.cl-checks input { flex: none; width: 20px; height: 20px; accent-color: #1f9d55; }
+.cl-learnblank { min-height: 220px; display: grid; place-items: center; align-content: center; gap: 12px; border: 2px dashed var(--border-strong); border-radius: 12px; color: var(--text-2); }
+.cl-learnvideo { width: 100%; height: 720px; border: 0; }

@@ -9,7 +9,7 @@
      Worker made here, so a program that never ends only ever freezes the worker: Restart throws it away. The page's
      policy lets it fetch from jsDelivr only (Pyodide's own files) and nowhere else. Programs print text (input()
      asks in a box here) or draw with pygame on a canvas, which runs in the page instead of the worker; there are no files. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; worker-src blob:; connect-src https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; worker-src blob:; connect-src https://cdn.jsdelivr.net https://party.digitsandkineto.com/scores/api/lab/media/; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
 <title>Code Lab Python runner</title>
 <style>
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #14161f; color: #e8ebf5; }
@@ -255,6 +255,17 @@ body.pg #out:empty { display: none; }
         "    tree = _DkTx(names, pg, sleeps).visit(tree)",
         "    ast.fix_missing_locations(tree)",
         "    return tree",
+        "class _DkProgram:",
+        "    def _i(self): return __import__('json').loads(globals().get('_dkinfo') or '{}')",
+        "    def getUsername(self): return str(self._i().get('user') or '')",
+        "    def getNickname(self): return str(self._i().get('nick') or '')",
+        "    def getId(self): return str(self._i().get('id') or '')",
+        "    def getTitle(self): return str(self._i().get('title') or '')",
+        "    def getAuthor(self): return str(self._i().get('author') or '')",
+        "    def getVotes(self): return int(self._i().get('votes') or 0)",
+        "    def getSpinoffCount(self): return int(self._i().get('spinoffs') or 0)",
+        "    def getCommentCount(self): return int(self._i().get('comments') or 0)",
+        "    def getComments(self): return self._i().get('commentList') or []",
         "async def _dkrun(src, pg=False):",
         "    tree = ast.parse(src, \"main.py\")",
         "    if pg or \"input\" in src:",
@@ -265,7 +276,7 @@ body.pg #out:empty { display: none; }
         "        except Exception:",
         "            if pg: raise",
         "    code = compile(tree, \"main.py\", \"exec\", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)",
-        "    g = {\"__name__\": \"__main__\", \"__builtins__\": builtins}",
+        "    g = {\"__name__\": \"__main__\", \"__builtins__\": builtins, \"Program\": _DkProgram()}",
         "    for name in (\"_ainput\", \"_dkpause\", \"_dkbreathe\", \"_dkmaybe\", \"_dkshow\", \"_dktick\", \"_dkdelay\", \"_dkevwait\"):",
         "        g[name] = globals()[name]",
         "    try:",
@@ -292,6 +303,7 @@ body.pg #out:empty { display: none; }
                     try {
                         postMessage({ k: 'run' });
                         py.globals.set('_src', d.code);
+                        py.globals.set('_dkinfo', d.info || '{}');
                         await py.runPythonAsync('await _dkrun(_src)');
                         postMessage({ k: 'done' });
                     } catch (err) {
@@ -341,7 +353,7 @@ body.pg #out:empty { display: none; }
 
     // [2026-12-20] A restart is quick: the next Python is made ready while the program runs (a spare worker with Python already
     // loaded). Restart stops the old one (so a loop that never ends is stopped), and the spare takes over at once; then another spare is made.
-    var workerUrl = null, warm = null, preKept = null;
+    var workerUrl = null, warm = null, preKept = null, about = '{}'; // (about: what Program.getVotes() and the rest answer)
     function spawn(pre) {
         var w;
         if (!workerUrl) workerUrl = URL.createObjectURL(new Blob(['var PRE = ' + JSON.stringify(PRE) + '; (' + workerCode.toString() + ')();'], { type: 'text/javascript' }));
@@ -368,6 +380,23 @@ body.pg #out:empty { display: none; }
     // [2026-12-21] PYGAME. It draws to a canvas, which a worker here can't give it, so these programs run in the page. Restart
     // then needs a new frame, which Code Lab makes. The package (pygame-ce, from Pyodide's own files) comes from jsDelivr.
     var PG = /(^|\n)[ \t]*(from[ \t]+pygame\b|import[ \t]+[^\n#]*\bpygame\b)/;
+    // [2026-12-25] uploaded pictures and sounds: each "media/<id>.<ext>" the program names is put in Python's own memory under
+    // that name before it runs, so pygame.image.load("media/...") and pygame.mixer.Sound("media/...") work as with any file
+    async function loadMedia(py, code) {
+        var re = /(["'])media\/([a-z0-9]{12}(\.[0-9a-f]{24})?\.(png|jpg|gif|webp|wav|ogg|mp3))\1/g, m, seen = {}, names = [];
+        while ((m = re.exec(code)) && names.length < 40) if (!seen[m[2]]) { seen[m[2]] = 1; names.push(m[2]); }
+        if (!names.length) return;
+        status('Getting your pictures and sounds\u2026', 'run');
+        var dir = py.FS.cwd() + '/media';   // (Python's own folder; mkdirTree takes a whole path only)
+        py.FS.mkdirTree(dir);
+        await Promise.all(names.map(async function (n) {
+            try {
+                var r = await fetch('https://party.digitsandkineto.com/scores/api/lab/media/' + n);
+                if (!r.ok) throw 0;
+                py.FS.writeFile(dir + '/' + n, new Uint8Array(await r.arrayBuffer()));
+            } catch (e) { add('media/' + n + ' could not be loaded (is it still waiting for a moderator?)', 'e'); }
+        }));
+    }
     function startPygame(code, pre) {
         pgMode = true;
         status('Starting Python and pygame\u2026 (a bigger download the first time)', 'run');
@@ -396,10 +425,12 @@ body.pg #out:empty { display: none; }
                 py.setStderr({ batched: function (s) { add(s, 'e'); } });
                 window._dkinput = function (p) { return new Promise(function (res) { ask(String(p), res); }); };
                 py.runPython(PRE);
+                await loadMedia(py, code);
                 ranYet = true;
                 status('Running\u2026 click the picture to use the keyboard', 'run');
                 cv.focus();
                 py.globals.set('_src', code);
+                py.globals.set('_dkinfo', about);
                 await py.runPythonAsync('await _dkrun(_src, True)');
                 status('Finished. Press Restart to run it again.', '');
             } catch (err) { fail(String(err && err.message || err)); }
@@ -415,7 +446,7 @@ body.pg #out:empty { display: none; }
         if (!w) w = spawn(pre);
         if (!w) { status('Python could not start here.', 'bad'); post('error', { message: 'Python could not start in this browser.', line: 0, file: 'js', runtime: true }); return; }
         worker = w;
-        w.postMessage({ k: 'go', code: code });
+        w.postMessage({ k: 'go', code: code, info: about });
     }
     // a question from input(): the question and a box to type the answer in (Enter sends it)
     function ask(p, reply) {
@@ -496,6 +527,7 @@ body.pg #out:empty { display: none; }
         // Restart: the same page again, with a new nonce (the old program is stopped, the screen cleared)
         if (d.type === 'rerun' && started && !pgMode && typeof d.nonce === 'string' && d.files) {
             nonce = d.nonce;
+            about = JSON.stringify(d.info || {});
             clearTimeout(slow);
             if (worker) { var old = worker; worker = null; old.terminate(); }
             out.textContent = ''; lines = 0; capped = false; tx.length = 0; ranYet = false;
@@ -506,6 +538,7 @@ body.pg #out:empty { display: none; }
         if (d.type !== 'run' || started || typeof d.nonce !== 'string' || !d.files) return;
         started = true;
         nonce = d.nonce;
+        about = JSON.stringify(d.info || {});
         var pre = null;
         if (d.py && d.py.base === BASE && Array.isArray(d.py.names) && Array.isArray(d.py.bufs) && d.py.names.length === d.py.bufs.length && d.py.bufs.every(function (b) { return b instanceof ArrayBuffer; })) pre = d.py;
         start(String(d.files.py || ''), pre);
