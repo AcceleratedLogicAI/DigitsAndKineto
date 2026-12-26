@@ -1205,11 +1205,12 @@
                 }, function (e) { log(errText(e), 'err'); });
             },
             // an edit, into the running program (live editing): false if there's nothing running
-            update: function (files) {
+            update: function (files, drag) {
                 if (EMBED[format]) return false;
                 if (!frame || !frame.sent || !frame.contentWindow) return false;
                 frame.files = JSON.parse(JSON.stringify(files));
-                frame.contentWindow.postMessage({ type: 'update', nonce: nonce, files: frame.files }, '*');
+                frame.contentWindow.postMessage({ type: 'update', nonce: nonce, files: frame.files, drag: !!drag }, '*');
+                if (drag) return true;
                 // (an edit that starts asking for the comments gets them)
                 if (on.load) { var f2 = frame; on.load().then(function () { if (frame === f2 && f2.contentWindow) f2.contentWindow.postMessage({ type: 'info', info: on.info() }, '*'); }); }
                 return true;
@@ -1701,6 +1702,7 @@
             own = true;
             editor.getSession().replace(new Range(row, a, row, b), text);
             own = false;
+            if (editor.dkDrag) editor.dkDrag(); // ([2026-12-26] the whole number is in: the program follows at once)
             return a + text.length;
         }
         // (just two small arrows over the number: drag them left or right to change it)
@@ -2362,7 +2364,7 @@
                 if (flags.ignore || problems.length) return;
                 guy.show([{ file: SINGLE[format] ? FILES[format][0] : format === 'html' ? (d.file === 'html' ? 'html' : 'js') : 'js', line: d.line, text: 'Something went wrong while it ran: ' + String(d.message || 'an error') }]);
             },
-            live: function (result) { if (result === 'swapped' && !problems.length) guy.hide(); },
+            live: function (result) { if (result === 'swapped' && !problems.length) guy.hide(); if (dragSent) { dragSent = 0; if (dragMore) dragApply(); } },
             frame: function () { fit(); },
             storeKey: function () { return p ? p.id : 'new-' + format; },
             build: function () { return p && p.build ? p.build : null; },
@@ -2412,6 +2414,16 @@
             FILES[format].forEach(function (k) {
                 if (sessions[k]) sessions[k].setAnnotations(problems.filter(function (x) { return x.file === k && x.line; }).map(function (x) { return { row: x.line - 1, column: Math.max(0, (x.col || 1) - 1), text: x.text, type: 'error' }; }));
             });
+        }
+        // [2026-12-26] while a number or a color is dragged, every step goes straight into the program (Error Guy
+        // looks once it stops). One step at a time: the next is sent when the program has drawn the last
+        var dragSent = 0, dragMore = false;
+        function dragApply() {
+            if (!auto.checked || SINGLE[format] || format === 'html') return;
+            if (dragSent && Date.now() - dragSent < 700) { dragMore = true; return; }
+            dragMore = false;
+            var now = JSON.stringify(files);
+            if (now !== ran && R.update(files, true)) { ran = now; dragSent = Date.now(); }
         }
         // an edit: checked first; with no problems, into the running program (or run again)
         // ([2026-12-18] was named live, the same as the editing-together session below: a var live = null
@@ -2535,6 +2547,7 @@
             annotate();
             helpers(ace, editor, edWrap, format, fileNow);
             semiOnEnter(editor, format);
+            editor.dkDrag = dragApply;
             AceRange = ace.require('ace/range').Range;
             if (lesson) lesson.editor(editor, edBox);
             startLive();

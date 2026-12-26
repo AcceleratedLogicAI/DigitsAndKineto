@@ -292,12 +292,14 @@ body.full.html { display: block; background: #fff; }
             return false;
         }
     }
+    var have = {}, shown = null; // (libraries already here; the running sketch, to draw it again in place)
     function load(src, done, alt) {
+        if (have[src]) return done();
         var s = document.createElement('script');
         s.src = src;
         s.crossOrigin = 'anonymous';
-        s.onload = done;
-        s.onerror = function () { if (alt) load(alt, done); else report('Couldn’t load the program’s runtime (offline?).'); };
+        s.onload = function () { have[src] = 1; done(); };
+        s.onerror = function () { if (alt) load(alt, function () { have[src] = 1; done(); }); else report('Couldn’t load the program’s runtime (offline?).'); };
         document.head.appendChild(s);
     }
 
@@ -381,6 +383,27 @@ body.full.html { display: block; background: #fff; }
         seen = {}; nSeen = 0;
         return 'swapped';
     }
+
+    // [2026-12-26] a number being dragged in a drawing that doesn't repaint itself: start it again right
+    // here (no new frame, nothing reloaded), so the shape follows the finger
+    function redraw(code) {
+        if (!shown || (format !== 'pjs' && format !== 'p5')) return false;
+        try { parse(code); } catch (e) { return false; }
+        try {
+            if (format === 'pjs') {
+                shown.sketch.exit();
+                document.removeEventListener('mousedown', shown.down, true);
+                shown.canvas.remove();
+            } else shown.sketch.remove();
+        } catch (e) {}
+        shown = null; LIVE = null; seen = {}; nSeen = 0;
+        flags = flagsOf(code);
+        post('clearlogs');
+        if (format === 'pjs') runPjs(code); else runP5(code);
+        return true;
+    }
+    // (a program with draw() repaints by itself)
+    var repaints = function () { return !!LIVE && LIVE.pieces.some(function (p) { return p.kind === 'fn' && p.names[0] === 'draw'; }); };
 
     // ---- [2026-12-25] your own uploaded pictures, sounds and videos: "media/<id>.<ext>" (the server only sends checked ones) ----
     var MEDIA = 'https://party.digitsandkineto.com/scores/api/lab/media/';
@@ -629,11 +652,13 @@ body.full.html { display: block; background: #fff; }
                 if (k === 8) e.preventDefault();
                 setTimeout(function () { canvas.dispatchEvent(new KeyboardEvent('keypress', { bubbles: true, cancelable: true, keyCode: k, which: k, charCode: 0 })); }, 0);
             });
-            document.addEventListener('mousedown', function (e) {
+            var down;
+            document.addEventListener('mousedown', down = function (e) {
                 if (e.target === canvas && (e.clientX !== atX || e.clientY !== atY)) canvas.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: e.clientX, clientY: e.clientY }));
             }, true);
             try {
-                new Processing(canvas, function (p) {
+                shown = { canvas: canvas, down: down };
+                shown.sketch = new Processing(canvas, function (p) {
                     p.size(size.w, size.h);
                     // (Khan Academy's: the canvas, its 2D context and the sketch)
                     if (!p.externals || !p.externals.context) p.externals = { canvas: canvas, context: canvas.getContext('2d'), sketch: p.externals && p.externals.sketch };
@@ -715,7 +740,7 @@ body.full.html { display: block; background: #fff; }
             LIVE = { pieces: ps, exec: exec, declare: function () {} };
             try { exec(guard(program(code, ps, 'p5').main) + '\n//# sourceURL=program.js'); } catch (err) { report(err); return; }
             if (typeof window.setup === 'function' || typeof window.draw === 'function') {
-                try { new window.p5(); } catch (err) { report(err); }
+                try { shown = { sketch: new window.p5() }; } catch (err) { report(err); }
             }
         });
     }
@@ -885,6 +910,7 @@ body.full.html { display: block; background: #fff; }
             if (!LIVE || format === 'html' || pasted(d.files)) return post('live', { result: 'rerun' });
             var r;
             try { r = update(String(d.files.js || '')); } catch (err) { r = 'rerun'; }
+            if (d.drag && (r === 'rerun' || (r === 'swapped' && !repaints())) && redraw(String(d.files.js || ''))) r = 'swapped';
             return post('live', { result: r });
         }
         if (d.type !== 'run' || started || typeof d.nonce !== 'string' || !d.files) return;
