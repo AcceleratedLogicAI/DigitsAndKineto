@@ -48545,6 +48545,16 @@ function program() {
         return window.__dashFresh ? "" : generateSaveString();
       },
       merge: dkSaveMerge,
+      // [2026-12-26] staff can give an account Parkour Master (its beaten times were missed)
+      grant: function (list) {
+        if (window.__dashFresh || list.indexOf("parkourMaster") < 0 || achievementStates.parkourMaster) {
+          return;
+        }
+        allRunsComplete = true;
+        skins[21].owned = true;
+        unlockAchievement("Parkour Master");
+        dkSync.changed();
+      },
       // [2026-12-09] the progress belongs to the account: signing in to an account that has
       // some puts it in this file's place (this device's own is set aside), a new account
       // takes this device's, and signing out brings this device's own back
@@ -55205,6 +55215,11 @@ function program() {
               masterXScroll += 4 * DT;
               if (200 + masterXScroll < p.x + 200) {
                 masterXScroll += 1.5 * DT;
+              }
+              // [2026-12-26] he never drops behind you: a missed jump used to leave him
+              // behind for good, and the chase ran out of ground past the last trampoline
+              if (!chaseWatch) {
+                masterXScroll = __p.max(masterXScroll, p.x - 300);
               }
             }
             var arena;

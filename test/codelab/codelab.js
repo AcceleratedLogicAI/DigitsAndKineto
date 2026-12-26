@@ -821,7 +821,7 @@
         QUIET.forEach(function (c) { opts['-' + c] = true; });
         var predef = {};
         // ([2026-12-17] localStorage and sessionStorage: every program has its own, see program-store.js)
-        (names || []).concat(EVENT_NAMES[fmt] || [], ['localStorage', 'sessionStorage']).forEach(function (n) { predef[n] = true; });
+        (names || []).concat(EVENT_NAMES[fmt] || [], fmt === 'html' ? [] : ['drawingContext'], ['localStorage', 'sessionStorage']).forEach(function (n) { predef[n] = true; });
         try { window.JSHINT(code, opts, predef); } catch (e) { return []; }
         var data = window.JSHINT.data() || {};
         var mine = (data.globals || []).concat((data.functions || []).map(function (f) { return f.name; }));
@@ -2741,6 +2741,7 @@
                 semiBox.checked = semiPref();
                 semiBox.addEventListener('change', function () { try { localStorage.setItem('dk-codelab-semi', semiBox.checked ? '1' : '0'); } catch (e) {} });
                 m.appendChild(el('label', { 'class': 'cl-mrow' }, [semiBox, ' Add a ; when I press Enter']));
+                if (window.DKReindent && !EMBED[format]) m.appendChild(menuItem('Fix indentation', function () { close(); fixIndent(); }, '', 'pencil'));
                 if (format === 'pjs') {
                     var sel = function (k) {
                         var s = el('input', { 'class': 'cl-input small', type: 'number', min: String(CANVAS_MIN), max: String(CANVAS_MAX), step: '10', list: 'cl-sizes', style: 'width:80px', 'aria-label': k === 'w' ? 'Canvas width' : 'Canvas height' });
@@ -2787,6 +2788,22 @@
                     m.appendChild(menuItem('Report program', function () { close(); doReport(); }, 'bad', 'flag'));
                 }
             }, 'cl-settings');
+        }
+        // [2026-12-26] only the spaces at the start of lines change (Ctrl+Z puts them back)
+        function fixIndent() {
+            var changed = 0;
+            FILES[format].forEach(function (k) {
+                var ses = sessions[k];
+                if (!ses) return;
+                var was = ses.getValue().split(/\r?\n/), now = window.DKReindent(was.join('\n'), k).split('\n'), doc = ses.getDocument();
+                for (var i = was.length - 1; i >= 0; i--) {
+                    var a = /^[ \t]*/.exec(was[i])[0], c = /^[ \t]*/.exec(now[i])[0];
+                    if (a === c) continue;
+                    changed++;
+                    doc.replace(new AceRange(i, 0, i, a.length), c);
+                }
+            });
+            toast(changed ? 'Indentation fixed. Ctrl+Z undoes it.' : 'The indentation was already fine.');
         }
         // [2026-12-17] p5.js and HTML: the program as it is now, in a tab of its own (full.html)
         function fullTab() {

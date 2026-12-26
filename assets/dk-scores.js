@@ -905,6 +905,7 @@
                     }
                 }
                 take(j.data);
+                if (j.grant && h.grant) { try { h.grant(j.grant); } catch (e) {} } // (an achievement staff gave this account)
                 S.sent = j.data || '';
                 S.ready = true;
                 push();

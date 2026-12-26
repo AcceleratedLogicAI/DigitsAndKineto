@@ -626,6 +626,8 @@ body.full.html { display: block; background: #fff; }
                     p.size(size.w, size.h);
                     // (Khan Academy's: the canvas, its 2D context and the sketch)
                     if (!p.externals || !p.externals.context) p.externals = { canvas: canvas, context: canvas.getContext('2d'), sketch: p.externals && p.externals.sketch };
+                    // (p5's name for the canvas, so it works here too)
+                    if (!('drawingContext' in p)) p.drawingContext = p.externals.context;
                     p.frameRate(60);
                     ka(p);
                     // [2026-12-18] noSmooth() makes ProcessingJS set image-rendering: optimizeSpeed on the
