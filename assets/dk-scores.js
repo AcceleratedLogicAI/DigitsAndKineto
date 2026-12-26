@@ -405,7 +405,9 @@
         var capPic = el('img', { alt: 'Picture of five numbers', width: '200', height: '70', style: 'display:block;margin:0 auto 8px' });
         var capIn = el('input', { maxlength: '5', inputmode: 'numeric', autocomplete: 'off', placeholder: '5 numbers' });
         var capNew = el('button', { 'class': 'dkn-link', type: 'button', text: 'New picture', onclick: function () { loadCap(); } });
-        var capBox = el('div', {}, [capHead, capPic, capIn, capNew]);
+        // (a honeypot: off the screen and out of the tab order, so only a bot fills it in)
+        var hpIn = el('input', { name: 'dk_extra', autocomplete: 'off', tabindex: '-1', 'aria-hidden': 'true', 'data-lpignore': 'true', 'data-1p-ignore': 'true', style: 'position:absolute;left:-9999px;width:1px;height:1px' });
+        var capBox = el('div', {}, [capHead, capPic, capIn, capNew, hpIn]);
         function loadCap() {
             capId = ''; capIn.value = ''; capPic.removeAttribute('src');
             call('/captcha').then(function (j) {
@@ -648,7 +650,7 @@
                 var em = skipMail ? '' : email.value.trim();
                 if (!skipMail && !EMAIL_OK.test(em)) { fail({ error: em ? 'That email address doesn\'t look right.' : 'Type your email address (for resetting your password), or press SKIP.' }); email.focus(); return; }
                 if (!skipMail && !age.checked) { fail({ error: 'To add an email, tick "I\'m 13 or older". Or press SKIP: no email.' }); age.focus(); return; }
-                body = { name: n, pass: np, mode: 'create', email: em, cap: { id: capId, text: capIn.value } };
+                body = { name: n, pass: np, mode: 'create', email: em, cap: { id: capId, text: capIn.value }, hp: hpIn.value };
                 if (!skipMail) body.age = true;
                 if (skipMail) { try { sessionStorage.setItem(SKIP_KEY, '1'); } catch (e) {} } // (not asked again this visit)
                 var wantsNews = upd.checked && !skipMail;

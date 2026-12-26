@@ -1552,7 +1552,7 @@
 
     // ---------------- [2026-12-26] Tasks: everything waiting, one card at a time ----------------
     var T = { list: [], i: 0, skipped: {} };
-    var KIND = { run: 'Run', program: 'Program report', comment: 'Comment report', subpost: 'Update report', avatar: 'Profile picture', asset: 'File', contest: 'Contest', doc: 'Documentation', reset: 'Password reset', chat: 'Chat report', message: 'Message report', bug: 'Bug report' };
+    var KIND = { run: 'Run', program: 'Program report', comment: 'Comment report', subpost: 'Update report', avatar: 'Profile picture', asset: 'File', contest: 'Contest', doc: 'Documentation', reset: 'Password reset', chat: 'Chat report', message: 'Message report', bug: 'Bug report', watch: 'Warning' };
     var BANS = [['1 hour', 3600], ['6 hours', 21600], ['1 day', 86400], ['3 days', 259200], ['1 week', 604800], ['1 month', 2592000], ['1 year', 31536000], ['Forever (deletes the account)', 0]];
     function banPick() {
         var s = document.createElement('select');
@@ -1769,6 +1769,23 @@
                 if (v.profile) link(d, 'Open their profile', '../profile/' + encodeURIComponent(v.of));
                 else decide(d, t, 'Remove messages', 'no', false, go('delete'), 'Removed.');
                 decide(d, t, 'Dismiss', '', false, go('dismiss'), 'Dismissed.');
+            },
+            watch: function (v, c, t) {
+                head(c, 'Suspicious accounts', 'Sharing the address ' + esc(v.ip) + '. A school or a home shares one too, so look before banning.');
+                quote(c, v.why);
+                v.accounts.slice(0, 20).forEach(function (x) {
+                    var row = acts(c), pick = banPick();
+                    row.appendChild(el('span', '', '<b>' + esc(x.name) + '</b> <span class="adm-small">made ' + esc(ago(x.at)) + '</span>'));
+                    link(row, 'Profile', '../profile/' + encodeURIComponent(x.name));
+                    row.appendChild(pick);
+                    row.appendChild(sureButton('Ban', 'no', function () {
+                        var w = whyAsk('Ban ' + x.name);
+                        if (w === null) return;
+                        banNow(x.name, Number(pick.value), w).then(function () { note(box, x.name + ' banned.'); row.remove(); }, fail);
+                    }));
+                });
+                var d = acts(c);
+                decide(d, t, 'Dismiss', '', false, function () { return adm('/watch', { id: v.id }); }, 'Dismissed. It comes back if something new happens.');
             },
             bug: function (v, c, t) {
                 head(c, esc(v.by), v.where ? esc(v.where) : '');
