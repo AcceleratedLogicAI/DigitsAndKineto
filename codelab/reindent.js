@@ -7,11 +7,12 @@
     function body(l) { return l.replace(/^[ \t]+/, ''); }
 
     // JavaScript, CSS, C++, C#: by the brackets. All opened on one line count once.
-    function braces(lines, base) {
-        var open = [], quote = '', block = false, out = [], prev = '';
+    // (long: inside C#'s @"..." or """...""", or C++'s R"x(...)x", where the spaces are part of the text)
+    function braces(lines, base, lang) {
+        var open = [], quote = '', long = '', block = false, out = [], prev = '';
         lines.forEach(function (line, n) {
             var t = body(line);
-            if (quote === '`' || block) out.push(block && /^\*/.test(t) ? pad(base + levels(open)) + ' ' + t : line);
+            if (quote === '`' || long || block) out.push(block && /^\*/.test(t) ? pad(base + levels(open)) + ' ' + t : line);
             else if (!t) out.push('');
             else {
                 var k = open.length, m = /^[\}\)\]]+/.exec(t.replace(/^([\}\)\]])[ \t]+(?=[\}\)\]])/, '$1'));
@@ -34,6 +35,8 @@
             for (; i < t.length; i++) {
                 c = t.charAt(i);
                 if (block) { if (c === '*' && t.charAt(i + 1) === '/') { block = false; i++; } continue; }
+                if (long === '@') { if (c === '"') { if (t.charAt(i + 1) === '"') i++; else { long = ''; code += 'x'; } } continue; }
+                if (long) { if (t.substr(i, long.length) === long) { i += long.length - 1; long = ''; code += 'x'; } continue; }
                 if (quote) {
                     if (c === '\\') i++;
                     else if (c === quote) { quote = ''; code += 'x'; }
@@ -41,6 +44,15 @@
                 }
                 if (c === '/' && t.charAt(i + 1) === '/') break;
                 if (c === '/' && t.charAt(i + 1) === '*') { block = true; i++; continue; }
+                if (lang === 'cs') {
+                    var at3 = /^"""+/.exec(t.slice(i)), verb = /^(@\$*|\$+@)"/.exec(t.slice(i));
+                    if (verb) { long = '@'; i += verb[0].length - 1; continue; }
+                    if (at3) { long = at3[0]; i += long.length - 1; continue; }
+                }
+                if (lang === 'cpp' && c === 'R' && /(^|[^A-Za-z0-9_]|\b(u8|[uUL]))$/.test(t.slice(0, i))) {
+                    var raw = /^R"([^\s()\\]{0,16})\(/.exec(t.slice(i));
+                    if (raw) { long = ')' + raw[1] + '"'; i += raw[0].length - 1; continue; }
+                }
                 if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
                 if (c === '/' && /(^|[=(,:;!&|?{}\[+\-*<>]|\breturn)\s*$/.test(code)) {
                     var cls = false;
@@ -175,7 +187,7 @@
 
     function reindent(text, lang) {
         var lines = String(text).split('\n').map(function (l) { return l.replace(/\r$/, ''); });
-        var out = lang === 'py' ? py(lines) : lang === 'lua' ? lua(lines) : lang === 'html' ? html(lines) : braces(lines, 0);
+        var out = lang === 'py' ? py(lines) : lang === 'lua' ? lua(lines) : lang === 'html' ? html(lines) : braces(lines, 0, lang);
         return out.join('\n');
     }
     root.DKReindent = reindent;
