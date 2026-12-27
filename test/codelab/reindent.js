@@ -185,7 +185,8 @@
         });
     }
 
-    function reindent(text, lang) {
+    function reindent(text, lang, width) {
+        UNIT = width === 4 ? '    ' : '  '; // ([2026-12-27] Settings: indent with 4 spaces)
         var lines = String(text).split('\n').map(function (l) { return l.replace(/\r$/, ''); });
         var out = lang === 'py' ? py(lines) : lang === 'lua' ? lua(lines) : lang === 'html' ? html(lines) : braces(lines, 0, lang);
         return out.join('\n');

@@ -248,6 +248,7 @@
             s.insert({ row: c.row, column: ln.length }, ';');
         });
     }
+    function indentPref() { try { return localStorage.getItem('dk-codelab-indent') === '4' ? 4 : 2; } catch (e) { return 2; } }
     function wrapPref() { try { return localStorage.getItem('dk-codelab-wrap') === '1'; } catch (e) { return false; } }
     function aceTheme() { return themeNow() === 'light' ? 'ace/theme/textmate' : 'ace/theme/tomorrow_night'; }
 
@@ -2527,12 +2528,12 @@
             setTimeout(function () { if (edBox.isConnected) run(); }, 0);
         } else loadAce().then(function (ace) {
             if (!edBox.isConnected) return;
-            editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: 2, useSoftTabs: true, showPrintMargin: false, wrap: wrapPref() });
+            editor = ace.edit(edBox, { theme: aceTheme(), fontSize: 14, tabSize: indentPref(), useSoftTabs: true, showPrintMargin: false, wrap: wrapPref() });
             FILES[format].forEach(function (k) {
                 var mode = k === 'js' ? 'javascript' : k === 'py' ? 'python' : k === 'cpp' ? 'c_cpp' : k === 'cs' ? 'csharp' : k;
                 sessions[k] = ace.createEditSession(files[k], 'ace/mode/' + mode);
                 sessions[k].setUseWorker(false); // (Error Guy checks it instead)
-                sessions[k].setTabSize(2); sessions[k].setUseSoftTabs(true);
+                sessions[k].setTabSize(indentPref()); sessions[k].setUseSoftTabs(true);
                 sessions[k].setUseWrapMode(wrapPref());
                 sessions[k].setNewLineMode('unix'); // ([2026-12-17] the same text everywhere, for live editing)
                 sessions[k].on('change', function (d) { if (live) live.local(k, d); });
@@ -2899,6 +2900,14 @@
                 semiBox.checked = semiPref();
                 semiBox.addEventListener('change', function () { try { localStorage.setItem('dk-codelab-semi', semiBox.checked ? '1' : '0'); } catch (e) {} });
                 m.appendChild(el('label', { 'class': 'cl-mrow' }, [semiBox, ' Add a ; when I press Enter']));
+                // ([2026-12-27] 2 spaces unless picked; Fix indentation changes what's already written)
+                var fourBox = el('input', { type: 'checkbox' });
+                fourBox.checked = indentPref() === 4;
+                fourBox.addEventListener('change', function () {
+                    try { localStorage.setItem('dk-codelab-indent', fourBox.checked ? '4' : '2'); } catch (e) {}
+                    FILES[format].forEach(function (k) { if (sessions[k]) sessions[k].setTabSize(fourBox.checked ? 4 : 2); });
+                });
+                if (!EMBED[format]) m.appendChild(el('label', { 'class': 'cl-mrow' }, [fourBox, ' Indent with 4 spaces']));
                 if (window.DKReindent && !EMBED[format]) m.appendChild(menuItem('Fix indentation', function () { close(); fixIndent(); }, '', 'pencil'));
                 if (format === 'pjs') {
                     var sel = function (k) {
@@ -2953,7 +2962,7 @@
             FILES[format].forEach(function (k) {
                 var ses = sessions[k];
                 if (!ses) return;
-                var was = ses.getValue().split(/\r?\n/), now = window.DKReindent(was.join('\n'), k).split('\n'), doc = ses.getDocument();
+                var was = ses.getValue().split(/\r?\n/), now = window.DKReindent(was.join('\n'), k, indentPref()).split('\n'), doc = ses.getDocument();
                 for (var i = was.length - 1; i >= 0; i--) {
                     var a = /^[ \t]*/.exec(was[i])[0], c = /^[ \t]*/.exec(now[i])[0];
                     if (a === c) continue;
