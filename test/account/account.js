@@ -607,7 +607,7 @@ var DKAccountStart = function (V) {
             if (total) S.call('/lab/by?id=' + encodeURIComponent(lab.id)).then(function (j) {
                 if (n !== drawn) return;
                 var pinned = pins.map(function (p) { return p.id; });
-                var rest = (j.programs || []).filter(function (x) { return pinned.indexOf(x.id) < 0 && !x.hidden; }).slice(0, 4);
+                var rest = (j.programs || []).filter(function (x) { return pinned.indexOf(x.id) < 0; }).slice(0, 4);
                 rest.forEach(function (x, k) {
                     var s = el('span', x.thumb ? {} : { text: String(x.format || '').toUpperCase() });
                     if (x.thumb) s.style.backgroundImage = 'url("' + api('thumb?id=' + encodeURIComponent(x.id) + '&v=' + x.thumb) + '")';

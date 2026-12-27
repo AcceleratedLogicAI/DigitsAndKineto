@@ -3542,8 +3542,8 @@
 
     // ---- [2026-12-17] a profile: /profile/NAME. [2026-12-27] The account at the top (the site's
     // Account page, account/account.js, in Code Lab's look), then Programs (two pinned and See all),
-    // the Subpage and Profile History. /profile/NAME/programs: all their programs (the hidden ones
-    // only to their owner); /profile/NAME/chat: your comments, replies and questions (only yours) ----
+    // the Subpage and Profile History. /profile/NAME/programs: all their programs (hidden ones too:
+    // they open with their link); /profile/NAME/chat: your comments, replies and questions (only yours) ----
     var PROFILE_RX = /\/profile\/([^\/?#]+)(?:\/(programs|chat))?\/?$/;
     function profileName() {
         var m = PROFILE_RX.exec(location.pathname);
@@ -3665,7 +3665,7 @@
             el('div', { 'class': 'tt' }, [el('b', { text: p.title }), el('small', { text: '▲ ' + (p.votes || 0) })])]);
     }
     // Programs: the two pinned ones, then See all (the newest of the rest, greyed). The number is of
-    // the programs in the lists: hidden ones show and count nowhere but on their owner's own pages
+    // every program on the profile, hidden ones too (the server counts them)
     function pinnedPrograms(box, pr) {
         var total = pr.programs || 0, pins = (pr.pins || []).slice(0, 2), allUrl = profileUrl(pr.name) + '/programs';
         var part = clPart('programs', 'Programs', null, pr.mine ? el('button', { type: 'button', 'class': 'ac-btn small', onclick: function () { choosePins(pr); } }, [svg('pencil'), 'Choose pinned']) : null);
@@ -3685,7 +3685,7 @@
         part.body.appendChild(grid);
         if (total) S.call('/lab/by?id=' + pr.id).then(function (j) {
             var pinned = pins.map(function (p) { return p.id; });
-            (j.programs || []).filter(function (x) { return pinned.indexOf(x.id) < 0 && !x.hidden; }).slice(0, 4).forEach(function (x, k) {
+            (j.programs || []).filter(function (x) { return pinned.indexOf(x.id) < 0; }).slice(0, 4).forEach(function (x, k) {
                 var s = el('span', x.thumb ? {} : { text: String(FMT[x.format] || x.format || '').toUpperCase() });
                 if (x.thumb) s.style.backgroundImage = 'url("' + thumbUrl(x) + '")';
                 mosaic.replaceChild(s, mosaic.children[k]);
@@ -3716,7 +3716,7 @@
         var sort = qs().get('sort') === 'votes' ? 'votes' : 'recent';
         var part = clPart('all', 'Programs', el('span', { 'class': 'ac-num', text: String(pr.programs || 0) }), sortSeg(sort, function (v) { sort = v; setParam('sort', v === 'votes' ? v : null); fill(); }));
         box.appendChild(part.sec);
-        if (pr.mine) part.body.appendChild(el('p', { 'class': 'ac-note', text: 'Your hidden programs show only to you, and they aren’t in your number of programs.' }));
+        if (pr.mine) part.body.appendChild(el('p', { 'class': 'ac-note', text: 'Hidden ones are here too, marked hidden: they count in your programs, but they stay out of Browse.' }));
         var list = el('div');
         part.body.appendChild(list);
         function fill() {
@@ -3973,8 +3973,6 @@
             side.appendChild(el('p', { 'class': 'sp-when', text: latest ? 'Latest update ' + ago(latest.at) : 'No updates yet' }));
             side.appendChild(el('a', { 'class': 'cl-btn sp-go', href: CL + pretty('?p=' + s.program.id) + '#updates' }, [svg('news'), s.mine ? 'Post an update' : (s.posts.length ? 'Read the updates (' + s.posts.length + ')' : 'Open it')]));
             box.appendChild(el('div', { 'class': 'sp-row' }, [card(s.program), side]));
-            // (the server doesn't send a subpage whose program is hidden to anyone else)
-            if (s.mine && s.program.hidden) box.appendChild(el('p', { 'class': 'cl-warnline', text: 'Its program is hidden, so only you can see your subpage here.' }));
             return;
         }
         // (from before subpages were programs, or its program is gone)
