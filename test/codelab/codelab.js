@@ -2205,7 +2205,7 @@
             head.appendChild(el('h1', { 'class': 'cl-title', text: p.title }));
             head.appendChild(el('div', { 'class': 'cl-by' }, [
                 avatarLink(p.author, 22), nameLink(p.author), el('span', { text: '· ' + FMT[p.format] + ' · ' + (p.up !== p.at ? 'updated ' + ago(p.up) : ago(p.at)) }),
-                p.hidden ? el('span', { 'class': 'cl-tag warn', text: p.modHidden ? 'hidden by a moderator' : 'hidden' }) : null
+                p.hidden ? el('span', { 'class': 'cl-tag warn', text: p.waiting ? 'waiting for a moderator' : p.modHidden ? 'hidden by a moderator' : 'hidden' }) : null
             ]));
             // [2026-12-21] an entry's documentation: anyone can send a better one for a moderator to compare
             if (p.docFor) head.appendChild(el('div', { 'class': 'cl-credit cl-docfor' }, [
