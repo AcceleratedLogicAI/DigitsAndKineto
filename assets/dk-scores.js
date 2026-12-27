@@ -357,6 +357,9 @@
         var nameL = el('label', { text: 'Username' });
         var name = el('input', { maxlength: '16', autocomplete: 'username', spellcheck: 'false', autocapitalize: 'off', placeholder: '3 to 16 letters, numbers or _' });
         var passL = el('label');
+        // [2026-12-27] changing a password takes the current one
+        var oldL = el('label', { text: 'Current password' });
+        var old0 = el('input', { type: 'password', maxlength: String(PASS_MAX), autocomplete: 'current-password' });
         var pass = el('input', { type: 'password', maxlength: String(PASS_MAX) });
         var pass2L = el('label', { text: 'Password again' });
         var pass2 = el('input', { type: 'password', maxlength: String(PASS_MAX), autocomplete: 'new-password' });
@@ -450,7 +453,7 @@
         }
 
         var form = el('form', { onsubmit: submit, novalidate: '' }, [
-            nameL, name, emailHead, email, priv, noMail, passL, pass, forgotRow, pass2L, pass2, updL, ageL, capBox, ipNote,
+            nameL, name, emailHead, email, priv, noMail, oldL, old0, passL, pass, forgotRow, pass2L, pass2, updL, ageL, capBox, ipNote,
             el('div', { 'class': 'dkn-row' }, [bPass, bOut]),
             err,
             el('div', { 'class': 'dkn-row' }, [closeBtn, go]),
@@ -473,11 +476,11 @@
             busy = false;
             go.disabled = false;
             if (!keepMsg) { err.className = 'dkn-err'; err.textContent = ''; }
-            var f = { name: false, pass: false, pass2: false, acts: false, go: true, forgot: false, email: false, upd: false };
+            var f = { old: false, name: false, pass: false, pass2: false, acts: false, go: true, forgot: false, email: false, upd: false };
             var lines = [];
             var who = reset ? reset.name : '';
             var keepPass = v === 'create' && view === 'create' && opts._keep;
-            pass.value = keepPass ? opts._keep : ''; pass2.value = '';
+            pass.value = keepPass ? opts._keep : ''; pass2.value = ''; old0.value = '';
             opts._keep = '';
             pass.placeholder = '';
             passL.textContent = 'Password';
@@ -512,6 +515,7 @@
                 title.textContent = player.pass ? 'Change your password' : 'Choose a password';
                 lead.textContent = player.pass ? 'For ' + player.name + '. ' + PASS_MIN + ' or more characters.' : 'Every D&K account has a password now. Choose one for ' + player.name + ' (' + PASS_MIN + ' or more characters).';
                 f.pass = f.pass2 = true;
+                f.old = !!player.pass;
                 passL.textContent = 'New password';
                 go.textContent = 'SAVE';
                 lines.push(player.pass ? link('Back', function () { setView('me'); }) : link('Sign out', function () { signOut(); setView('login'); }));
@@ -546,6 +550,7 @@
                 go.textContent = 'OK';
             }
             show(nameL, f.name); show(name, f.name);
+            show(oldL, f.old); show(old0, f.old);
             show(passL, f.pass); show(pass, f.pass);
             show(pass2L, f.pass2); show(pass2, f.pass2);
             if (v !== 'create' && v !== 'email') skipMail = false;
@@ -696,6 +701,10 @@
                 var np2 = newPass();
                 if (np2 === null) return;
                 body = { pass: np2 };
+                if (view === 'pass' && player.pass) {
+                    if (!old0.value) { fail({ error: 'Type your current password.' }); old0.focus(); return; }
+                    body.old = old0.value;
+                }
             } else if (view === 'rename') {
                 if (n === player.name) { setView('me'); return; }
                 body = { name: n, mode: 'rename' };
@@ -723,7 +732,7 @@
                     fail(e);
                 });
             } else if (view === 'pass') {
-                call('/pass', body).then(function (j) { setPlayer(j.player); done('Password saved.'); }, fail);
+                call('/pass', body).then(function (j) { setPlayer(j.player); done('Password saved. Your other devices were signed out.'); }, fail);
             } else if (view === 'approved') {
                 var r = reset;
                 call('/forgot/finish', { id: r.id, token: r.token, pass: body.pass }).then(function (j) {

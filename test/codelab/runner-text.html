@@ -43,6 +43,12 @@ body.bad #dot { background: #fd3a40; }
 <script>
 (function () {
     'use strict';
+    // [2026-12-27] only inside Code Lab's sandbox (this page's origin is "null" there), as runner.html does: opened any other
+    // way, a program would run with this site's storage, where the login is
+    if (window.origin !== 'null' || window.parent === window) {
+        document.body.textContent = 'This page only runs programs inside DK Code Lab.';
+        return;
+    }
     var up = parent, nonce = '', started = false, worker = null, lang = '', eng = null, busy = false, workerReady = false, pending = null, ranYet = false, slow = 0;
     var MAX_LINES = 200000, lines = 0, capped = false, tx = [];
     var out = document.getElementById('out'), st = document.getElementById('st');
