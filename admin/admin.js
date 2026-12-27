@@ -1397,7 +1397,7 @@
                 var putProg = split(j.programs, progQ, progs, 'progs', 'No program reports.');
                 j.programs.forEach(function (v) {
                     var card = el('div', 'adm-reset' + (v.id === want.labreport ? ' on' : ''));
-                    card.appendChild(el('h3', '', esc(v.title) + ' <span class="adm-tag">' + esc(v.state) + '</span> <span class="adm-tag">' + esc(v.reasonText) + '</span>' + (v.now ? (v.now.mod ? ' <span class="adm-tag">hidden by a moderator</span>' : v.now.hidden ? ' <span class="adm-tag">hidden by its owner</span>' : '') : ' <span class="adm-tag">deleted</span>')));
+                    card.appendChild(el('h3', '', esc(v.title) + ' <span class="adm-tag">' + esc(v.state) + '</span> <span class="adm-tag">' + esc(v.reasonText) + '</span>' + (v.now ? (v.now.mod ? ' <span class="adm-tag">' + (v.now.auto ? 'hidden automatically' : 'hidden by a moderator') + '</span>' : v.now.hidden ? ' <span class="adm-tag">hidden by its owner</span>' : '') : ' <span class="adm-tag">deleted</span>')));
                     card.appendChild(el('p', 'adm-small', 'By <b>' + esc(v.author.name) + '</b> · ' + (v.auto ? 'flagged by Code Lab itself' : 'reported by ' + esc(v.by) + roleText(v.byRole)) + ' ' + esc(when(v.at)) + decided(v)));
                     if (v.note) card.appendChild(el('p', '', '&ldquo;' + esc(v.note) + '&rdquo;'));
                     if (v.now && v.now.raw && v.now.raw.title) card.appendChild(el('p', 'adm-small', 'Title as typed: ' + esc(v.now.raw.title)));
