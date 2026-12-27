@@ -1164,7 +1164,7 @@
                         }
                         said.appendChild(p);
                     });
-                    if (v.lines.length && !theirs) said.appendChild(el('p', 'adm-empty', v.name + ' wrote nothing in this chat.'));
+                    if (v.lines.length && !theirs) said.appendChild(el('p', 'adm-empty', esc(v.name) + ' wrote nothing in this chat.'));
                     card.appendChild(said);
                     showMarked();
                     card.appendChild(marked);
