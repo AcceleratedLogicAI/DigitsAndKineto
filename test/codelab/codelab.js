@@ -100,6 +100,7 @@
         restart: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
         copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
         back: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+        arrow: '<path d="M5 12h14M12 5l7 7-7 7"/>',
         bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
         moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
@@ -3539,13 +3540,28 @@
         noteList(box, null, null);
     }
 
-    // ---- [2026-12-17] a profile: /profile/NAME. The display name, @username and bio, two pinned
-    // programs, the subpage (one at a time), and all their programs ----
+    // ---- [2026-12-17] a profile: /profile/NAME. [2026-12-27] The account at the top (the site's
+    // Account page, account/account.js, in Code Lab's look), then Programs (two pinned and See all),
+    // the Subpage and Profile History. /profile/NAME/programs: all their programs (the hidden ones
+    // only to their owner); /profile/NAME/chat: your comments, replies and questions (only yours) ----
+    var PROFILE_RX = /\/profile\/([^\/?#]+)(?:\/(programs|chat))?\/?$/;
     function profileName() {
-        var m = /\/profile\/([^\/?#]+)\/?$/.exec(location.pathname);
+        var m = PROFILE_RX.exec(location.pathname);
         if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
         if (/\/profile\/?$/.test(location.pathname)) return new URLSearchParams(location.search).get('u') || (config.me ? config.me.name : '');
         return null;
+    }
+    // which page of a profile: '' (the profile itself), 'programs' or 'chat'
+    function profileView() { var m = PROFILE_RX.exec(location.pathname); return (m && m[2]) || ''; }
+    // a link to another page of a profile, opened without loading the page again
+    function profileLink(url, cls, kids) {
+        return el('a', { 'class': cls, href: url, onclick: function (e) {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+            e.preventDefault();
+            history.pushState(null, '', url);
+            route();
+            window.scrollTo(0, 0);
+        } }, kids);
     }
     function profilePage(name) {
         page.classList.remove('is-wide');
@@ -3557,18 +3573,22 @@
         }
         root.innerHTML = '<p class="cl-wait">Loading…</p>';
         // [2026-12-27] the same page as the site's Account page (account/account.js), in Code Lab's
-        // header: no game stats, your full program lists, and your comment history
-        [SITE + 'account/account.css', CL + 'profile.css', 'https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap'].forEach(style);
+        // header and fonts: no game stats, only Code Lab things
+        [SITE + 'account/account.css', CL + 'profile.css'].forEach(style);
         window.DKAccountEmbed = true;
         dkScript('dk-profile.js', 'DKProfile', function () {
             dkScript('../account/account.js', 'DKAccountPage', function () {
                 if (accountView) accountView.destroy();
                 root.innerHTML = '';
+                var wrap = el('div', { 'class': 'cl-pfwrap' });
+                // (on the programs and chat pages: back to the profile)
+                if (profileView()) wrap.appendChild(profileLink(profileUrl(name), 'cl-link cl-back-link cl-pfback', [svg('back'), 'Profile']));
                 var host = el('div', { 'class': 'acct cl-acctpage' });
-                root.appendChild(host);
+                wrap.appendChild(host);
+                root.appendChild(wrap);
                 accountView = {
                     host: host, name: name, profileUrl: profileUrl, destroy: function () {},
-                    lab: profilePrograms, comments: profileComments,
+                    lab: profileLab,
                     redraw: function () { hoverCache = {}; profilePage(name); },
                     shut: function (box) { box.appendChild(el('a', { 'class': 'cl-link cl-back-link', href: CL }, [svg('back'), 'Browse programs'])); }
                 };
@@ -3591,69 +3611,178 @@
         if (document.querySelector('link[href="' + href + '"]')) return;
         document.head.appendChild(el('link', { rel: 'stylesheet', href: href }));
     }
-    // [2026-12-23] your commenting history (only on your own profile), loaded when it's opened
-    function profileComments(part) {
-        var said = part.body, opened = false;
-        var more = function (pg) {
-            var wait = el('p', { 'class': 'cl-wait', text: 'Loading…' });
-            said.appendChild(wait);
-            S.call('/lab/mycomments?page=' + pg).then(function (j) {
-                wait.remove();
-                if (!j.total) { said.appendChild(el('p', { 'class': 'cl-empty', text: 'You haven’t commented yet.' })); return; }
-                j.comments.forEach(function (c) {
-                    said.appendChild(el('a', { 'class': 'cl-said', href: CL + pretty('?p=' + c.pid) + '#c-' + c.cid }, [
-                        el('span', { 'class': 'top' }, [el('span', { 'class': 'on' }, [c.reply ? 'Reply on ' : 'On ', el('b', { text: c.title })]),
-                            el('span', { 'class': 'when', text: new Date(c.at).toLocaleDateString() + (c.score ? ' · ' + (c.score > 0 ? '+' : '') + c.score : '') })]),
-                        el('span', { 'class': 'txt', text: c.text })]));
-                });
-                if (j.more) {
-                    var end = el('div', { 'class': 'cl-cm-more' });
-                    said.appendChild(end);
-                    whenSeen(end, function () { end.remove(); more(pg + 1); });
-                }
-            }, function (e) { wait.textContent = errText(e); });
-        };
-        part.sec.onOpen = function () { if (!opened) { opened = true; more(0); } };
-    }
-    // the Code Lab part of a profile: pinned, the subpage, then every program
-    function profilePrograms(box, pr) {
+    // the Code Lab part of a profile, under the account (account.js calls this once the profile is in)
+    function profileLab(box, pr) {
         box.innerHTML = '';
         // (the address shows the username as it is now)
         if (/\/profile\/?$/.test(location.pathname)) history.replaceState(null, '', profileUrl(pr.name) + location.hash);
-        // pinned
-        if (pr.pins.length || pr.mine) {
-            var pins = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h3', { 'class': 'ac-h', text: 'Pinned' }), pr.mine ? btn('Choose pinned programs', 'small', function () { choosePins(pr); }) : null])]);
-            if (pr.pins.length) pins.appendChild(el('div', { 'class': 'cl-grid' }, pr.pins.map(card)));
-            else pins.appendChild(el('p', { 'class': 'cl-empty', text: 'Pin up to two of your programs here.' }));
-            box.appendChild(pins);
-        }
-        // the subpage
+        var view = profileView(), back = root.querySelector('.cl-pfback');
+        if (back) back.lastChild.textContent = pr.mine ? 'Your profile' : shownName(pr) + '’s profile';
+        if (view) document.title = (view === 'chat' ? 'Chat activity' : 'Programs') + ' · ' + pr.name + ' · Code Lab';
+        if (view === 'programs') return allPrograms(box, pr);
+        if (view === 'chat') return chatActivity(box, pr);
+        pinnedPrograms(box, pr);
+        // the subpage (#sub: the menu's "My subpage" opens it)
         if (pr.sub || pr.mine) {
-            var sub = el('section', { 'class': 'cl-sec cl-sub', id: 'sub' });
-            box.appendChild(sub);
-            subpage(sub, pr);
+            var sp = clPart('sub', 'Subpage');
+            sp.body.classList.add('cl-subbody');
+            box.appendChild(sp.sec);
+            subpage(sp.body, pr);
         }
-        // ([2026-12-23] no game stats, badges or leaderboard places here: those are on the site's account page only, so
-        // Code Lab never looks like it's advertising our games)
-        // [2026-12-19] the list can be sorted: newest first, or most votes first
-        var psort = qs().get('psort') === 'votes' ? 'votes' : 'recent';
-        var all = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h3', { 'class': 'ac-h', text: pr.mine ? 'Your programs' : 'Programs' }),
-            el('div', { 'class': 'cl-tabs', role: 'tablist' }, [['recent', 'Recent'], ['votes', 'Top voted']].map(function (t) {
-                return el('button', { type: 'button', role: 'tab', 'aria-selected': String(psort === t[0]), 'class': 'cl-tab' + (psort === t[0] ? ' on' : ''), text: t[1], onclick: function () {
-                    var u = new URL(location.href);
-                    if (t[0] === 'votes') u.searchParams.set('psort', 'votes'); else u.searchParams.delete('psort');
-                    history.replaceState(null, '', u.pathname + u.search + u.hash);
-                    var q = all.querySelector('.cl-grid'), f = all.querySelector('.cl-more-wait'), e = all.querySelector('.cl-empty');
-                    [q, f, e].forEach(function (x) { if (x) x.remove(); });
-                    all.querySelectorAll('.cl-tab').forEach(function (b) { var on = b.textContent === t[1]; b.className = 'cl-tab' + (on ? ' on' : ''); b.setAttribute('aria-selected', String(on)); });
-                    psort = t[0];
-                    listInto(all, byPath, 'No programs yet.');
-                } });
-            }))])]);
-        if (pr.mine) all.appendChild(el('p', { 'class': 'cl-note', text: 'Hidden ones too: only people with the link can open those.' }));
-        box.appendChild(all);
-        function byPath(pg) { return '/lab/by?id=' + pr.id + '&page=' + pg + (psort === 'votes' ? '&sort=votes' : ''); }
-        listInto(all, byPath, 'No programs yet.');
+        profileHistory(box, pr);
+    }
+    // one part of the profile, in the Account page's look (a slanted heading and a line), always open
+    function clPart(id, title, beside, right) {
+        var bar = el('div', { 'class': 'ac-bar' }, [el('span', { 'class': 'ac-pill' }, [el('span', { text: title })]), beside, el('span', { 'class': 'ac-line' }), right]);
+        var body = el('div', { 'class': 'ac-body' });
+        return { sec: el('section', { 'class': 'ac-card ac-sec open cl-part', id: id }, [bar, body]), body: body };
+    }
+    // Recent / Top voted; pick('recent' or 'votes') when it changes
+    function sortSeg(on, pick) {
+        var box = el('div', { 'class': 'seg', role: 'tablist', 'aria-label': 'Sort' });
+        [['recent', 'Recent'], ['votes', 'Top voted']].forEach(function (o) {
+            box.appendChild(el('button', { type: 'button', role: 'tab', 'data-v': o[0], text: o[1], onclick: function () {
+                if (on === o[0]) return;
+                on = o[0];
+                mark();
+                pick(on);
+            } }));
+        });
+        function mark() { [].forEach.call(box.children, function (b) { var y = b.getAttribute('data-v') === on; b.className = y ? 'on' : ''; b.setAttribute('aria-selected', String(y)); }); }
+        mark();
+        return box;
+    }
+    // a question in the address (?sort=votes), kept without loading the page again
+    function setParam(k, v) {
+        var u = new URL(location.href);
+        if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
+        history.replaceState(null, '', u.pathname + u.search + u.hash);
+    }
+    // a pinned program: its picture, title and votes
+    function pinCard(p) {
+        return el('a', { 'class': 'ac-prog', href: CL + pretty('?p=' + p.id) }, [
+            el('div', { 'class': 'th' }, [p.thumb ? el('img', { src: thumbUrl(p), alt: '', loading: 'lazy' }) : el('span', { text: FMT[p.format] || p.format }), p.thumb ? el('span', { 'class': 'cl-tag', text: FMT[p.format] }) : null]),
+            el('div', { 'class': 'tt' }, [el('b', { text: p.title }), el('small', { text: '▲ ' + (p.votes || 0) })])]);
+    }
+    // Programs: the two pinned ones, then See all (the newest of the rest, greyed). The number is of
+    // the programs in the lists: hidden ones show and count nowhere but on their owner's own pages
+    function pinnedPrograms(box, pr) {
+        var total = pr.programs || 0, pins = (pr.pins || []).slice(0, 2), allUrl = profileUrl(pr.name) + '/programs';
+        var part = clPart('programs', 'Programs', null, pr.mine ? el('button', { type: 'button', 'class': 'ac-btn small', onclick: function () { choosePins(pr); } }, [svg('pencil'), 'Choose pinned']) : null);
+        box.appendChild(part.sec);
+        if (!total && !pins.length && !pr.mine) { part.body.appendChild(el('p', { 'class': 'ac-none', text: 'No programs yet.' })); return; }
+        var nopins = !pins.length && !pr.mine;
+        var grid = el('div', { 'class': 'ac-progs' + (nopins ? ' nopins' : '') });
+        if (!nopins) for (var i = 0; i < 2; i++) {
+            grid.appendChild(el('div', {}, [el('p', { 'class': 'ac-col-l' }, i === 0 ? [svg('pin'), 'Pinned'] : [' ']),
+                pins[i] ? pinCard(pins[i]) : pr.mine ? el('button', { type: 'button', 'class': 'ac-prog empty', onclick: function () { choosePins(pr); } }, [el('span', { 'class': 'th', text: 'Pick a program to pin here' }), el('span', { 'class': 'tt' }, [el('b', { text: ' ' }), el('small', { text: ' ' })])]) : null]));
+        }
+        var mosaic = el('div', { 'class': 'th' });
+        for (var t = 0; t < 4; t++) mosaic.appendChild(el('span', { 'class': 'empty' }));
+        mosaic.appendChild(el('div', { 'class': 'see' }, [el('b', { text: 'See all' }), el('small', { text: total + (total === 1 ? ' program' : ' programs') })]));
+        grid.appendChild(el('div', {}, [el('p', { 'class': 'ac-col-l', text: 'All' }),
+            profileLink(allUrl, 'ac-prog ac-all', [mosaic, el('div', { 'class': 'tt' }, [el('b', { text: pr.mine ? 'All of your programs' : 'All of ' + shownName(pr) + '’s programs' }), el('small', { text: 'Recent or top voted' })])])]));
+        part.body.appendChild(grid);
+        if (total) S.call('/lab/by?id=' + pr.id).then(function (j) {
+            var pinned = pins.map(function (p) { return p.id; });
+            (j.programs || []).filter(function (x) { return pinned.indexOf(x.id) < 0 && !x.hidden; }).slice(0, 4).forEach(function (x, k) {
+                var s = el('span', x.thumb ? {} : { text: String(FMT[x.format] || x.format || '').toUpperCase() });
+                if (x.thumb) s.style.backgroundImage = 'url("' + thumbUrl(x) + '")';
+                mosaic.replaceChild(s, mosaic.children[k]);
+            });
+        }, function () {});
+    }
+    // Profile History: five numbers anyone can see (the server counts only what's in the lists);
+    // on your own, the last three open your chat activity
+    function profileHistory(box, pr) {
+        var st = pr.stats || {}, chat = profileUrl(pr.name) + '/chat';
+        var part = clPart('history', 'Profile History');
+        box.appendChild(part.sec);
+        function stat(n, label, url) {
+            var kids = [el('b', { text: String(n || 0) }), el('span', { text: label })];
+            return url ? profileLink(url, 'ph-stat', kids) : el('div', { 'class': 'ph-stat' }, kids);
+        }
+        part.body.appendChild(el('div', { 'class': 'ph-stats' }, [
+            stat(pr.programs, 'Programs', profileUrl(pr.name) + '/programs'),
+            stat(st.comments, 'Comments', pr.mine ? chat : null),
+            stat(st.replies, 'Replies', pr.mine ? chat + '?tab=replies' : null),
+            stat(st.questions, 'Questions', pr.mine ? chat + '?tab=questions' : null),
+            stat(st.votes, 'Votes received')
+        ]));
+        if (pr.mine) part.body.appendChild(profileLink(chat, 'ph-link', ['See all chat activity', svg('arrow')]));
+    }
+    // /profile/NAME/programs: every one of their programs, newest or most votes first
+    function allPrograms(box, pr) {
+        var sort = qs().get('sort') === 'votes' ? 'votes' : 'recent';
+        var part = clPart('all', 'Programs', el('span', { 'class': 'ac-num', text: String(pr.programs || 0) }), sortSeg(sort, function (v) { sort = v; setParam('sort', v === 'votes' ? v : null); fill(); }));
+        box.appendChild(part.sec);
+        if (pr.mine) part.body.appendChild(el('p', { 'class': 'ac-note', text: 'Your hidden programs show only to you, and they aren’t in your number of programs.' }));
+        var list = el('div');
+        part.body.appendChild(list);
+        function fill() {
+            list.innerHTML = '';
+            listInto(list, function (pg) { return '/lab/by?id=' + pr.id + '&page=' + pg + (sort === 'votes' ? '&sort=votes' : ''); }, 'No programs yet.');
+        }
+        fill();
+    }
+    // /profile/NAME/chat: only on your own. Comments, replies and questions, newest or most votes first
+    var CHAT_TABS = [['comments', 'Comments'], ['replies', 'Replies'], ['questions', 'Questions']];
+    function chatActivity(box, pr) {
+        var st = pr.stats || {};
+        if (!pr.mine) {
+            var shut = clPart('chat', 'Chat activity');
+            box.appendChild(shut.sec);
+            shut.body.appendChild(el('p', { 'class': 'ac-note', text: 'Only ' + shownName(pr) + ' can see their chat activity.' }));
+            return;
+        }
+        var q = qs(), tab = q.get('tab'), sort = q.get('sort') === 'votes' ? 'votes' : 'recent';
+        if (!CHAT_TABS.some(function (t) { return t[0] === tab; })) tab = 'comments';
+        var part = clPart('chat', 'Chat activity', el('span', { 'class': 'ac-num', text: String((st.comments || 0) + (st.replies || 0) + (st.questions || 0)) }));
+        box.appendChild(part.sec);
+        var tabs = el('div', { 'class': 'tabs2', role: 'tablist' }, CHAT_TABS.map(function (t) {
+            return el('button', { type: 'button', role: 'tab', 'data-tab': t[0], onclick: function () {
+                if (tab === t[0]) return;
+                tab = t[0];
+                setParam('tab', tab === 'comments' ? null : tab);
+                mark();
+                fill();
+            } }, [t[1] + ' ', el('small', { text: String(st[t[0]] || 0) })]);
+        }));
+        part.body.appendChild(el('div', { 'class': 'pg-tools' }, [tabs, sortSeg(sort, function (v) { sort = v; setParam('sort', v === 'votes' ? v : null); fill(); })]));
+        var list = el('div', { 'class': 'ch-list' });
+        part.body.appendChild(list);
+        function mark() { [].forEach.call(tabs.children, function (b) { var y = b.getAttribute('data-tab') === tab; b.className = y ? 'on' : ''; b.setAttribute('aria-selected', String(y)); }); }
+        var seq = 0;
+        function fill() {
+            var my = ++seq;
+            list.innerHTML = '';
+            more(0);
+            function more(pg) {
+                var wait = el('p', { 'class': 'cl-wait', text: 'Loading…' });
+                list.appendChild(wait);
+                S.call('/lab/mycomments?kind=' + tab + '&page=' + pg + (sort === 'votes' ? '&sort=votes' : '')).then(function (j) {
+                    if (my !== seq) return;
+                    wait.remove();
+                    if (!j.total) { list.appendChild(el('p', { 'class': 'cl-empty', text: 'No ' + tab + ' yet.' })); return; }
+                    j.comments.forEach(function (c) { list.appendChild(chatRow(c)); });
+                    if (j.more) {
+                        var end = el('div', { 'class': 'cl-cm-more' });
+                        list.appendChild(end);
+                        whenSeen(end, function () { end.remove(); if (my === seq) more(pg + 1); });
+                    }
+                }, function (e) { if (my === seq) wait.textContent = errText(e); });
+            }
+        }
+        mark();
+        fill();
+    }
+    // one of your comments, replies (an answer, on a question) or questions; it opens where it is
+    function chatRow(c) {
+        var kind = c.kind === 'reply' ? (c.answer ? 'Answer' : 'Reply') : c.kind === 'question' ? 'Question' : 'Comment';
+        return el('a', { 'class': 'ch-row', href: CL + pretty('?p=' + c.pid) + '#c-' + c.cid }, [
+            el('span', { 'class': 'on' }, [el('span', { 'class': 'kind', text: kind }), el('span', {}, ['on ', el('b', { text: c.title })]), el('span', { text: new Date(c.at).toLocaleDateString() }),
+                el('span', { 'class': 'sc', title: (c.score || 0) + ' votes' }, [svg('up'), String(c.score || 0)])]),
+            el('span', { 'class': 'tx', text: c.text })]);
     }
     // a script from the site's assets, loaded once
     function dkScript(file, name, then) {
@@ -3810,7 +3939,6 @@
         var s = pr.sub;
         var again = function (ns) { pr.sub = ns || null; hoverCache = {}; subpage(box, pr); };
         if (!s) {
-            box.appendChild(el('div', { 'class': 'cl-kicker' }, [svg('news'), 'Subpage']));
             box.appendChild(el('h2', { text: 'Your subpage' }));
             box.appendChild(el('p', { 'class': 'cl-note', text: 'Pick one of your programs to be your subpage: a page of news in HTML, a dev log, the game you’re working on.' }));
             box.appendChild(el('ol', { 'class': 'cl-steps' }, [
@@ -3821,8 +3949,9 @@
             box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Pick a program', 'go', function () { pickSubProgram(pr, again); }, 'news'), btn('New program', '', newProgram, 'plus')]));
             return;
         }
-        box.appendChild(el('div', { 'class': 'cl-row space' }, [
-            el('div', {}, [el('div', { 'class': 'cl-kicker' }, [svg('news'), s.mine ? 'Your subpage' : 'Subpage']), el('h2', { text: s.title })]),
+        // ([2026-12-27] the part's heading says Subpage)
+        box.appendChild(el('div', { 'class': 'cl-row space sp-top' }, [
+            el('h2', { text: s.title }),
             el('div', { 'class': 'cl-row' }, [
                 el('span', { 'class': 'cl-note', text: subsText(s.subs) }),
                 s.mine ? btn(s.program ? 'Change program' : 'Pick a program', s.program ? 'small' : 'small go', function () { pickSubProgram(pr, again); }) : null,
@@ -3830,15 +3959,22 @@
             ])
         ]));
         if (s.program) {
-            // [2026-12-21] a small card with what to do next beside it (a full-size card left half the width empty)
-            var latest = s.posts[0];
-            box.appendChild(el('div', { 'class': 'cl-subprog' }, [
-                card(s.program),
-                el('div', { 'class': 'cl-subside' }, [
-                    el('p', { 'class': 'cl-note' }, [latest ? 'Latest update ' + ago(latest.at) : 'No updates yet']),
-                    el('a', { 'class': 'cl-link', href: CL + '?p=' + s.program.id + '#updates', text: s.mine ? 'Post an update' : (s.posts.length ? 'Read the updates (' + s.posts.length + ')' : 'Open it') })
-                ])
-            ]));
+            // [2026-12-21] a small card with what to do next beside it (a full-size card left half the width empty).
+            // [2026-12-27] On a wide screen the latest update itself is there too (sp-upd: profile.css)
+            var latest = s.posts.filter(function (x) { return !x.hidden; })[0];
+            var side = el('div', { 'class': 'sp-side' });
+            if (latest) {
+                var said = el('p');
+                inline(String(latest.text).replace(/```/g, ''), said);
+                side.appendChild(el('div', { 'class': 'sp-upd' }, [
+                    el('div', { 'class': 'who' }, [avatarLink(pr, 32), el('span', { 'class': 'nmw' }, [nameLink(pr), el('small', { text: ago(latest.at) })]), el('span', { 'class': 'lab', text: 'Latest update' })]),
+                    said]));
+            }
+            side.appendChild(el('p', { 'class': 'sp-when', text: latest ? 'Latest update ' + ago(latest.at) : 'No updates yet' }));
+            side.appendChild(el('a', { 'class': 'cl-btn sp-go', href: CL + pretty('?p=' + s.program.id) + '#updates' }, [svg('news'), s.mine ? 'Post an update' : (s.posts.length ? 'Read the updates (' + s.posts.length + ')' : 'Open it')]));
+            box.appendChild(el('div', { 'class': 'sp-row' }, [card(s.program), side]));
+            // (the server doesn't send a subpage whose program is hidden to anyone else)
+            if (s.mine && s.program.hidden) box.appendChild(el('p', { 'class': 'cl-warnline', text: 'Its program is hidden, so only you can see your subpage here.' }));
             return;
         }
         // (from before subpages were programs, or its program is gone)

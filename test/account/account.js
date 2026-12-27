@@ -14,7 +14,8 @@
    ========================================================================== */
 // V is null on the Account page. Code Lab's profile shows the same account at its top
 // (window.DKAccountEmbed set first), then only Code Lab things. It passes
-// V: { host, name, profileUrl, lab, comments, shut }
+// V: { host, name, profileUrl, lab, shut } ([2026-12-27] lab draws Programs, Subpage and Profile History,
+// or the profile's programs or chat page)
 (function () {
 'use strict';
 var DKAccountStart = function (V) {
@@ -238,13 +239,11 @@ var DKAccountStart = function (V) {
         var fr = V ? null : part('friends', 'FRIENDS', true, mine ? count : null);
         var st = V ? null : part('stats', 'STATS', true); // (no game things in Code Lab)
         var cl = V ? null : part('codelab', 'CODE LAB', false);
-        // (in Code Lab: the programs straight on the page, then your comment history)
+        // (in Code Lab: its own parts straight on the page)
         var codeBox = V ? el('div', { id: 'codelab' }) : cl.body;
         var pv = null;
-        if (V) {
-            host.appendChild(codeBox);
-            if (mine) { var cm = part('comments', 'COMMENT HISTORY', false); host.appendChild(cm.sec); V.comments(cm); }
-        } else {
+        if (V) host.appendChild(codeBox);
+        else {
             host.appendChild(fr.sec);
             host.appendChild(st.sec);
             host.appendChild(cl.sec);
@@ -557,7 +556,8 @@ var DKAccountStart = function (V) {
             return a;
         })));
 
-        // leaderboards: place, the game and board, the score or time (top 10 places, not this week's)
+        // leaderboards: place, the game and board, the score or time (top 10 places, not this week's).
+        // [2026-12-27] A row opens that board on the leaderboard page, with this player's place lit up
         box.appendChild(sub('Leaderboards'));
         var pl = acct.places || [];
         if (!pl.length) { box.appendChild(none('No top 10 places yet.')); return; }
@@ -565,8 +565,9 @@ var DKAccountStart = function (V) {
         var tb = el('tbody');
         pl.forEach(function (x) {
             var what = /^dash-\d+$/.test(x.board) ? 'Level ' + x.what : x.what;
-            tb.appendChild(el('tr', {}, [el('td', { 'class': 'pl p' + x.r, text: '#' + x.r }),
-                el('td', {}, [gameSpan(keyOf(x), x.game, 'gm'), el('span', { 'class': 'sep', text: ' · ' }), el('span', { 'class': 'bd', text: what })]),
+            var to = '../leaderboard/?board=' + encodeURIComponent(x.board) + '&name=' + encodeURIComponent(acct.name);
+            tb.appendChild(el('tr', { 'class': 'go', onclick: function (e) { if (!e.target.closest('a')) location.href = to; } }, [el('td', { 'class': 'pl p' + x.r, text: '#' + x.r }),
+                el('td', {}, [el('a', { 'class': 'lb-to', href: to }, [gameSpan(keyOf(x), x.game, 'gm'), el('span', { 'class': 'sep', text: ' · ' }), el('span', { 'class': 'bd', text: what })])]),
                 el('td', { 'class': 'sc', text: P.score(x) })]));
         });
         box.appendChild(el('table', 'ac-lb', [el('thead', {}, [el('tr', {}, [el('th', { text: 'Place' }), el('th', { text: 'Game & board' }), el('th', { text: 'Score / time' })])]), tb]));
@@ -600,13 +601,13 @@ var DKAccountStart = function (V) {
             for (var t = 0; t < 4; t++) mosaic.appendChild(el('span', 'empty'));
             mosaic.appendChild(el('div', 'see', [el('b', { text: 'SEE ALL' }), el('small', { text: total + (total === 1 ? ' program' : ' programs') })]));
             grid.appendChild(el('div', {}, [el('p', { 'class': 'ac-col-l', text: 'All' }),
-                el('a', { 'class': 'ac-prog ac-all', href: labUrl(lab.name) }, [mosaic, el('div', 'tt', [el('b', { text: 'All of ' + lab.name + '’s programs in Code Lab' }), el('small', { text: 'Opens Code Lab' })])])]));
+                el('a', { 'class': 'ac-prog ac-all', href: labUrl(lab.name) + '/programs' }, [mosaic, el('div', 'tt', [el('b', { text: 'All of ' + lab.name + '’s programs in Code Lab' }), el('small', { text: 'Opens Code Lab' })])])]));
             box.appendChild(grid);
             // the rest of their programs, greyed, in the All card
             if (total) S.call('/lab/by?id=' + encodeURIComponent(lab.id)).then(function (j) {
                 if (n !== drawn) return;
                 var pinned = pins.map(function (p) { return p.id; });
-                var rest = (j.programs || []).filter(function (x) { return pinned.indexOf(x.id) < 0; }).slice(0, 4);
+                var rest = (j.programs || []).filter(function (x) { return pinned.indexOf(x.id) < 0 && !x.hidden; }).slice(0, 4);
                 rest.forEach(function (x, k) {
                     var s = el('span', x.thumb ? {} : { text: String(x.format || '').toUpperCase() });
                     if (x.thumb) s.style.backgroundImage = 'url("' + api('thumb?id=' + encodeURIComponent(x.id) + '&v=' + x.thumb) + '")';
@@ -614,7 +615,7 @@ var DKAccountStart = function (V) {
                 });
             }, function () {});
         }
-        if (mine) box.appendChild(el('a', { 'class': 'ac-hist', href: labUrl(lab.name) + '#comments' }, [el('span', { 'class': 'ic', html: ICON.talk }), el('span', { 'class': 'tx', text: 'Comment history' }), el('small', { text: 'Opens Code Lab' }), el('span', { 'class': 'ic', html: ICON.arrow })]));
+        if (mine) box.appendChild(el('a', { 'class': 'ac-hist', href: labUrl(lab.name) + '/chat' }, [el('span', { 'class': 'ic', html: ICON.talk }), el('span', { 'class': 'tx', text: 'Chat activity' }), el('small', { text: 'Opens Code Lab' }), el('span', { 'class': 'ic', html: ICON.arrow })]));
     }
 
     // ---------------- Privacy & Notifications (your own) ----------------

@@ -17,6 +17,8 @@
         var CL_LAB = /^\/(?:test\/)?codelab\/(?:(?:program|contest|subpage)\/[^\/]+|contributors)\/?$/.test(location.pathname) || /^\/(?:test\/)?codelab\/faq\/?$/.test(location.pathname);
         var CL_BASE = /^\/test\//.test(location.pathname) ? '/test' : '';
         var CL_PROFILE = /^\/(?:test\/)?profile\/[^\/]+\/?$/.test(location.pathname) || CL_LAB; // (/test/profile/NAME too: the test copy of the site links its names there)
+        // [2026-12-27] the test copy's profile pages: /test/profile/NAME/programs and /test/profile/NAME/chat
+        if (/^\/test\/profile\/[^\/]+\/(?:programs|chat)\/?$/.test(location.pathname)) CL_PROFILE = true;
         if (CL_PROFILE) {
             try { document.documentElement.setAttribute('data-theme', localStorage.getItem('dk-codelab-theme') === 'light' ? 'light' : 'dark'); } catch (e) {}
             document.write('<link rel="icon" type="image/svg+xml" href="' + CL_BASE + '/codelab/icon.svg">' +

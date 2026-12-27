@@ -2,6 +2,8 @@
    LEADERBOARD PAGE: a tab for every game with boards (in the website's order,
    games/games.js), the open game's cover, PLAY and description, and its boards
    (assets/leaderboards.js). The open game is in the address (#dash-parkour).
+   [2026-12-27] ?board=ID&name=NAME opens the game with that board, at it, with the
+   board's column and that player's place lit up (the Account page links here).
    ========================================================================== */
 (function () {
     'use strict';
@@ -198,8 +200,15 @@
         games = all.list.filter(function (g) { return !g.placeholder && window.DKBoards.has(g.slug) && !window.DKGames.isUpcoming(g); });
         if (!games.length) { panel.innerHTML = '<div class="lb-wait">No leaderboards yet.</div>'; return; }
         var want = decodeURIComponent(String(location.hash || '').slice(1));
-        var at = 0;
+        var at = 0, ask = new URLSearchParams(location.search), board = ask.get('board'), go = null;
         games.forEach(function (g, i) { if (g.slug === want) at = i; });
-        show(at);
+        if (board) {
+            games.forEach(function (g, i) {
+                var w = go ? null : window.DKBoards.where(g.slug, board);
+                if (w) { at = i; go = { set: w.set, page: w.page, board: board, name: ask.get('name') || undefined }; }
+            });
+            try { history.replaceState(null, '', location.pathname); } catch (e) {} // (then #game, as for any game)
+        }
+        show(at, go);
     });
 })();

@@ -1,28 +1,101 @@
 /* ==========================================================================
    Code Lab's profile: the Account page's layout (account/account.css) in Code
-   Lab's colors, plus the parts only Code Lab has
+   Lab's colors and fonts, plus the parts only Code Lab has.
+   [2026-12-27] Programs (two pinned and See all), Subpage, Profile History; the
+   programs page (/profile/NAME/programs) and the chat page (/profile/NAME/chat)
    ========================================================================== */
 .cl-acctpage, .ac-modal {
     --surface-solid: var(--surface);
     --btn-purple: #3f2fa6;
-    --font-display: 'Luckiest Guy', 'Lilita One', Impact, sans-serif;
+    /* (Code Lab's own fonts: no Luckiest Guy here) */
+    --font-display: var(--font-head);
     --font-body: var(--font-head);
 }
 .cl-acctpage .acct-wait { color: var(--text-2); }
-.cl-acctpage #codelab > .cl-sec { margin-top: 8px; }
-.cl-acctpage #codelab > .cl-sec + .cl-sec { margin-top: 20px; }
-.cl-acctpage #codelab .ac-h { margin: 0 0 10px; }
-.cl-acctpage #codelab .cl-row.space { align-items: center; margin-bottom: 8px; }
-.cl-acctpage #codelab .cl-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.cl-pfwrap { width: min(780px, 100%); margin: 0 auto; }
+.cl-pfwrap > .cl-acctpage.is-in { width: 100%; }
+.cl-pfback { display: inline-flex; margin: 4px 0 -2px; }
 
-/* your comment history: one box for each comment */
-.cl-said { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--border-strong); border-radius: 12px; text-decoration: none; color: var(--text); }
-.cl-said:hover { border-color: var(--accent); }
-.cl-said .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 13px; color: var(--text-3); }
-.cl-said .on { min-width: 0; overflow-wrap: anywhere; }
-.cl-said .on b { color: var(--text-2); }
-.cl-said .when { white-space: nowrap; }
-.cl-said .txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* the headings, in Code Lab's font (the Account page's are Luckiest Guy) */
+.cl-acctpage .ac-pill span { font: 800 1.2rem/1 var(--font-head); letter-spacing: -.01em; padding-top: 0; }
+.cl-acctpage .ac-all .see b { font: 800 1.35rem/1 var(--font-head); letter-spacing: -.01em; }
+.ac-modal .ac-mbox > h2 { font: 800 1.45rem/1.1 var(--font-head); letter-spacing: -.01em; }
+.cl-acctpage .ac-who h2 { font-weight: 800; }
+
+/* the parts: always open (no open / close button) */
+.cl-acctpage #codelab { display: flex; flex-direction: column; gap: 16px; }
+.cl-acctpage .cl-part > .ac-bar { cursor: default; user-select: auto; flex-wrap: wrap; row-gap: 10px; }
+.cl-acctpage .cl-part > .ac-bar:hover .ac-pill { border-color: #6d5ee8; }
+.cl-acctpage .ac-num { font-weight: 800; font-size: .92rem; color: var(--text-3); white-space: nowrap; }
+.cl-acctpage .ac-note { margin: 0 0 12px; color: var(--text-3); font-size: .88rem; }
+.cl-acctpage .ac-none { color: var(--text-3); }
+.cl-acctpage #codelab .cl-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+
+/* Programs: two pinned, then See all */
+.cl-acctpage .ac-col-l { min-height: 1.2em; }
+.cl-acctpage .ac-prog { background: var(--surface-2); }
+.cl-acctpage .ac-prog:hover { border-color: var(--accent); }
+.cl-acctpage .ac-prog .th { position: relative; }
+.cl-acctpage .ac-prog .th .cl-tag { position: absolute; right: 8px; bottom: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; letter-spacing: 0; }
+.cl-acctpage .ac-prog .tt { display: block; }
+.cl-acctpage button.ac-prog { width: 100%; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.cl-acctpage .ac-all .th { background: var(--surface-2); }
+.cl-acctpage .ac-all .see small { color: #d6dbe8; }
+
+/* the subpage (as before) and, on a wide screen, its latest update */
+.cl-subbody h2 { margin: 0; font: 800 20px var(--font-head); overflow-wrap: anywhere; }
+.cl-subbody .cl-cm { margin-top: 10px; }
+.cl-subbody .sp-top { margin-bottom: 0; }
+.cl-subbody .cl-warnline { margin: 12px 0 0; }
+.sp-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; margin-top: 12px; }
+.sp-row > .cl-card { flex: 0 0 170px; width: 170px; max-width: 100%; }
+.sp-side { flex: 1 1 230px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.sp-upd { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 12px 14px; }
+.sp-upd .who { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.sp-upd .who .nmw { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.sp-upd .who small { color: var(--text-3); font-size: .8rem; font-weight: 600; }
+.sp-upd .lab { font: 800 .7rem var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin-left: auto; align-self: flex-start; white-space: nowrap; }
+.sp-upd p { margin: 0; white-space: pre-wrap; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.sp-when { margin: 0; color: var(--text-3); font-size: .88rem; }
+.sp-go { align-self: flex-start; }
+@media (max-width: 899px) { .sp-upd { display: none; } }
+@media (min-width: 900px) { .sp-upd + .sp-when { display: none; } }
+
+/* Profile History */
+.ph-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.ph-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--surface-2); text-decoration: none; min-width: 0; }
+a.ph-stat:hover { border-color: var(--accent); }
+.ph-stat b { font: 800 1.7rem/1.1 var(--font-head); font-variant-numeric: tabular-nums; }
+.ph-stat span { color: var(--text-2); font-weight: 700; font-size: .85rem; }
+.cl-acctpage a.ph-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 14px; color: var(--accent); font-weight: 800; text-decoration: none; }
+.cl-acctpage a.ph-link:hover { text-decoration: underline; }
+.ph-link svg { width: 18px; height: 18px; }
+
+/* the programs and chat pages: Recent / Top voted, and the chat page's tabs */
+.pg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface-2); gap: 2px; }
+.seg button { appearance: none; border: 0; background: transparent; color: var(--text-2); font: 700 13px var(--font-head); padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+.seg button.on { background: var(--accent-fill); color: #fff; }
+.tabs2 { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs2 button { appearance: none; border: 1.5px solid transparent; background: transparent; color: var(--text-2); font: 800 14.5px var(--font-head); padding: 7px 14px; border-radius: 9px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; }
+.tabs2 button small { font-size: 12px; color: var(--text-3); font-weight: 800; }
+.tabs2 button.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+:is(.seg, .tabs2) button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ch-row { display: block; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border); text-decoration: none; margin-bottom: 8px; background: var(--surface-2); }
+.ch-row:hover { border-color: var(--accent); }
+.ch-row .on { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-3); font-size: .82rem; font-weight: 600; margin-bottom: 3px; }
+.ch-row .on b { color: var(--text-2); font-weight: 800; overflow-wrap: anywhere; }
+.ch-row .kind { font: 800 .68rem var(--font-body); letter-spacing: .07em; text-transform: uppercase; padding: 2px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); }
+.ch-row .sc { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-weight: 800; color: var(--text-2); }
+.ch-row .sc svg { width: 14px; height: 14px; }
+.ch-row .tx { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--text); font-size: .95rem; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+@media (max-width: 640px) {
+  .ph-stats { grid-template-columns: repeat(2, 1fr); }
+  .ph-stats .ph-stat:first-child { grid-column: 1 / -1; }
+  .sp-row > .cl-card { flex-basis: 150px; width: 150px; }
+  .cl-acctpage #codelab .cl-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+}
 
 /* the light theme: the Account page is only dark, so its dark fills turn light here */
 [data-theme="light"] .cl-acctpage :is(.ac-btn:not(.go), .ac-pill, .ac-tog, .ac-prog), [data-theme="light"] .ac-modal .ac-btn:not(.go) { background: #fff; }
@@ -34,3 +107,4 @@
 [data-theme="light"] .cl-acctpage :is(.ac-addrow input, .ac-report select) { background: #fff; }
 [data-theme="light"] .ac-mbox > h2 { color: #fff; }
 [data-theme="light"] .cl-acctpage .ac-btn.go, [data-theme="light"] .ac-modal .ac-btn.go { color: #fff; }
+[data-theme="light"] .cl-acctpage .ac-all .th { background: #eceef6; }

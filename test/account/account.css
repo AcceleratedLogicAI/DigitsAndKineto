@@ -195,6 +195,13 @@
 .ac-lb .bd { color: var(--text-2); }
 .ac-lb .sc { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ac-lb th:last-child { text-align: right; }
+/* [2026-12-27] a row opens that board on the leaderboard page */
+.ac-lb tr.go { cursor: pointer; }
+.ac-lb tr.go td { transition: background .15s; }
+.ac-lb tr.go:hover td { background: rgba(255,255,255,.05); }
+.ac-lb .lb-to { text-decoration: none; }
+.ac-lb tr.go:hover .bd { text-decoration: underline; }
+.ac-lb .lb-to:focus-visible { outline: 2px solid #a9a2f7; outline-offset: 2px; border-radius: 4px; }
 
 /* code lab */
 .ac-progs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
