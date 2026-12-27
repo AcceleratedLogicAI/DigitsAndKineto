@@ -13,7 +13,6 @@
         { id: 'updates',   label: 'Updates',      href: 'updates/' },
         { id: 'leaderboard', label: 'Leaderboard', href: 'leaderboard/', isNew: true },
         { id: 'account',   label: 'Account',      href: 'account/', isNew: true },
-        { id: 'converter', label: 'DK Converter', href: 'dkconverter/' },
         { id: 'codelab',   label: 'Code Lab',     href: 'codelab/' } // [2026-12-16]
     ];
 
@@ -107,8 +106,8 @@
                 '<span class="site-user-av" aria-hidden="true"></span><span class="site-user-name">' + named(p) + '</span>' +
                 (count + social ? '<span class="site-user-count" aria-label="' + all + ' new">' + all + '</span>' : '') + '<span class="site-user-caret" aria-hidden="true">\u25BE</span></button>' +
                 (open ? '<div class="site-user-menu" role="menu">' +
-                    '<a role="menuitem" href="' + root + 'account/">Account</a>' +
-                    '<a role="menuitem" href="' + root + 'account/#friends">Friends' + (social ? ' <b>' + social + '</b>' : '') + '</a>' +
+                    // (no Friends item: a count here says someone's waiting, and it opens there)
+                    '<a role="menuitem" href="' + root + 'account/' + (social ? '#friends">Account <b>' + social + '</b>' : '">Account') + '</a>' +
                     '<a role="menuitem" href="' + root + 'profile/' + encodeURIComponent(p.name) + '">My Code Lab profile</a>' +
                     '<a role="menuitem" href="' + root + 'codelab/?notes=1">Notifications' + (count ? ' <b>' + n + '</b>' : '') + '</a>' +
                     '<a role="menuitem" href="' + root + 'codelab/">Community programs</a></div>' : '');

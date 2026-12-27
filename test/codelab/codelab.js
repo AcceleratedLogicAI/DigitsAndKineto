@@ -3305,12 +3305,8 @@
             if (to >= mine.length) return;
             var more = el('div', { 'class': 'cl-cm-more' });
             var next = function () { if (!more.isConnected) return; more.remove(); limit = to + BATCH; show(mine, to); };
-            more.appendChild(btn('Show more (' + (mine.length - to) + ')', 'small', next));
             list.appendChild(more);
-            if (window.IntersectionObserver) {
-                watcher = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) next(); }, { rootMargin: '200px' });
-                watcher.observe(more);
-            }
+            watcher = whenSeen(more, next);
         }
         function comment(c, isReply) {
             var own = !!c.mine;
@@ -3581,6 +3577,16 @@
         });
     }
     var accountView = null;
+    // endless scrolling: fn() once, as this end of a list comes near the screen
+    function whenSeen(end, fn) {
+        if (!window.IntersectionObserver) { end.appendChild(btn('Show more', 'small', fn)); return null; }
+        end.style.minHeight = '1px';
+        var w = new IntersectionObserver(function (es) {
+            if (es.some(function (e) { return e.isIntersecting; })) { w.disconnect(); fn(); }
+        }, { rootMargin: '200px' });
+        w.observe(end);
+        return w;
+    }
     function style(href) {
         if (document.querySelector('link[href="' + href + '"]')) return;
         document.head.appendChild(el('link', { rel: 'stylesheet', href: href }));
@@ -3600,7 +3606,11 @@
                             el('span', { 'class': 'when', text: new Date(c.at).toLocaleDateString() + (c.score ? ' · ' + (c.score > 0 ? '+' : '') + c.score : '') })]),
                         el('span', { 'class': 'txt', text: c.text })]));
                 });
-                if (j.more) { var b = btn('Show more', 'small', function () { b.remove(); more(pg + 1); }); said.appendChild(b); }
+                if (j.more) {
+                    var end = el('div', { 'class': 'cl-cm-more' });
+                    said.appendChild(end);
+                    whenSeen(end, function () { end.remove(); more(pg + 1); });
+                }
             }, function (e) { wait.textContent = errText(e); });
         };
         part.sec.onOpen = function () { if (!opened) { opened = true; more(0); } };
@@ -3658,8 +3668,15 @@
         s.addEventListener('load', then);
     }
     function choosePins(pr) {
-        S.call('/lab/by?id=' + pr.id).then(function (j) {
-            var shown = j.programs.filter(function (x) { return !x.hidden; });
+        // (every page of them, so an old one, or one you collaborate on, can be picked too)
+        var every = function (pg, got) {
+            return S.call('/lab/by?id=' + pr.id + '&page=' + pg).then(function (j) {
+                got = got.concat(j.programs);
+                return j.more && pg < 20 ? every(pg + 1, got) : got;
+            });
+        };
+        every(0, []).then(function (list) {
+            var shown = list.filter(function (x) { return !x.hidden; });
             var chosen = (pr.pinIds || []).slice();
             dialog('Pinned programs', function (box, close) {
                 box.appendChild(el('p', { 'class': 'cl-note', text: 'Pick up to two. (Hidden programs can’t be pinned.)' }));

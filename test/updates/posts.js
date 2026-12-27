@@ -61,7 +61,7 @@ window.DK_UPDATES = [
         image: '../assets/img/studio-banner.jpg',
         games: ['dash-parkour'],
         links: [
-            { label: 'Try DK Converter', url: '../dkconverter/' },
+            { label: 'Try DK Converter', url: '/dkconverter/' },
             { label: 'Read our story', url: '../about/' }
         ]
     }

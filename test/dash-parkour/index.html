@@ -63938,6 +63938,82 @@ function program() {
   var mpInvParty = function mpInvParty() {
     return SRVN.currentParty();
   };
+  // Your D&K friends go at the top, online or not; then everyone else who's online
+  var mpInvFriends = function mpInvFriends() {
+    var S = window.DKScores;
+    if (!S || !S.player || !S.call) {
+      MP.friends = [];
+      return;
+    }
+    S.call("/social/me").then(function (j) {
+      MP.friends = j.friends || [];
+    }, function () {});
+  };
+  var mpInvRows = function mpInvRows(online, q) {
+    var friends = window.DKScores && window.DKScores.player ? MP.friends || [] : [];
+    var used = {},
+      mates = {},
+      top = [];
+    Object.keys(MP.players || {}).forEach(function (k) {
+      mates[String(MP.players[k].name || "").toLowerCase()] = true;
+    });
+    var doing = function (p) {
+      return p.mp ? "in a party" : p.game ? "playing a level" : "in the menus";
+    };
+    friends.forEach(function (f) {
+      var low = String(f.name).toLowerCase();
+      if (q && low.indexOf(String(q).toLowerCase()) < 0) {
+        return;
+      }
+      var pl = null;
+      for (var i = 0; i < online.length; i++) {
+        if (String(online[i].name).toLowerCase() === low) {
+          pl = online[i];
+          break;
+        }
+      }
+      if (pl) {
+        used[pl.id] = true;
+      }
+      var here = !!mates[low],
+        on = !!(here || pl || f.online);
+      top.push({
+        name: f.name,
+        id: pl ? pl.id : "f:" + low,
+        pl: pl,
+        friend: true,
+        on: on,
+        here: here,
+        rank: pl ? 3 : here ? 2 : on ? 1 : 0,
+        status: "friend - " + (here ? "in your party" : pl ? "online, " + doing(pl) : on ? "online" : "offline")
+      });
+    });
+    top.sort(function (a, b) {
+      return b.rank - a.rank || String(a.name).localeCompare(String(b.name));
+    });
+    online.forEach(function (p) {
+      if (!used[p.id]) {
+        top.push({ name: p.name, id: p.id, pl: p, on: true, status: doing(p) });
+      }
+    });
+    return top;
+  };
+  // a friend who's online but not in the game's list: a friend invite, which pops up on the site
+  var mpInvFriend = function mpInvFriend(row) {
+    var party = mpInvParty();
+    if (!party) {
+      mpToast("Make or join a party first, then invite players to it.");
+      return;
+    }
+    SRV.invSent = SRV.invSent || {};
+    SRV.invSent[row.id] = Date.now();
+    window.DKScores.call("/social/invite", { name: row.name, game: "dash", code: party }).then(function () {
+      mpToast("Invited " + cleanText(row.name) + "!");
+    }, function (e) {
+      SRV.invSent[row.id] = 0;
+      mpToast(e && e.error || "That invite didn't send.");
+    });
+  };
   var mpInvRefresh = function mpInvRefresh(force) {
     var I = MP.invPanel;
     if (!I || I.busy || !force && Date.now() - I.at < 5000) {
@@ -63945,6 +64021,10 @@ function program() {
     }
     I.busy = true;
     I.at = Date.now();
+    if (!I.friendsAt || Date.now() - I.friendsAt > 20000) {
+      I.friendsAt = Date.now();
+      mpInvFriends();
+    }
     var q = MP.fields.invq || "";
     SRVN.onlineList(q).then(function (r) {
       I.busy = false;
@@ -64017,7 +64097,7 @@ function program() {
     var ly = y + 112,
       rh = 46,
       maxRows = 6; // ([2026-12-09] 6 fit above DONE and the "1-6 of N" line)
-    var list = I.list || [];
+    var list = mpInvRows(I.list || [], I.q || "");
     if (I.err) {
       mpParagraph(I.err, x + 24, ly + 6, w - 48, 14, __p.color(200, 40, 0));
     } else if (!list.length) {
@@ -64050,15 +64130,27 @@ function program() {
         nm = nm.slice(0, -1);
       }
       __p.text(nm, x + 40, ry + (rh - 6) / 2 - 6);
-      __p.fill(120);
+      if (pl.friend) {
+        // (a green dot when they're online, grey when not)
+        __p.noStroke();
+        __p.fill(pl.on ? __p.color(0, 170, 90) : __p.color(175));
+        __p.ellipse(x + 32, ry + (rh - 6) / 2, 9, 9);
+        __p.fill(pl.on ? __p.color(0, 125, 70) : __p.color(130));
+      } else {
+        __p.fill(120);
+      }
       __p.textSize(11);
-      __p.text(pl.mp ? "in a party" : pl.game ? "playing a level" : "in the menus", x + 40, ry + (rh - 6) / 2 + 10);
+      __p.text(pl.status, x + 40, ry + (rh - 6) / 2 + 10);
       var since = Date.now() - (SRV.invSent[pl.id] || 0);
       var wait = since < 15000;
       var lab = since < 2000 ? "INVITED!" : wait ? "WAIT " + __p.ceil((15000 - since) / 1000) : "INVITE";
       MP.click = click;
-      if (mpButton(x + 24 + rowW - 120, ry + 4, 116, rh - 14, lab, since < 2000 ? __p.color(0, 170, 90) : __p.color(0, 120, 255), !wait)) {
-        mpInvSend(pl);
+      if (pl.on && !pl.here && mpButton(x + 24 + rowW - 120, ry + 4, 116, rh - 14, lab, since < 2000 ? __p.color(0, 170, 90) : __p.color(0, 120, 255), !wait)) {
+        if (pl.pl) {
+          mpInvSend(pl.pl);
+        } else {
+          mpInvFriend(pl);
+        }
         click = false;
       }
     }
