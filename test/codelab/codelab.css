@@ -196,6 +196,8 @@ button, input, select, textarea { font-family: inherit; }
 .cl-tag { display: inline-block; font: 800 10.5px var(--font-body); letter-spacing: .06em; text-transform: uppercase; padding: 3px 7px; border-radius: 5px; background: var(--hover); color: var(--text-2); }
 .cl-tag.warn { background: rgba(253, 58, 64, .16); color: var(--danger); }
 .cl-tag.open { background: rgba(29, 160, 70, .18); color: #2fb35a; }
+/* [2026-12-26] in a comment's head, CREATOR and PINNED are the size of the DEV / HELPER tag beside them (dk-names.css) */
+.cl-cm-head .who .cl-tag { font-size: .6rem; letter-spacing: .08em; line-height: 1; padding: 3px 5px; vertical-align: middle; }
 .cl-more-wait { text-align: center; color: var(--text-3); font-size: 13.5px; padding: 18px 0 4px; min-height: 40px; }
 
 /* ---- a program: the editor on the left, the program on the right ---- */
