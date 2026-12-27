@@ -32,6 +32,7 @@
         shape: path('M20 6L33 16L28 32H12L7 16Z', soft),
         dots: path('M8 29L17 11L32 16L27 31Z', ' stroke-width="1.4"' + dash) + circle(8, 29, 3.2, solid) + circle(17, 11, 3.2, solid) + circle(32, 16, 3.2, solid) + circle(27, 31, 3.2, solid),
         mode: rect(8, 10, 24, 20, soft) + path('M20 15V25M15 20H25'),
+        ovalmode: '<ellipse cx="20" cy="20" rx="13" ry="10"' + soft + '/>' + path('M20 15V25M15 20H25'),
         smooth: path('M7 33L33 7', ' stroke-width="5"') + path('M7 24L24 7', ' stroke-width="1.6"'),
 
         bg: rect(5, 7, 30, 26, ' rx="4"' + solid + ' fill-opacity=".85"'),
@@ -133,7 +134,7 @@
     // ---- one entry: its own picture by name, then by what the name says, then by its category ----
     var NAMES = {
         rect: 'rect', square: 'square', circle: 'circle', ellipse: 'ellipse', line: 'line', point: 'point', triangle: 'triangle', quad: 'quad', arc: 'arc', 'arc modes': 'arc',
-        bezier: 'handles', beginshape: 'shape', endshape: 'shape', vertex: 'dots', smooth: 'smooth', 'rect corners': 'round', 'curve points': 'dots', rectmode: 'mode', ellipsemode: 'mode', imagemode: 'mode',
+        bezier: 'handles', beginshape: 'shape', endshape: 'shape', vertex: 'dots', smooth: 'smooth', 'rect corners': 'round', 'curve points': 'dots', rectmode: 'mode', ellipsemode: 'ovalmode', imagemode: 'mode',
         curve: 'curve', curvevertex: 'curve', beziervertex: 'handles', bezierpoint: 'handles', beziertangent: 'handles', curvepoint: 'curve', curvetangent: 'curve', curvetightness: 'curve',
         background: 'bg', fill: 'fill', nofill: 'noFill', stroke: 'stroke', nostroke: 'noStroke', strokeweight: 'weight', strokecap: 'line', strokejoin: 'quad', color: 'swatches', 'color values': 'swatches',
         colormode: 'wheel', lerpcolor: 'blend', blendcolor: 'alpha', blendmode: 'alpha', red: 'red', green: 'green', blue: 'blue', alpha: 'alpha', hue: 'wheel', saturation: 'drop', brightness: 'sun', set: 'pixels', drawingcontext: 'brush',
