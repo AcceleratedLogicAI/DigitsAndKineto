@@ -1423,6 +1423,7 @@
             ['Can I use pictures, sounds and links from other sites?', ['In HTML programs, yes, but they wait for a check first. If your program names a picture, sound, video, script, style or link on another site, Digits, Kineto or a helper looks at it. Until it is approved the thing just does not load (or the link does not open), and nobody else is stopped by it. Links to Code Lab, Khan Academy and GitHub, and code from jsDelivr, Google Fonts and github.io, need no check.']],
             ['What are the rules?', ['Be kind and keep it clean. The Guidelines (link at the bottom of every page) have the full list, including how to say if you used AI. Comments, titles and descriptions are filtered, and a moderator can hide a program or comment. People who break the rules can be banned for a while, or for good.']],
             ['How do I report something?', ['Use the flag button on a program, comment or update. Reporting never bans or deletes anything on its own: a person on the team looks at it and decides.']],
+            ['How do I put a profile picture in my program?', ['Use "profile/" and the username. ProcessingJS: image(getImage("profile/Digitsofpi"), 100, 100, 200, 200); In p5.js, give the same name to loadImage(). On any profile with a picture, press \u201CUse picture in code\u201D to copy the line.']],
             ['Why does my profile picture take time to show?', ['New profile pictures are checked by a moderator before others see them.']]
         ]],
         ['Help', [
@@ -1848,7 +1849,7 @@
                     var re = /\b(getImage|getSound)\s*\(\s*(["'])([^"'\n]*)(["']?)/g, m;
                     while ((m = re.exec(line))) {
                         var qa = m.index + m[0].indexOf(m[2]) + 1, qb = qa + m[3].length;
-                        if (m[3].indexOf('media/') !== 0 && pos.column >= qa && pos.column <= qb) return picker(m[1] === 'getImage' ? 'img' : 'snd', pos.row, qa, qb, m[3], !!m[4]);
+                        if (!/^(media|profile)\//.test(m[3]) && pos.column >= qa && pos.column <= qb) return picker(m[1] === 'getImage' ? 'img' : 'snd', pos.row, qa, qb, m[3], !!m[4]);
                     }
                 }
                 // on a number (not in a comment or a string: Ace's tokens say)
@@ -3500,7 +3501,7 @@
             // ([2026-12-17] your new picture waiting for a moderator: said under it, to you only)
             pr.mine && pr.avPending ? el('div', { 'class': 'cl-avwait' }, [avatar(pr, 84), el('span', { text: 'New picture waiting for a moderator' })]) : avatar(pr, 84),
             el('div', {}, [nm, el('div', { 'class': 'cl-puser', text: '@' + pr.name + ' · ' + pr.programs + (pr.programs === 1 ? ' program' : ' programs') }), pr.bio ? rich(pr.bio, 'cl-bio') : (pr.mine ? el('p', { 'class': 'cl-empty', text: 'No bio yet.' }) : null)]),
-            pr.mine ? el('div', { 'class': 'cl-row' }, [btn('Edit profile', '', function () { editProfile(pr); })]) : null
+            pr.mine || pr.av ? el('div', { 'class': 'cl-row' }, [pr.mine ? btn('Edit profile', '', function () { editProfile(pr); }) : null, pr.av ? btn('Use picture in code', 'small', function () { pictureCode(pr); }) : null]) : null
         ]));
         if (window.DKNames) DKNames.find(root);
         // pinned
@@ -3562,6 +3563,24 @@
             };
             img.onerror = function () { URL.revokeObjectURL(url); no({ error: 'That picture couldn’t be read.' }); };
             img.src = url;
+        });
+    }
+    // [2026-12-26] how to put someone's profile picture in a program, ready to copy
+    function pictureCode(pr) {
+        var who = 'profile/' + pr.name;
+        dialog('Use ' + (pr.mine ? 'your' : 'this') + ' picture in a program', function (box) {
+            [['ProcessingJS', 'image(getImage("' + who + '"), 100, 100, 200, 200);'],
+             ['p5.js (load it in preload)', 'img = loadImage("' + who + '");'],
+             ['HTML', '<img src="' + S.api + '/api/lab/avatar?name=' + pr.name + '" width="200">']].forEach(function (row) {
+                var line = el('input', { 'class': 'cl-input', readonly: 'readonly', value: row[1], 'aria-label': row[0], onfocus: function () { line.select(); } });
+                box.appendChild(el('label', { text: row[0] }));
+                box.appendChild(el('div', { 'class': 'cl-row', style: 'flex-wrap:nowrap' }, [line, btn('Copy', 'small', function () {
+                    var no = function () { line.focus(); line.select(); toast('Select the line and copy it.'); };
+                    if (!navigator.clipboard) return no();
+                    navigator.clipboard.writeText(row[1]).then(function () { toast('Copied.'); }, no);
+                })]));
+            });
+            box.appendChild(el('p', { 'class': 'cl-note', text: 'Change the name after “profile/” to use anyone else’s.' }));
         });
     }
     function editProfile(pr) {

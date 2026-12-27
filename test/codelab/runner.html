@@ -409,21 +409,24 @@ body.full.html { display: block; background: #fff; }
     var MEDIA = 'https://party.digitsandkineto.com/scores/api/lab/media/';
     var MEDIA_NAME = /^media\/([a-z0-9]{12}\.(?:png|jpg|gif|webp|wav|ogg|mp3|m4a|mp4|webm))$/;
     // (an approved profile picture's address works in getImage() too: loaded so that the canvas can still be read, for thumbnails)
-    var AVATAR = /^https:\/\/party\.digitsandkineto\.com\/scores\/api\/lab\/avatar\?[a-z0-9=&]+$/i;
-    function mediaUrl(n) { if (typeof n !== 'string') return ''; if (AVATAR.test(n)) return n; var m = MEDIA_NAME.exec(n); return m ? MEDIA + m[1] : ''; }
+    var AVATAR = /^https:\/\/party\.digitsandkineto\.com\/scores\/api\/lab\/avatar\?[a-z0-9_=&]+$/i;
+    // [2026-12-26] "profile/username" is that account's profile picture, so nobody needs its address
+    var PROFILE = /^profile\/@?([a-z0-9_]{3,16})$/i;
+    var BYNAME = 'https://party.digitsandkineto.com/scores/api/lab/avatar?name=';
+    function mediaUrl(n) { if (typeof n !== 'string') return ''; if (AVATAR.test(n)) return n; var q = PROFILE.exec(n); if (q) return BYNAME + q[1].toLowerCase(); var m = MEDIA_NAME.exec(n); return m ? MEDIA + m[1] : ''; }
     var pictures = Object.create(null); // url -> Image
     function picture(url) {
         if (!pictures[url]) {
             var im = pictures[url] = new Image();
             im.crossOrigin = 'anonymous';
-            im.done = new Promise(function (ok) { im.onload = ok; im.onerror = function () { once('media:' + url, 'A picture didn’t load. It only works after a moderator approves it.'); ok(); }; });
+            im.done = new Promise(function (ok) { im.onload = ok; im.onerror = function () { once('media:' + url, url.indexOf(BYNAME) === 0 ? 'No profile picture for “' + url.slice(BYNAME.length) + '”: check the username (they may not have a picture, or their account is private).' : 'A picture didn’t load. It only works after a moderator approves it.'); ok(); }; });
             im.src = url;
         }
         return pictures[url];
     }
     // (ProcessingJS wants a picture at once: the ones the code names are fetched before it starts)
     function preloadPictures(code) {
-        var re = /["'](media\/[a-z0-9]{12}\.(?:png|jpg|gif|webp)|https:\/\/party\.digitsandkineto\.com\/scores\/api\/lab\/avatar\?[a-z0-9=&]+)["']/g, m, all = [];
+        var re = /["'](media\/[a-z0-9]{12}\.(?:png|jpg|gif|webp)|profile\/@?[A-Za-z0-9_]{3,16}|https:\/\/party\.digitsandkineto\.com\/scores\/api\/lab\/avatar\?[A-Za-z0-9_=&]+)["']/g, m, all = [];
         while ((m = re.exec(code))) all.push(picture(mediaUrl(m[1])).done);
         return all.length ? Promise.race([Promise.all(all), new Promise(function (r) { setTimeout(r, 8000); })]) : Promise.resolve();
     }
