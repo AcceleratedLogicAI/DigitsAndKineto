@@ -215,11 +215,11 @@
     //             Mailrelay sends its confirmation email). [2026-12-14] An email needs
     //             "I'm 13 or older" ticked (or SKIP: no email)
     //   email     add or change the account's email (with the password, and that box)
-    //   me        signed in: change password, change username, sign out; [2026-12-14] in
+    //   me        signed in: change password, sign out ([2026-12-27] no change username); [2026-12-14] in
     //             the Account page, Delete account (a pop-up: two boxes to tick, DELETE,
     //             the username and the password; see openDelete)
     //   pass      a new password (an account from before passwords must choose one)
-    //   rename    a new username (the scores stay)
+    //   rename    a new username (the scores stay) ([2026-12-27] nothing opens it any more)
     //   approved  they approved the reset: this device chooses the new password (and is
     //             signed in)
     //   denied    they denied it
@@ -394,6 +394,7 @@
         // (signed in: what can be done)
         var bPass = el('button', { 'class': 'dkn-plain', type: 'button', text: 'CHANGE PASSWORD', onclick: function () { if (!busy) { setView('pass'); focus(); } } });
         var bOut = el('button', { 'class': 'dkn-plain', type: 'button', text: 'SIGN OUT', onclick: function () { if (!busy) { signOut(); setView('login'); ok('Signed out on this device.'); } } });
+        if (opts.noSignOut) bOut.style.display = 'none'; // ([2026-12-27] the Account page has its own Sign out)
         var links = el('div', { 'class': 'dkn-links' });
         function link(text, fn) { return el('button', { 'class': 'dkn-link', type: 'button', text: text, onclick: function () { if (!busy) fn(); } }); }
         name.value = player ? player.name : String(opts.name || old).replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
@@ -502,7 +503,8 @@
                     (player.email ? ' Email: ' + player.email + '.' : ' Add your email so you can reset your password if you forget it.');
                 f.acts = true; f.go = false;
                 lines.push(link(player.email ? 'Change email' : 'Add your email', function () { setView('email'); focus(); }));
-                lines.push(link('Change username', function () { setView('rename'); focus(); }));
+                // ([2026-12-27] no Change username any more: usernames stay as made. Digits and Kineto
+                // can still rename an account from the admin page)
                 // [2026-12-14] (only in the Account page itself, not in the games' pop-up)
                 // ([2026-12-16] not for Digits and Kineto: their accounts are permanent)
                 if (inline && player.role !== 'dev') { var del = link('Delete account', openDelete); del.className += ' dkn-red'; lines.push(del); }
@@ -832,7 +834,7 @@
     // the account box in a page (the website's Account page): DKScores.accountForm(host, opts)
     function accountForm(host, opts) {
         opts = opts || {};
-        var f = makeForm({ inline: true, color: opts.color });
+        var f = makeForm({ inline: true, color: opts.color, noSignOut: opts.noSignOut });
         host.innerHTML = '';
         host.appendChild(f.el);
         banHere = true; // ([2026-12-15] the ban box: now, and when signing in to a banned account)

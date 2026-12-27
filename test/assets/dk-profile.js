@@ -16,25 +16,67 @@
     if (window.DKProfile) return;
     var S = window.DKScores;
 
-    // DASH Parkour's badges, by the key the game saves them under: [name, rarity]
-    var BADGES = { welcome: ['Welcome', 'Common'], startingSmall: ['Starting Small', 'Uncommon'], greenMeansGo: ['Green Means Go', 'Rare'], nonStop: ['Unstoppable', 'Legendary'],
-        parkourChampion: ['Parkour Champion', 'Mythical'], parkourMaster: ['Parkour Master', 'Impossible'], lightwork: ['Lightwork', 'Mythical'], twentyTwo: ['Twenty-Two', 'Mythical'],
-        trueDedication: ['True Dedication', 'Mythical'], hotStuff: ['Hot Stuff', 'Uncommon'], pointy: ['Pointy', 'Uncommon'], bottomless: ['Bottomless', 'Uncommon'],
-        fallingAnvil: ['Falling Anvil', 'Rare'], electrifying: ['Electrifying', 'Rare'], poisonous: ['Poisonous', 'Legendary'], reallyPointy: ['Really Pointy', 'Legendary'],
-        backForMore: ['Back for More', 'Common'], oneOfMany: ['One of Many', 'Uncommon'], tenOfMany: ['Ten of Many', 'Rare'], hundredOfMany: ['Hundred of Many', 'Legendary'],
-        pixelPerfect: ['Pixel Perfect', 'Legendary'], soLong: ['So Long', 'Legendary'], emotionalSupport: ['Emotional Support', 'Uncommon'], fullHouse: ['Full House', 'Rare'],
-        thatsNew: ["That's new", 'Secret'], dashingAllTheWay: ['Dashing All the Way', 'Legendary'],
-        whatAChad: ['What a Chad', 'Rare'], chaos: ['Chaos', 'Legendary'], areaZero: ['Area 0', 'Legendary'], absoluteLegend: ['Absolute Legend', 'Impossible'],
-        popular: ['Popular', 'Legendary'], photoFinish: ['Photo Finish', 'Legendary'], soLongBeGone: ['So long, be Gone', 'Legendary'], timingMaster: ['Timing Master', 'Legendary'],
-        comebackKid: ['Comeback Kid', 'Rare'], builtDifferent: ['Built Different', 'Impossible'] };
+    // DASH Parkour's badges, by the key the game saves them under: [name, rarity, how to get it, the
+    // game's line for it, its section]. [2026-12-27] Every badge the game has, in the game's own order,
+    // with its picture made by the game itself (assets/img/badges/dash/KEY.png).
+    var BADGES = {
+        welcome: ["Welcome", "Common", "Join for the first time.", "Welcome to Dash Parkour!", "General"],
+        backForMore: ["Back for More", "Common", "Use your account to rejoin.", "I have unfinished business.", "General"],
+        oneOfMany: ["One of Many", "Uncommon", "Encounter your first death.", "You're just getting started.", "General"],
+        tenOfMany: ["Ten of Many", "Rare", "Encounter your tenth death.", "You'll get used to it.", "General"],
+        hundredOfMany: ["Hundred of Many", "Legendary", "Encounter your hundredth death.", "Used to it yet?", "General"],
+        pixelPerfect: ["Pixel Perfect", "Legendary", "Beat a boss without taking any damage.", "Yeah, I turned on hitboxes.", "General"],
+        soLong: ["So Long", "Legendary", "Send a boing into the void.", "How's the view from down there?", "General"],
+        whatAChad: ["What a Chad", "Rare", "Beat a level without touching a checkpoint.", "Who needs those anyway?", "General"],
+        comebackKid: ["Comeback Kid", "Rare", "Finish a level after more than 20 deaths.", "Way to power through", "General"],
+        soLongBeGone: ["So long, be Gone", "Legendary", "Send 2 Boings into the void within a minute of each other.", "Is that legal?", "General"],
+        builtDifferent: ["Built Different", "Impossible", "Get #1 on a level's leaderboard (with at least 5 players on it).", "I am speed", "General"],
+        thatsNew: ["That's new", "Secret", "Get obliterated by an orbital cannon.", "I didn't see that coming-", "General"],
+        hotStuff: ["Hot Stuff", "Uncommon", "Touch lava.", "Why can't I jump?!?!", "Obstacles"],
+        pointy: ["Pointy", "Uncommon", "Touch a spike.", "Now that's a sharp tip.", "Obstacles"],
+        bottomless: ["Bottomless", "Uncommon", "Fall in a gap.", "How deep does it go?", "Obstacles"],
+        fallingAnvil: ["Falling Anvil", "Rare", "Meet Boing.", "Heads up!", "Obstacles"],
+        electrifying: ["Electrifying", "Rare", "Meet ZAPP.", "What was that for?!?", "Obstacles"],
+        poisonous: ["Poisonous", "Legendary", "Touch Poison.", "It's worse than grass.", "Obstacles"],
+        reallyPointy: ["Really Pointy", "Legendary", "Meet Thorn.", "That's no spike...", "Obstacles"],
+        areaZero: ["Area 0", "Legendary", "Fall into Area 0.", "Um... Where does that lead?", "Obstacles"],
+        startingSmall: ["Starting Small", "Uncommon", "Complete area 1.", "This is just the beginning.", "Worlds"],
+        greenMeansGo: ["Green Means Go", "Rare", "Complete area 2.", "That sure was the beginning!", "Worlds"],
+        nonStop: ["Unstoppable", "Legendary", "Complete area 3.", "Three areas down, and still going!", "Worlds"],
+        parkourChampion: ["Parkour Champion", "Mythical", "Complete area X.", "This crown was earned.", "Worlds"],
+        parkourMaster: ["Parkour Master", "Impossible", "Beat your own best time on every level.", "Faster than the Master himself.", "Worlds"],
+        absoluteLegend: ["Absolute Legend", "Impossible", "Beat every level without taking damage.", "How long did this take you?", "Worlds"],
+        emotionalSupport: ["Emotional Support", "Uncommon", "Play a multiplayer game.", "If you sell me...", "Multiplayer"],
+        fullHouse: ["Full House", "Rare", "Play all 4 multiplayer modes.", "Linked, raced, relayed and frozen.", "Multiplayer"],
+        chaos: ["Chaos", "Legendary", "Play in a party with 12 people.", "I can't even read the chat.", "Multiplayer"],
+        popular: ["Popular", "Legendary", "Create a party that fills to the max for at least 5 minutes.", "Dashes, Dashes, one at a time!", "Multiplayer"],
+        photoFinish: ["Photo Finish", "Legendary", "Finish a multiplayer race within 0.5 seconds of another player.", "Do we need a tiebreaker?", "Multiplayer"],
+        timingMaster: ["Timing Master", "Legendary", "Finish a FREEZE level without getting caught.", "Best reflexes in the game", "Multiplayer"],
+        dashingAllTheWay: ["Dashing All the Way", "Legendary", "Find all 20 presents hidden in the levels.", "Every present, found.", "Events"]
+    };
+    // the game's sections, in its order, with the colours of their tabs in the game
+    var SECTIONS = [["General", "#0078ff"], ["Obstacles", "#eb7800"], ["Worlds", "#00a550"], ["Multiplayer", "#963cdc"], ["Events", "#d61e2a"]];
     // [2026-12-23] each game's page (under games/) and colour, for the names in most played and most recent
     var SITE = ((document.currentScript && document.currentScript.src) || '').replace(/assets\/dk-profile\.js.*$/, '');
     var GAME = { dash: ['dash-parkour', '#eb0000'], wumpus: ['wumpus-hunt', '#cb791a'], maze: ['maze-man-2', '#7a3fe0'], gp: ['generic', '#0eb64e'], pol: ['path-of-light', '#6f6ac0'], aero: ['aero-2000', '#20ecff'], fph: ['fph', '#76ff5c'] };
+    var GAME_NAME = { dash: 'DASH Parkour', wumpus: 'Wumpus Hunt', maze: 'Maze Man 2', gp: 'Generic Platformer', pol: 'Path of Light', aero: 'Aero 2000', fph: 'Funny Physics 3D' };
     function gameName(g) {
         var x = GAME[g.key];
         return x ? el('a', { 'class': 'pf-game', href: SITE + 'games/' + x[0] + '/', style: '--pf-g:' + x[1], text: g.game }) : el('span', { text: g.game });
     }
-    var RARITY = { Common: '#d9d9d9', Uncommon: '#5b74ff', Rare: '#22b626', Legendary: '#ff3347', Mythical: '#ff3ad0', Impossible: '#a63cff', Secret: '#ffffff' };
+    // [2026-12-27] a game colour too dark to read on the site's dark page (under 4.5 : 1 against
+    // it): those names get a thin white outline (DASH Parkour, Maze Man 2, Path of Light)
+    function tooDark(hex) {
+        function lum(h) {
+            var c = [1, 3, 5].map(function (i) { var x = parseInt(h.substr(i, 2), 16) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        }
+        return (lum(hex) + 0.05) / (lum('#10131f') + 0.05) < 4.5;
+    }
+    // the ring colours in the game, and lighter ones for words on the dark page
+    var RING = { Common: '#d9d9d9', Uncommon: '#1500ff', Rare: '#0eb613', Legendary: '#ff001a', Mythical: '#ff00c4', Impossible: '#9900ff', Secret: '#ffffff' };
+    // (words)
+    var RARITY = { Common: '#d9d9d9', Uncommon: '#7d8bff', Rare: '#22b626', Legendary: '#ff3347', Mythical: '#ff3ad0', Impossible: '#a63cff', Secret: '#ffffff' };
 
     var CSS = '.pf{color:var(--text,#f4f6fb);text-align:left}' +
         '.pf h3{margin:16px 0 8px;font-size:15px}' +
@@ -182,5 +224,11 @@
         host.appendChild(box);
     }
 
-    window.DKProfile = { load: load, status: status, shut: shut, extras: extras, settings: settings, badgeNames: BADGES };
+    // [2026-12-27] for the site's new Account page
+    function badgeImg(key) { return SITE + 'assets/img/badges/dash/' + encodeURIComponent(key) + '.png'; }
+    function gameUrl(key) { return GAME[key] ? SITE + 'games/' + GAME[key][0] + '/' : ''; }
+    window.DKProfile = { load: load, status: status, shut: shut, extras: extras, settings: settings, badgeNames: BADGES,
+        dash: { badges: BADGES, sections: SECTIONS, ring: RING, rarity: RARITY, img: badgeImg },
+        games: { color: function (k) { return (GAME[k] || [])[1] || ''; }, name: function (k) { return GAME_NAME[k] || ''; }, url: gameUrl, tooDark: tooDark },
+        ago: ago, day: day, playtime: playtime, score: score };
 })();
