@@ -1027,6 +1027,22 @@
                 });
                 shared.appendChild(line);
             });
+            // ([2026-12-27] accounts with the same email: names only, the address isn't sent)
+            if (!j.emails) return;
+            var mails = el('details', 'adm-shared', '<summary>Emails several accounts used (' + j.emails.length + ')</summary>');
+            mapBox.appendChild(mails);
+            if (!j.emails.length) mails.appendChild(el('p', 'adm-empty', 'None.'));
+            j.emails.forEach(function (g) {
+                var line = el('div', 'adm-pd-ip', '<b>' + g.length + ' accounts:</b> ');
+                g.forEach(function (a) {
+                    if (a.deleted) { line.appendChild(el('span', '', esc(a.name) + ' (deleted)')); return; }
+                    var b = el('button', 'adm-plink', esc(a.name));
+                    b.type = 'button';
+                    b.onclick = function () { box.openPlayer(a.name); };
+                    line.appendChild(b);
+                });
+                mails.appendChild(line);
+            });
         }, function (e) { mapBox.innerHTML = '<h2>Where players are</h2>'; note(box, errText(e), true); });
     }
 
