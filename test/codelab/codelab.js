@@ -1409,7 +1409,9 @@
     }
     // ---- [2026-12-19] Contributors: who made Code Lab. The people are named here; each one's documentation is read from the docs list ----
     var LEADS = [['Digitsofpi', 'Lead developer and coowner of Digits & Kineto. Started Code Lab with Kineto.'], ['Kineto', 'Lead developer and coowner of Digits & Kineto. Started Code Lab with Digitsofpi.']];
-    // [2026-12-26] moderators (helpers) show no words by their names: the section says what they do
+    // [2026-12-26] moderators (helpers) show no words by their names: the section says what they do.
+    // Who they are comes from the server (/lab/team: everyone with the helper role now); MODS is only
+    // for when it can't be reached
     var MODS = [['FILIPE', ''], ['CoderGuy', ''], ['Nicolas', '']];
     // ---- [2026-12-19] FAQ: the questions people coming from Khan Academy ask first ----
     var FAQ = [
@@ -1469,10 +1471,10 @@
         var box = el('div', {});
         root.appendChild(box);
         box.appendChild(el('p', { 'class': 'cl-wait', text: 'Loading\u2026' }));
-        var who = LEADS.concat(MODS);
-        Promise.all(who.map(function (x) { return profileOf(x[0]).catch(function () { return null; }); }).concat([S.call('/lab/docs').then(function (j) { return j.entries || []; }, function () { return []; })])).then(function (r) {
+        var who = LEADS;
+        Promise.all(who.map(function (x) { return profileOf(x[0]).catch(function () { return null; }); }).concat([S.call('/lab/docs').then(function (j) { return j.entries || []; }, function () { return []; }), S.call('/lab/team').then(function (j) { return j.helpers || null; }, function () { return null; })])).then(function (r) {
             box.innerHTML = '';
-            var docs = r[who.length];
+            var docs = r[who.length], team = r[who.length + 1];
             function row(pr, name, what, extra) {
                 var left = pr ? avatar(pr, 40) : el('span', { 'class': 'cl-av', text: name.charAt(0).toUpperCase() });
                 var top = pr ? nameLink(pr) : el('b', { text: name });
@@ -1485,7 +1487,7 @@
                 box.appendChild(s);
             }
             section('Lead developers', LEADS.map(function (x, i) { return row(r[i], x[0], x[1]); }));
-            section('Moderators', MODS.map(function (x, i) { return row(r[LEADS.length + i], x[0], x[1]); }), 'Helps keep Code Lab friendly and functioning.');
+            section('Moderators', team ? team.map(function (h) { return row(h, h.name, ''); }) : MODS.map(function (x) { return row(null, x[0], x[1]); }), 'Helps keep Code Lab friendly and functioning.');
             // the documentation: each person's programs (developers and moderators too), from the entries that have one
             var by = {};
             docs.forEach(function (e) { if (e.doc && e.doc.author) { var k = e.doc.author.name; (by[k] = by[k] || { a: e.doc.author, list: [] }).list.push(e); } });
