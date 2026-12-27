@@ -195,7 +195,7 @@
         ['players', 'Users', ''], // (helpers: to read only)
         ['stats', 'Stats', ''],
         ['history', 'History', ''],
-        ['chat', 'Chat', 'dev'],
+        ['chat', 'Chat', ''], // ([2026-12-26] the helpers too)
         ['pi', 'Pi', 'dev']
     ];
     var bar, pane;
@@ -242,7 +242,8 @@
     }
 
     // ---------------- Chat: Digits and Kineto, live ----------------
-    // [2026-12-18] A small chat for the two of us (the Pi checks the role: dev only). Messages come
+    // [2026-12-18] A small chat for the two of us ([2026-12-26] and the helpers, who see what was said
+    // from when they were let in; the Pi checks the role). Messages come
     // as they're sent: the page asks "anything new?" and the Pi answers when there is (or after
     // 20 seconds, and the page asks again). The last 500 messages are kept on the Pi.
     function chatTab() {
