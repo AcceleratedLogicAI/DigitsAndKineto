@@ -12,16 +12,18 @@
    badges and the games). ?reset=ID (the link in older password reset phone
    notices): password resets are approved or denied on the admin page now.
    ========================================================================== */
+// V is null on the Account page. Code Lab's profile shows this same page (window.DKAccountEmbed
+// set first) and passes V: { host, name, profileUrl, lab, comments, shut }
 (function () {
-    'use strict';
-
+'use strict';
+var DKAccountStart = function (V) {
     var params = new URLSearchParams(location.search);
-    var rid = params.get('reset') || '';
+    var rid = V ? '' : params.get('reset') || '';
     if (/^[A-Za-z0-9_-]{8,40}$/.test(rid)) { location.replace('../admin/?reset=' + encodeURIComponent(rid)); return; }
-    var other = (params.get('u') || '').trim().slice(0, 30);
+    var other = V ? V.name : (params.get('u') || '').trim().slice(0, 30);
 
-    var host = document.getElementById('acct-box');
-    var soon = document.getElementById('acct-soon');
+    var host = V ? V.host : document.getElementById('acct-box');
+    var soon = V ? null : document.getElementById('acct-soon');
     var S = window.DKScores, P = window.DKProfile;
     if (soon) soon.hidden = true;
     if (!S || !S.accountForm || !P || !P.dash) {
@@ -62,8 +64,8 @@
         });
         return b;
     }
-    function profileUrl(n) { return './?u=' + encodeURIComponent(n); }
-    function labUrl(n) { return '../profile/' + encodeURIComponent(n); }
+    function profileUrl(n) { return V ? V.profileUrl(n) : './?u=' + encodeURIComponent(n); }
+    function labUrl(n) { return V ? V.profileUrl(n) : '../profile/' + encodeURIComponent(n); }
     function api(path) { return S.api + '/api/lab/' + path; }
     function errText(e) { return (e && e.error) || 'The server can’t be reached right now.'; }
     function nameHtml(row) {
@@ -99,7 +101,7 @@
 
     // ---- the sign-in box (signed out), and the same box in the Account settings pop-up ----
     var form = el('div');
-    S.accountForm(form, { noSignOut: true });
+    var account = S.accountForm(form, { noSignOut: true });
     var modal = null;
     function settingsBox() {
         if (!modal) {
@@ -120,6 +122,7 @@
     function stop() { timers.forEach(clearTimeout); timers = []; }
 
     function draw() {
+        if (V && !V.host.isConnected) return; // (Code Lab drew the page again, or left it)
         var p = S.player && !(S.ban && S.ban()) ? S.player : null;
         var name = p ? p.name : '';
         if (name === shown) return;
@@ -135,8 +138,8 @@
         P.load(who).then(function (acct) {
             if (n !== drawn) return;
             host.innerHTML = '';
-            document.title = acct.name + ' | Digits & Kineto';
-            if (acct.banned || acct['private']) { P.shut(host, acct); return; }
+            document.title = acct.name + (V ? ' · Code Lab' : ' | Digits & Kineto');
+            if (acct.banned || acct['private']) { P.shut(host, acct); if (V) V.shut(host); return; }
             page(acct, n);
         }, function (e) {
             if (n !== drawn) return;
@@ -159,9 +162,11 @@
             sec.classList.toggle('open', on);
             tog.setAttribute('aria-expanded', String(on));
             tog.setAttribute('aria-label', (on ? 'Close ' : 'Open ') + title.toLowerCase());
+            if (on && sec.onOpen) sec.onOpen();
         }
         bar.addEventListener('click', function (e) { if (e.target.closest('a, input')) return; set(!sec.classList.contains('open')); });
         sec.setOpen = set;
+        if (open) setTimeout(function () { if (sec.onOpen) sec.onOpen(); }, 0);
         return { sec: sec, body: body, bar: bar };
     }
     function sub(text, count) { return el('h3', { 'class': 'ac-h' }, [text, count !== undefined ? el('small', { text: String(count) }) : null]); }
@@ -212,24 +217,26 @@
         // ---------------- the four parts ----------------
         var count = el('span', { 'class': 'ac-count', hidden: true });
         var fr = part('friends', 'FRIENDS', true, mine ? count : null);
-        var st = part('stats', 'STATS', true);
-        var cl = part('codelab', 'CODE LAB', false);
+        var st = V ? null : part('stats', 'STATS', true); // (no game things in Code Lab)
+        var cl = part('codelab', 'CODE LAB', !!V);
         host.appendChild(fr.sec);
-        host.appendChild(st.sec);
+        if (st) host.appendChild(st.sec);
         host.appendChild(cl.sec);
+        if (V && mine) { var cm = part('comments', 'COMMENT HISTORY', false); host.appendChild(cm.sec); V.comments(cm); }
         var pv = null;
         if (mine) { pv = part('privacy', 'PRIVACY & NOTIFICATIONS', false); host.appendChild(pv.sec); }
 
         if (mine) myFriends(fr.body, count, function (j) { social = j; if (pv) privacy(pv.body, acct, social); });
         else theirFriends(fr.body, acct.name, signed);
-        stats(st.body, acct, mine);
+        if (st) stats(st.body, acct, mine);
         if (pv) privacy(pv.body, acct, null);
 
         function loadLab() {
             S.call('/lab/profile?name=' + encodeURIComponent(acct.name)).then(function (j) {
                 if (n !== drawn) return;
                 drawLab(j.profile);
-                codeLab(cl.body, j.profile, mine, n);
+                if (V) V.lab(cl.body, j.profile); else codeLab(cl.body, j.profile, mine, n);
+                if (V && !loadLab.done) { loadLab.done = true; hash(); }
             }, function (e) {
                 if (n !== drawn) return;
                 cl.body.innerHTML = '';
@@ -242,7 +249,8 @@
         // (#friends, #stats, #codelab, #privacy open that part; #settings opens the pop-up)
         function hash() {
             var h = location.hash.slice(1);
-            if (h === 'settings' && mine) { settingsBox().open(); return; }
+            if ((h === 'settings' || (V && h === 'account')) && mine) { settingsBox().open(); return; }
+            if (V && h === 'sub') h = 'codelab';
             var s = h && document.getElementById(h);
             if (s && s.setOpen) { s.setOpen(true); s.scrollIntoView(); }
         }
@@ -654,7 +662,11 @@
         var save = el('button', { type: 'submit', 'class': 'ac-btn go', text: 'Save' });
         var cancel = btn('Cancel', '', function () { box.remove(); done(); });
         box.appendChild(msg);
-        box.appendChild(el('div', 'acct-row', [save, cancel]));
+        var row = el('div', 'acct-row', [save, cancel]);
+        if (V && lab.av) row.appendChild(sure('Remove picture', 'bad', function () {
+            S.call('/lab/avatar', { remove: true }).then(function () { lab.av = 0; msg.textContent = 'Your picture is removed.'; V.redraw(); }, function (e) { msg.textContent = errText(e); });
+        }));
+        box.appendChild(row);
         file.addEventListener('change', function () {
             var f = file.files && file.files[0];
             if (!f) return;
@@ -674,5 +686,8 @@
 
     S.on(draw);
     draw();
-    window.addEventListener('hashchange', function () { if (page.hash) page.hash(); });
+    window.addEventListener('hashchange', function () { if (page.hash && host.isConnected) page.hash(); });
+    if (V) V.destroy = function () { stop(); if (account) account.destroy(); if (modal) { modal.remove(); document.body.classList.remove('ac-noscroll'); } };
+};
+if (window.DKAccountEmbed) window.DKAccountPage = DKAccountStart; else DKAccountStart(null);
 })();

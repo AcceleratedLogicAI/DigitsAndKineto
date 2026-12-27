@@ -1,0 +1,36 @@
+/* ==========================================================================
+   Code Lab's profile: the Account page's layout (account/account.css) in Code
+   Lab's colors, plus the parts only Code Lab has
+   ========================================================================== */
+.cl-acctpage, .ac-modal {
+    --surface-solid: var(--surface);
+    --btn-purple: #3f2fa6;
+    --font-display: 'Luckiest Guy', 'Lilita One', Impact, sans-serif;
+    --font-body: var(--font-head);
+}
+.cl-acctpage .acct-wait { color: var(--text-2); }
+.cl-acctpage .ac-body > .cl-sec:first-child { margin-top: 0; }
+.cl-acctpage .ac-body .cl-sec { margin-top: 24px; }
+.cl-acctpage .ac-body .ac-h { margin: 0 0 10px; }
+.cl-acctpage .ac-body .cl-row.space { align-items: center; margin-bottom: 8px; }
+.cl-acctpage .ac-body .cl-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+
+/* your comment history: one box for each comment */
+.cl-said { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--border-strong); border-radius: 12px; text-decoration: none; color: var(--text); }
+.cl-said:hover { border-color: var(--accent); }
+.cl-said .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 13px; color: var(--text-3); }
+.cl-said .on { min-width: 0; overflow-wrap: anywhere; }
+.cl-said .on b { color: var(--text-2); }
+.cl-said .when { white-space: nowrap; }
+.cl-said .txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* the light theme: the Account page is only dark, so its dark fills turn light here */
+[data-theme="light"] .cl-acctpage :is(.ac-btn:not(.go), .ac-pill, .ac-tog, .ac-prog), [data-theme="light"] .ac-modal .ac-btn:not(.go) { background: #fff; }
+[data-theme="light"] .cl-acctpage .ac-btn:not(.go):hover { background: #eef0ff; border-color: var(--accent); }
+[data-theme="light"] .cl-acctpage .ac-sec.open .ac-pill { background: var(--btn-purple); color: #fff; }
+[data-theme="light"] .cl-acctpage :is(.ac-btn.out, .ac-btn.bad, .ac-link.bad, .ac-err) { color: var(--danger); }
+[data-theme="light"] .cl-acctpage .ac-err.ok { color: var(--text-2); }
+[data-theme="light"] .cl-acctpage .ac-av { background: #e8e9f2; }
+[data-theme="light"] .cl-acctpage :is(.ac-addrow input, .ac-report select) { background: #fff; }
+[data-theme="light"] .ac-mbox > h2 { color: #fff; }
+[data-theme="light"] .cl-acctpage .ac-btn.go, [data-theme="light"] .ac-modal .ac-btn.go { color: #fff; }

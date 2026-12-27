@@ -3560,113 +3560,74 @@
             return;
         }
         root.innerHTML = '<p class="cl-wait">Loading…</p>';
-        // [2026-12-21] the account's side of it first (online, games, badges; or that it's banned or
-        // private, and then that is all there is)
+        // [2026-12-27] the same page as the site's Account page (account/account.js), in Code Lab's
+        // header: no game stats, your full program lists, and your comment history
+        [SITE + 'account/account.css', CL + 'profile.css', 'https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap'].forEach(style);
+        window.DKAccountEmbed = true;
         dkScript('dk-profile.js', 'DKProfile', function () {
-            window.DKProfile.load(name).then(null, function () { return null; }).then(function (acct) {
-                if (acct && (acct.banned || acct['private'])) {
-                    root.innerHTML = '';
-                    document.title = acct.name + ' · Code Lab';
-                    window.DKProfile.shut(root, acct);
-                    root.appendChild(el('a', { 'class': 'cl-link cl-back-link', href: CL }, [svg('back'), 'Browse programs']));
-                    return;
-                }
-                labProfile(name, acct);
+            dkScript('../account/account.js', 'DKAccountPage', function () {
+                if (accountView) accountView.destroy();
+                root.innerHTML = '';
+                var host = el('div', { 'class': 'acct cl-acctpage' });
+                root.appendChild(host);
+                accountView = {
+                    host: host, name: name, profileUrl: profileUrl, destroy: function () {},
+                    lab: profilePrograms, comments: profileComments,
+                    redraw: function () { hoverCache = {}; profilePage(name); },
+                    shut: function (box) { box.appendChild(el('a', { 'class': 'cl-link cl-back-link', href: CL }, [svg('back'), 'Browse programs'])); }
+                };
+                window.DKAccountPage(accountView);
             });
         });
     }
-    function labProfile(name, acct) {
-        S.call('/lab/profile?name=' + encodeURIComponent(name)).then(function (j) { drawProfile(j.profile, acct); }, function (e) {
-            root.innerHTML = '';
-            root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Not found' }));
-            root.appendChild(el('p', { 'class': 'cl-lede', text: errText(e) }));
-            root.appendChild(el('a', { 'class': 'cl-link cl-back-link', href: CL }, [svg('back'), 'Browse programs']));
-        });
+    var accountView = null;
+    function style(href) {
+        if (document.querySelector('link[href="' + href + '"]')) return;
+        document.head.appendChild(el('link', { rel: 'stylesheet', href: href }));
     }
-    function drawProfile(pr, info) {
-        if (acctForm) { acctForm.destroy(); acctForm = null; }
-        root.innerHTML = '';
-        document.title = shownName(pr) + ' · Code Lab';
+    // [2026-12-23] your commenting history (only on your own profile), loaded when it's opened
+    function profileComments(part) {
+        var said = part.body, opened = false;
+        var more = function (pg) {
+            var wait = el('p', { 'class': 'cl-wait', text: 'Loading…' });
+            said.appendChild(wait);
+            S.call('/lab/mycomments?page=' + pg).then(function (j) {
+                wait.remove();
+                if (!j.total) { said.appendChild(el('p', { 'class': 'cl-empty', text: 'You haven’t commented yet.' })); return; }
+                j.comments.forEach(function (c) {
+                    said.appendChild(el('a', { 'class': 'cl-said', href: CL + pretty('?p=' + c.pid) + '#c-' + c.cid }, [
+                        el('span', { 'class': 'top' }, [el('span', { 'class': 'on' }, [c.reply ? 'Reply on ' : 'On ', el('b', { text: c.title })]),
+                            el('span', { 'class': 'when', text: new Date(c.at).toLocaleDateString() + (c.score ? ' · ' + (c.score > 0 ? '+' : '') + c.score : '') })]),
+                        el('span', { 'class': 'txt', text: c.text })]));
+                });
+                if (j.more) { var b = btn('Show more', 'small', function () { b.remove(); more(pg + 1); }); said.appendChild(b); }
+            }, function (e) { wait.textContent = errText(e); });
+        };
+        part.sec.onOpen = function () { if (!opened) { opened = true; more(0); } };
+    }
+    // the Code Lab part of a profile: pinned, the subpage, then every program
+    function profilePrograms(box, pr) {
+        box.innerHTML = '';
         // (the address shows the username as it is now)
         if (/\/profile\/?$/.test(location.pathname)) history.replaceState(null, '', profileUrl(pr.name) + location.hash);
-        var nm = el('h1', { 'class': 'cl-pname' });
-        nm.innerHTML = nameHtml(pr);
-        root.appendChild(el('div', { 'class': 'cl-phead' }, [
-            // ([2026-12-17] your new picture waiting for a moderator: said under it, to you only)
-            pr.mine && pr.avPending ? el('div', { 'class': 'cl-avwait' }, [avatar(pr, 84), el('span', { text: 'New picture waiting for a moderator' })]) : avatar(pr, 84),
-            el('div', {}, [nm, el('div', { 'class': 'cl-puser', text: '@' + pr.name + ' · ' + pr.programs + (pr.programs === 1 ? ' program' : ' programs') }), info ? window.DKProfile.status(info) : null, pr.bio ? rich(pr.bio, 'cl-bio') : (pr.mine ? el('p', { 'class': 'cl-empty', text: 'No bio yet.' }) : null)]),
-            pr.mine ? el('div', { 'class': 'cl-row' }, [btn('Edit profile', '', function () { editProfile(pr); })]) : null
-        ]));
-        if (window.DKNames) DKNames.find(root);
-        // [2026-12-20] your own profile is your account too: username, password, email, deleting (the same box the games use).
-        // It's closed until pressed, or open when you came for it (#account)
-        if (pr.mine && S.accountForm) {
-            var host = el('div', {});
-            var acct = el('details', { 'class': 'cl-sec cl-acct', id: 'account' }, [el('summary', { text: 'Account settings' }), host]);
-            root.appendChild(acct);
-            acctForm = S.accountForm(host);
-            if (location.hash === '#account') acct.open = true;
-        }
-        // [2026-12-21] notifications, hiding your profile, and which badges it shows
-        if (info && info.mine) {
-            var prefHost = el('div', {});
-            root.appendChild(el('details', { 'class': 'cl-sec cl-acct', id: 'privacy' }, [el('summary', { text: 'Privacy and notifications' }), prefHost]));
-            window.DKProfile.settings(prefHost, info, { noGames: true });
-        }
-        // [2026-12-20] friends and messages (assets/dk-friends.js), here so you stay in Code Lab:
-        // on your own profile the whole list, on someone else's "Add friend" or "Message"
-        if (signedIn()) {
-            var frHost = el('div', {});
-            if (pr.mine) {
-                var fr = el('details', { 'class': 'cl-sec cl-acct', id: 'friends' }, [el('summary', { text: 'Friends' }), frHost]);
-                root.appendChild(fr);
-                if (location.hash === '#friends') fr.open = true;
-                friendsJs(function () { window.DKFriends.panel(frHost, { profileUrl: profileUrl }); if (location.hash === '#friends') fr.scrollIntoView(); });
-            } else {
-                root.appendChild(frHost);
-                friendsJs(function () { window.DKFriends.profile(frHost, pr.name, { profileUrl: profileUrl }); });
-            }
-        }
-        // [2026-12-23] your commenting history (only on your own profile), loaded when it's opened
-        if (pr.mine) {
-            var said = el('div', {}), sbox = el('details', { 'class': 'cl-sec cl-acct', id: 'comments' }, [el('summary', { text: 'Your comments' }), said]);
-            root.appendChild(sbox);
-            var more = function (pg) {
-                var wait = el('p', { 'class': 'cl-wait', text: 'Loading…' });
-                said.appendChild(wait);
-                S.call('/lab/mycomments?page=' + pg).then(function (j) {
-                    wait.remove();
-                    if (!j.total) { said.appendChild(el('p', { 'class': 'cl-empty', text: 'You haven’t commented yet.' })); return; }
-                    j.comments.forEach(function (c) {
-                        said.appendChild(el('a', { 'class': 'cl-said', href: CL + pretty('?p=' + c.pid) + '#c-' + c.cid }, [
-                            el('span', { 'class': 'cl-note', text: (c.reply ? 'Reply on ' : 'On ') + c.title + ' · ' + new Date(c.at).toLocaleDateString() + (c.score ? ' · ' + (c.score > 0 ? '+' : '') + c.score : '') }),
-                            el('span', { text: c.text })]));
-                    });
-                    if (j.more) { var b = btn('Show more', 'small', function () { b.remove(); more(pg + 1); }); said.appendChild(b); }
-                }, function (e) { wait.textContent = errText(e); });
-            };
-            var opened = false;
-            sbox.addEventListener('toggle', function () { if (sbox.open && !opened) { opened = true; more(0); } });
-            if (location.hash === '#comments') sbox.open = true;
-        }
         // pinned
         if (pr.pins.length || pr.mine) {
-            var pins = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h2', { text: 'Pinned' }), pr.mine ? btn('Choose pinned programs', 'small', function () { choosePins(pr); }) : null])]);
+            var pins = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h3', { 'class': 'ac-h', text: 'Pinned' }), pr.mine ? btn('Choose pinned programs', 'small', function () { choosePins(pr); }) : null])]);
             if (pr.pins.length) pins.appendChild(el('div', { 'class': 'cl-grid' }, pr.pins.map(card)));
             else pins.appendChild(el('p', { 'class': 'cl-empty', text: 'Pin up to two of your programs here.' }));
-            root.appendChild(pins);
+            box.appendChild(pins);
         }
         // the subpage
         if (pr.sub || pr.mine) {
             var sub = el('section', { 'class': 'cl-sec cl-sub', id: 'sub' });
-            root.appendChild(sub);
+            box.appendChild(sub);
             subpage(sub, pr);
         }
         // ([2026-12-23] no game stats, badges or leaderboard places here: those are on the site's account page only, so
         // Code Lab never looks like it's advertising our games)
         // [2026-12-19] the list can be sorted: newest first, or most votes first
         var psort = qs().get('psort') === 'votes' ? 'votes' : 'recent';
-        var all = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h2', { text: pr.mine ? 'Your programs' : 'Programs' }),
+        var all = el('section', { 'class': 'cl-sec' }, [el('div', { 'class': 'cl-row space' }, [el('h3', { 'class': 'ac-h', text: pr.mine ? 'Your programs' : 'Programs' }),
             el('div', { 'class': 'cl-tabs', role: 'tablist' }, [['recent', 'Recent'], ['votes', 'Top voted']].map(function (t) {
                 return el('button', { type: 'button', role: 'tab', 'aria-selected': String(psort === t[0]), 'class': 'cl-tab' + (psort === t[0] ? ' on' : ''), text: t[1], onclick: function () {
                     var u = new URL(location.href);
@@ -3680,13 +3641,10 @@
                 } });
             }))])]);
         if (pr.mine) all.appendChild(el('p', { 'class': 'cl-note', text: 'Hidden ones too: only people with the link can open those.' }));
-        root.appendChild(all);
+        box.appendChild(all);
         function byPath(pg) { return '/lab/by?id=' + pr.id + '&page=' + pg + (psort === 'votes' ? '&sort=votes' : ''); }
         listInto(all, byPath, 'No programs yet.');
-        if (location.hash === '#sub' && sub) sub.scrollIntoView();
     }
-    var acctForm = null;
-    function friendsJs(then) { dkScript('dk-friends.js', 'DKFriends', then); }
     // a script from the site's assets, loaded once
     function dkScript(file, name, then) {
         if (window[name]) return then();
@@ -3698,88 +3656,6 @@
             document.head.appendChild(s);
         }
         s.addEventListener('load', then);
-    }
-    window.addEventListener('hashchange', function () {
-        var d = (location.hash === '#friends' || location.hash === '#account') && document.getElementById(location.hash.slice(1));
-        if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView(); }
-    });
-    // [2026-12-17] a picture from the device, as a 256 x 256 JPEG (the middle square of it), small
-    // enough to send (60 KB at most)
-    function squareJpeg(file) {
-        return new Promise(function (ok, no) {
-            if (!/^image\//.test(file.type)) return no({ error: 'That isn’t a picture.' });
-            if (file.size > 15 * 1024 * 1024) return no({ error: 'That picture is too big (15 MB at most).' });
-            var url = URL.createObjectURL(file), img = new Image();
-            img.onload = function () {
-                URL.revokeObjectURL(url);
-                var side = Math.min(img.naturalWidth, img.naturalHeight);
-                if (!side) return no({ error: 'That picture couldn’t be read.' });
-                var c = document.createElement('canvas');
-                c.width = c.height = 256;
-                var g = c.getContext('2d');
-                g.fillStyle = '#fff';
-                g.fillRect(0, 0, 256, 256);
-                g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
-                for (var q = 0.88; q > 0.3; q -= 0.12) {
-                    var d = c.toDataURL('image/jpeg', q);
-                    if (d.length * 0.75 < 58 * 1024) return ok(d);
-                }
-                no({ error: 'That picture couldn’t be made small enough. Try another one.' });
-            };
-            img.onerror = function () { URL.revokeObjectURL(url); no({ error: 'That picture couldn’t be read.' }); };
-            img.src = url;
-        });
-    }
-    function editProfile(pr) {
-        dialog('Edit your profile', function (box, close) {
-            // the picture: checked by a moderator before anyone sees it
-            var pic = el('div', { 'class': 'cl-row' });
-            var staff = pr.role === 'dev' || pr.role === 'helper';
-            var picNote = el('p', { 'class': 'cl-note', text: pr.avPending ? 'Your new picture is waiting for a moderator to check it. Until then, everyone sees your old one.' : staff ? 'Yours shows right away (staff pictures aren’t checked). Keep it friendly.' : 'Every picture is checked by a moderator before it shows. Keep it friendly: no real photos of yourself, nothing against the guidelines.' });
-            var file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', style: 'display:none' });
-            var preview = avatar(pr, 64);
-            file.addEventListener('change', function () {
-                var fl = file.files && file.files[0];
-                if (!fl) return;
-                squareJpeg(fl).then(function (d) {
-                    var shown = el('img', { 'class': 'cl-av', src: d, alt: '', style: 'width:64px;height:64px' });
-                    preview.replaceWith(shown);
-                    preview = shown;
-                    picNote.textContent = 'Sending…';
-                    return S.call('/lab/avatar', { image: d }, 30000);
-                }).then(function (j) {
-                    picNote.textContent = j.text;
-                    if (j.av) { pr.av = j.av; pr.avPending = false; hoverCache = {}; if (config.me && config.me.id === pr.id) config.me.av = j.av; drawTop(); }
-                    else { pr.avPending = true; toast('Sent. Your picture is waiting for a moderator.'); }
-                    // (the profile behind the box shows it too)
-                    profilePage(pr.name);
-                }, function (e) { picNote.textContent = errText(e); });
-                file.value = '';
-            });
-            pic.appendChild(preview);
-            pic.appendChild(btn(pr.av ? 'Change picture' : 'Upload a picture', 'small', function () { file.click(); }, 'upload'));
-            if (pr.av || pr.avPending) pic.appendChild(btn('Remove', 'small bad', function () {
-                S.call('/lab/avatar', { remove: true }).then(function () { close(); hoverCache = {}; toast('Your picture is removed.'); profilePage(pr.name); }, function (e) { toast(errText(e), true); });
-            }));
-            pic.appendChild(file);
-            box.appendChild(el('label', { text: 'Profile picture' }));
-            box.appendChild(pic);
-            box.appendChild(picNote);
-            var d = el('input', { 'class': 'cl-input', maxlength: '30', value: pr.display || '', placeholder: pr.name });
-            var b = el('textarea', { 'class': 'cl-text', maxlength: '500', placeholder: 'A little about you and what you like to make' });
-            b.value = pr.bio || '';
-            var err = el('div', { 'class': 'cl-err' });
-            box.appendChild(el('label', { text: 'Display name' }));
-            box.appendChild(d);
-            box.appendChild(el('p', { 'class': 'cl-note', text: 'Shown in Code Lab (on your programs and comments), not in the games. Your username, ' + pr.name + ', stays the same.' }));
-            box.appendChild(el('label', { text: 'Bio' }));
-            box.appendChild(b);
-            box.appendChild(el('div', { 'class': 'cl-note', text: FORMAT_HELP }));
-            box.appendChild(err);
-            box.appendChild(el('div', { 'class': 'cl-row' }, [btn('Cancel', '', close), btn('Save', 'go', function () {
-                S.call('/lab/profile', { display: d.value, bio: b.value }).then(function () { if (config.me) config.me.display = d.value.trim(); close(); hoverCache = {}; profilePage(pr.name); }, function (e) { err.textContent = errText(e); });
-            })]));
-        });
     }
     function choosePins(pr) {
         S.call('/lab/by?id=' + pr.id).then(function (j) {
