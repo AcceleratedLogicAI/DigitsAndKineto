@@ -1410,7 +1410,7 @@
     // ---- [2026-12-19] Contributors: who made Code Lab. The people are named here; each one's documentation is read from the docs list ----
     var LEADS = [['Digitsofpi', 'Lead developer and coowner of Digits & Kineto. Started Code Lab with Kineto.'], ['Kineto', 'Lead developer and coowner of Digits & Kineto. Started Code Lab with Digitsofpi.']];
     // [2026-12-26] moderators (helpers) show no words by their names: the section says what they do
-    var MODS = [['FILIPE', ''], ['CoderGuy', '']];
+    var MODS = [['FILIPE', ''], ['CoderGuy', ''], ['Nicolas', '']];
     // ---- [2026-12-19] FAQ: the questions people coming from Khan Academy ask first ----
     var FAQ = [
         ['The basics', [
