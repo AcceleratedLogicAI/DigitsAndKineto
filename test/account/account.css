@@ -92,7 +92,7 @@
 .ac-tog { width: 36px; height: 36px; border-radius: 9px; border: 1.5px solid var(--border-strong); background: #0c0f1a; color: var(--text); display: grid; place-items: center; cursor: pointer; flex: none; }
 .ac-tog svg { width: 18px; height: 18px; transition: transform .25s var(--ease-out); }
 .ac-sec.open .ac-tog svg { transform: rotate(180deg); }
-.ac-body { margin-top: 16px; }
+.ac-body { display: flow-root; margin-top: 16px; }
 .ac-sec:not(.open) .ac-body { display: none; }
 .ac-h { margin: 22px 0 10px; font: 700 1rem var(--font-head); color: var(--text-2); letter-spacing: .02em; display: flex; align-items: center; gap: 10px; }
 .ac-h:first-child { margin-top: 0; }

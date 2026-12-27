@@ -12,8 +12,9 @@
    badges and the games). ?reset=ID (the link in older password reset phone
    notices): password resets are approved or denied on the admin page now.
    ========================================================================== */
-// V is null on the Account page. Code Lab's profile shows this same page (window.DKAccountEmbed
-// set first) and passes V: { host, name, profileUrl, lab, comments, shut }
+// V is null on the Account page. Code Lab's profile shows the same account at its top
+// (window.DKAccountEmbed set first), then only Code Lab things. It passes
+// V: { host, name, profileUrl, lab, comments, shut }
 (function () {
 'use strict';
 var DKAccountStart = function (V) {
@@ -158,13 +159,31 @@ var DKAccountStart = function (V) {
         var bar = el('div', { 'class': 'ac-bar' }, [el('span', { 'class': 'ac-pill' }, [el('span', { text: title })]), extra || null, el('span', { 'class': 'ac-line' }), tog]);
         var body = el('div', { 'class': 'ac-body', id: id + '-body' });
         var sec = el('section', { 'class': 'ac-card ac-sec' + (open ? ' open' : ''), id: id }, [bar, body]);
-        function set(on) {
+        // drops down and rolls back up
+        var anim = null;
+        function slide(on) {
+            var from = body.offsetHeight; // (0 when closed, or how far a running one got)
+            if (anim) { anim.cancel(); anim = null; }
+            body.style.display = body.style.overflow = '';
             sec.classList.toggle('open', on);
+            if (on && sec.onOpen) sec.onOpen();
+            if (!body.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            body.style.display = 'flow-root';
+            body.style.overflow = 'hidden'; // (only while it moves: badge pop-ups stick out of it)
+            var to = on ? body.offsetHeight : 0;
+            anim = body.animate([
+                { height: from + 'px', marginTop: from ? '16px' : '0px', opacity: from ? 1 : 0 },
+                { height: to + 'px', marginTop: on ? '16px' : '0px', opacity: on ? 1 : 0 }
+            ], { duration: 320, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'forwards' });
+            anim.onfinish = function () { body.style.display = body.style.overflow = ''; anim.cancel(); anim = null; };
+        }
+        function set(on) {
+            slide(on);
             tog.setAttribute('aria-expanded', String(on));
             tog.setAttribute('aria-label', (on ? 'Close ' : 'Open ') + title.toLowerCase());
-            if (on && sec.onOpen) sec.onOpen();
         }
         bar.addEventListener('click', function (e) { if (e.target.closest('a, input')) return; set(!sec.classList.contains('open')); });
+        sec.isOpen = function () { return sec.classList.contains('open'); };
         sec.setOpen = set;
         if (open) setTimeout(function () { if (sec.onOpen) sec.onOpen(); }, 0);
         return { sec: sec, body: body, bar: bar };
@@ -216,43 +235,49 @@ var DKAccountStart = function (V) {
 
         // ---------------- the four parts ----------------
         var count = el('span', { 'class': 'ac-count', hidden: true });
-        var fr = part('friends', 'FRIENDS', true, mine ? count : null);
+        var fr = V ? null : part('friends', 'FRIENDS', true, mine ? count : null);
         var st = V ? null : part('stats', 'STATS', true); // (no game things in Code Lab)
-        var cl = part('codelab', 'CODE LAB', !!V);
-        host.appendChild(fr.sec);
-        if (st) host.appendChild(st.sec);
-        host.appendChild(cl.sec);
-        if (V && mine) { var cm = part('comments', 'COMMENT HISTORY', false); host.appendChild(cm.sec); V.comments(cm); }
+        var cl = V ? null : part('codelab', 'CODE LAB', false);
+        // (in Code Lab: the programs straight on the page, then your comment history)
+        var codeBox = V ? el('div', { id: 'codelab' }) : cl.body;
         var pv = null;
-        if (mine) { pv = part('privacy', 'PRIVACY & NOTIFICATIONS', false); host.appendChild(pv.sec); }
-
-        if (mine) myFriends(fr.body, count, function (j) { social = j; if (pv) privacy(pv.body, acct, social); });
-        else theirFriends(fr.body, acct.name, signed);
-        if (st) stats(st.body, acct, mine);
-        if (pv) privacy(pv.body, acct, null);
+        if (V) {
+            host.appendChild(codeBox);
+            if (mine) { var cm = part('comments', 'COMMENT HISTORY', false); host.appendChild(cm.sec); V.comments(cm); }
+        } else {
+            host.appendChild(fr.sec);
+            host.appendChild(st.sec);
+            host.appendChild(cl.sec);
+            if (mine) { pv = part('privacy', 'PRIVACY & NOTIFICATIONS', false); host.appendChild(pv.sec); }
+            if (mine) myFriends(fr.body, count, function (j) { social = j; if (pv) privacy(pv.body, acct, social); });
+            else theirFriends(fr.body, acct.name, signed);
+            stats(st.body, acct, mine);
+            if (pv) privacy(pv.body, acct, null);
+        }
 
         function loadLab() {
             S.call('/lab/profile?name=' + encodeURIComponent(acct.name)).then(function (j) {
                 if (n !== drawn) return;
                 drawLab(j.profile);
-                if (V) V.lab(cl.body, j.profile); else codeLab(cl.body, j.profile, mine, n);
+                if (V) V.lab(codeBox, j.profile); else codeLab(codeBox, j.profile, mine, n);
                 if (V && !loadLab.done) { loadLab.done = true; hash(); }
             }, function (e) {
                 if (n !== drawn) return;
-                cl.body.innerHTML = '';
-                cl.body.appendChild(none(errText(e)));
+                codeBox.innerHTML = '';
+                codeBox.appendChild(none(errText(e)));
             });
         }
         loadLab();
-        cl.body.appendChild(none('Loading…'));
+        codeBox.appendChild(none('Loading…'));
 
         // (#friends, #stats, #codelab, #privacy open that part; #settings opens the pop-up)
         function hash() {
             var h = location.hash.slice(1);
             if ((h === 'settings' || (V && h === 'account')) && mine) { settingsBox().open(); return; }
-            if (V && h === 'sub') h = 'codelab';
             var s = h && document.getElementById(h);
-            if (s && s.setOpen) { s.setOpen(true); s.scrollIntoView(); }
+            if (!s || !host.contains(s)) return;
+            if (s.setOpen && !s.isOpen()) s.setOpen(true);
+            s.scrollIntoView();
         }
         hash();
         page.hash = hash;

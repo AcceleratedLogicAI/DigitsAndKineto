@@ -9,11 +9,11 @@
     --font-body: var(--font-head);
 }
 .cl-acctpage .acct-wait { color: var(--text-2); }
-.cl-acctpage .ac-body > .cl-sec:first-child { margin-top: 0; }
-.cl-acctpage .ac-body .cl-sec { margin-top: 24px; }
-.cl-acctpage .ac-body .ac-h { margin: 0 0 10px; }
-.cl-acctpage .ac-body .cl-row.space { align-items: center; margin-bottom: 8px; }
-.cl-acctpage .ac-body .cl-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.cl-acctpage #codelab > .cl-sec { margin-top: 8px; }
+.cl-acctpage #codelab > .cl-sec + .cl-sec { margin-top: 20px; }
+.cl-acctpage #codelab .ac-h { margin: 0 0 10px; }
+.cl-acctpage #codelab .cl-row.space { align-items: center; margin-bottom: 8px; }
+.cl-acctpage #codelab .cl-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 
 /* your comment history: one box for each comment */
 .cl-said { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--border-strong); border-radius: 12px; text-decoration: none; color: var(--text); }
