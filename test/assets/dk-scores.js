@@ -331,6 +331,10 @@
         call('/signout', {}).catch(function () {});
         setPlayer(null, null);
     }
+    // [2026-12-27] every device, this one too (only once the server says so)
+    function signOutAll() {
+        return call('/signout', { all: true }).then(function () { setPlayer(null, null); });
+    }
 
     // the form itself: opts { inline (in a page, no CLOSE), color, note, name, onClose }
     function makeForm(opts) {
@@ -338,6 +342,7 @@
         css();
         var inline = !!opts.inline;
         var view = '', busy = false, closing = 0, seenAs = '', asking = 0, dead = false;
+        var shortPass = null; // { name, pass }: logging in with an old short passcode
         var sig = function () { return player ? player.name + '|' + player.pass : ''; };
         var reset = getReset();
         // (no account yet: the name asked for, or a DASH Parkour multiplayer name from before)
@@ -503,6 +508,7 @@
                     (player.email ? ' Email: ' + player.email + '.' : ' Add your email so you can reset your password if you forget it.');
                 f.acts = true; f.go = false;
                 lines.push(link(player.email ? 'Change email' : 'Add your email', function () { setView('email'); focus(); }));
+                if (inline) lines.push(everywhereLink()); // (in the Account page)
                 // ([2026-12-27] no Change username any more: usernames stay as made. Digits and Kineto
                 // can still rename an account from the admin page)
                 // [2026-12-14] (only in the Account page itself, not in the games' pop-up)
@@ -527,6 +533,13 @@
                 go.textContent = 'SAVE';
                 if (force && !player.email) lines.push(link('No, stop asking', function () { store.set(NEVER_KEY + player.name.toLowerCase(), '1'); skipEmail(); }));
                 lines.push(force && !player.email ? link('Sign out', function () { signOut(); setView('login'); ok('Signed out on this device.'); }) : link('Back', function () { setView('me'); }));
+            } else if (v === 'short') {
+                title.textContent = 'Choose a new password';
+                lead.textContent = 'Your password is short, so it\'s easy to guess. Choose a new one (' + PASS_MIN + ' or more characters) to log in.';
+                f.pass = f.pass2 = true;
+                passL.textContent = 'New password';
+                go.textContent = 'SAVE AND LOG IN';
+                lines.push(link('Back', function () { shortPass = null; setView('login'); }));
             } else if (v === 'rename') {
                 title.textContent = 'Change your username';
                 lead.textContent = 'Your scores and progress stay with your account.';
@@ -574,6 +587,16 @@
             show(links, lines.length > 0);
             show(guest, !player); show(guestSmall, !player);
             show(closeBtn, !guest || !!player); // (PLAY AS GUEST closes it instead)
+        }
+        // pressed twice to be sure
+        function everywhereLink() {
+            var asked = false;
+            var b = link('Sign out everywhere', function () {
+                if (!asked) { asked = true; b.textContent = 'Sure? Every device, this one too'; return; }
+                busy = true;
+                signOutAll().then(function () { setView('login'); ok('Signed out on every device.'); }, fail);
+            });
+            return b;
         }
         function start() {
             reset = getReset();
@@ -676,7 +699,7 @@
             if ((view === 'login' || view === 'create' || view === 'rename') && !/^[A-Za-z0-9_]{3,16}$/.test(n)) { fail({ error: 'A username is 3 to 16 letters, numbers or _ (no spaces).' }); name.focus(); return; }
             var body;
             if (view === 'login') {
-                body = { name: n, pass: p, mode: 'login' };
+                body = { name: n, pass: p, mode: 'login', can: 'newpass' };
                 if (!p) { fail({ error: 'Type your password.' }); pass.focus(); return; }
             } else if (view === 'create') {
                 var np = newPass();
@@ -702,6 +725,10 @@
                     if (!old0.value) { fail({ error: 'Type your current password.' }); old0.focus(); return; }
                     body.old = old0.value;
                 }
+            } else if (view === 'short') {
+                var fresh = newPass();
+                if (fresh === null) return;
+                body = { name: shortPass.name, pass: shortPass.pass, mode: 'login', can: 'newpass', newPass: fresh };
             } else if (view === 'rename') {
                 if (n === player.name) { setView('me'); return; }
                 body = { name: n, mode: 'rename' };
@@ -718,6 +745,7 @@
                     done((making ? 'Account created. You\'re ' : 'Logged in. You\'re ') + player.name + '.');
                     if (making && wantsNews) subscribe(body.email);
                 }, function (e) {
+                    if (!making && e && e.data && e.data.newPass) { shortPass = { name: n, pass: p }; setView('short'); focus(); return; }
                     if (!making && e && e.data && e.data.none) {
                         // (a new username: on to making the account, the password kept)
                         opts._keep = p;
@@ -728,6 +756,12 @@
                     if (making) loadCap(); // (each picture is good for one try)
                     fail(e);
                 });
+            } else if (view === 'short') {
+                call('/name', body).then(function (j) {
+                    shortPass = null;
+                    setPlayer(j.player, j.key);
+                    done('Password saved. You\'re logged in as ' + player.name + '.');
+                }, fail);
             } else if (view === 'pass') {
                 call('/pass', body).then(function (j) { setPlayer(j.player); done('Password saved. Your other devices were signed out.'); }, fail);
             } else if (view === 'approved') {
@@ -1174,6 +1208,7 @@
         checkBan: checkBan,
         openNameBox: openNameBox,
         signOut: signOut, // [2026-12-17] (Code Lab's name menu)
+        signOutAll: signOutAll,
         accountForm: accountForm,
         closeNameBox: close,
         boxOpen: function () { return !!box; },
