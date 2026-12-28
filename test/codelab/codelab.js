@@ -4135,7 +4135,7 @@
             var up = pub.filter(function (k) { return k.phase === 'signup'; }).sort(function (a, z) { return hot(z) - hot(a); });
             var act = pub.filter(function (k) { return k.phase === 'active'; }).sort(function (a, z) { return pop(z) - pop(a) || z.at - a.at; });
             var past = pub.filter(function (k) { return k.phase === 'finished'; }).sort(function (a, z) { return ended(z) - ended(a); });
-            contestSection(box, 'up', 'Upcoming', 'Sign up now!', 'Hottest first', up.map(upcomingCard), 4, 'Nothing open for sign-up right now.');
+            contestSection(box, 'up', 'Upcoming', 'Sign up now!', 'Hottest first', up.map(upcomingCard), 4, 'Nothing open for sign-up right now.', true);
             contestSection(box, 'act', 'Active', '', 'Most popular first', act.map(activeCard), 3, 'No contests running right now.');
             contestSection(box, 'past', 'Past', '', 'Most recently ended first', past.map(pastCard), 4, 'No finished contests yet.');
             // yours that wait for a moderator (or weren't approved): only you (and moderators) see them
@@ -4200,8 +4200,8 @@
         ]);
     }
     // a titled row of cards: the first row shows, the next peeks out under a fade, and the round
-    // button shows the rest (and folds them away again)
-    function contestSection(box, cls, title, sub, sort, cards, perRow, none) {
+    // button shows the rest (and folds them away again). all: every card, no button ([2026-12-28] Upcoming)
+    function contestSection(box, cls, title, sub, sort, cards, perRow, none, all) {
         var grid = el('div', { 'class': 'cl-kgrid g' + perRow }, cards), clip = el('div', { 'class': 'cl-kclip' }, [grid]);
         var label = el('span', { 'class': 'cl-kmore-l' }), open = false;
         var toggle = el('button', { type: 'button', 'class': 'cl-kmore-b', 'aria-expanded': 'false', onclick: function () { open = !open; fit(); } }, [svg('down'), label]);
@@ -4209,9 +4209,9 @@
         box.appendChild(el('section', { 'class': 'cl-ksec ' + cls }, [
             el('div', { 'class': 'cl-khead' }, [el('h2', { text: title }), sub && cards.length ? el('span', { 'class': 'sub', text: sub }) : null, cards.length > 1 ? el('span', { 'class': 'sort', text: sort }) : null]),
             cards.length ? clip : el('p', { 'class': 'cl-empty', text: none }),
-            cards.length ? more : null
+            cards.length && !all ? more : null
         ]));
-        if (!cards.length) return;
+        if (!cards.length || all) return;
         function fit() {
             if (!clip.isConnected) return;
             var cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || perRow, hidden = cards.length - cols;
