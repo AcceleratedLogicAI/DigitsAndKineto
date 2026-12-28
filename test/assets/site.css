@@ -196,7 +196,6 @@ button { font: inherit; }
     white-space: nowrap;
     cursor: pointer;
     transform: skewX(var(--skew));
-    overflow: hidden;
     isolation: isolate;
     transition:
         transform 0.35s var(--ease-spring),
@@ -208,25 +207,26 @@ button { font: inherit; }
     animation-delay: calc(var(--i, 0) * 70ms + 80ms);
 }
 
-/* A faint purple tint on every button at rest. */
-.slant-btn::before {
+/* A faint purple tint on every button at rest, and on top of it the shine sweep. (Both are
+   drawn inside the button, so it needn't clip anything: see the hover area below.) */
+.slant-btn::after {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: rgba(63, 47, 166, 0.16);
-    transition: opacity 0.4s ease;
+    border-radius: 4.5px;
+    background:
+        linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent) no-repeat -100% 0 / 40% 100%,
+        linear-gradient(rgba(63, 47, 166, 0.16), rgba(63, 47, 166, 0.16));
+    transition: background-position 0.6s var(--ease-out);
 }
-/* Shine sweep */
-.slant-btn::after {
+/* [2026-12-28] the button lifts on hover, but the mouse stays over it: without this, a
+   pointer on its bottom edge was left behind, the button dropped, and it flickered */
+.slant-btn:hover::before {
     content: '';
     position: absolute;
-    top: 0; bottom: 0;
-    left: -60%;
-    width: 40%;
+    inset: 0 -3px -10px;
     z-index: -1;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
-    transition: left 0.6s var(--ease-out);
 }
 
 .slant-btn > span {
@@ -248,7 +248,7 @@ button { font: inherit; }
         -6px 8px 22px rgba(253, 58, 64, 0.28),
         6px 10px 26px rgba(44, 138, 255, 0.28);
 }
-.slant-btn:hover::after { left: 120%; }
+.slant-btn:hover::after { background-position: 200% 0, 0 0; }
 .slant-btn:active { transform: skewX(var(--skew)) translateY(0) scale(0.97); transition-duration: 0.1s; }
 
 .slant-btn.is-current {
@@ -264,6 +264,7 @@ button { font: inherit; }
 .slant-btn.is-locked .lock-tip {
     position: absolute;
     inset: 0;
+    border-radius: inherit;
     display: grid;
     place-items: center;
     font-size: 0.78rem;
@@ -325,7 +326,8 @@ button { font: inherit; }
 .site-user-btn { appearance: none; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 6px; border: 1.5px solid var(--border-strong); border-radius: 22px; background: #0c0f1a; color: var(--text); font: 700 0.95rem var(--font-head); text-decoration: none; cursor: pointer; white-space: nowrap; position: relative; }
 a.site-user-btn { padding: 0 16px; }
 .site-user-btn:hover { border-color: rgba(255, 255, 255, 0.45); }
-.site-user-av { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--dk-red, #fd3a40), #2c8aff); flex: none; }
+.site-user-av { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--dk-red, #fd3a40), #2c8aff); flex: none; overflow: hidden; }
+.site-user-av img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .site-user-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .site-user-caret { font-size: 0.75rem; opacity: 0.7; }
 .site-user-count { position: absolute; top: -6px; left: 26px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #fd3a40; color: #fff; font: 800 11px/20px var(--font-body); text-align: center; box-shadow: 0 0 0 2px #06070d; }

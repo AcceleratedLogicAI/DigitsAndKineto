@@ -1917,7 +1917,7 @@
             var c = e.args;
             if (stillAuto()) {
                 // ")" keeps the red; Enter and ";" go to the end of the line; a quote starts a "#..." color; numbers replace
-                if (c === ')') { goTo(auto.row, auto.b + 1); auto = null; e.preventDefault(); return; }
+                if (c === ')') { goTo(auto.row, auto.b + (auto.past || 1)); auto = null; e.preventDefault(); return; }
                 if (c === ';' || c === '\n') {
                     var whole = editor.getSession().getLine(auto.row);
                     goTo(auto.row, whole.length);
@@ -1925,11 +1925,12 @@
                     auto = null;
                     return;
                 }
-                if (/^["'`]$/.test(c)) editor.getSession().remove(editor.getSelectionRange());
+                // (getImage("...") has its quotes already: typing one does nothing, the name stays selected)
+                if (/^["'`]$/.test(c)) { if (auto.past) { e.preventDefault(); return; } editor.getSession().remove(editor.getSelectionRange()); }
             }
             auto = null;
             var pos = editor.getCursorPosition();
-            if (pos.row === closing && (c === ')' || c === ';') && editor.selection.isEmpty() && editor.getSession().getLine(pos.row).charAt(pos.column) === c) {
+            if (pos.row === closing && (c === ')' || c === ';' || c === '"') && editor.selection.isEmpty() && editor.getSession().getLine(pos.row).charAt(pos.column) === c) {
                 goTo(pos.row, pos.column + 1);
                 e.preventDefault();
             }
@@ -1951,6 +1952,23 @@
             closing = pos.row;
             close();
             colorPicker(pos.row, a, b, 'call');
+        });
+        // [2026-12-28] ProcessingJS: typing getImage( writes "characters/dash" into it, selected, and opens the pictures
+        editor.commands.on('afterExec', function (e) {
+            if (format !== 'pjs' || e.command.name !== 'insertstring' || e.args !== '(' || fileNow() !== 'js' || !editor.selection.isEmpty()) return;
+            var pos = editor.getCursorPosition(), line = editor.getSession().getLine(pos.row);
+            var head = line.slice(0, pos.column), rest = line.slice(pos.column);
+            if (!/(^|[^\w$.])getImage\($/.test(head) || rest.charAt(0) !== ')' || /function\s+getImage\($/.test(head)) return;
+            var tok = editor.getSession().getTokenAt(pos.row, pos.column);
+            if (tok && /comment|string|regex/.test(tok.type)) return;
+            var name = 'characters/dash', b = replace(pos.row, pos.column, pos.column, '"' + name + '"');
+            // (the ";" too, when the call is the whole line or what a variable is set to)
+            if (rest === ')' && /^\s*((var\s+)?[\w$.]+\s*=\s*)?$/.test(head.slice(0, -'getImage('.length))) replace(pos.row, b + 1, b + 1, ';');
+            editor.selection.setRange(new Range(pos.row, pos.column + 1, pos.row, b - 1));
+            auto = { row: pos.row, a: pos.column + 1, b: b - 1, past: 2 };
+            closing = pos.row;
+            close();
+            picker('img', pos.row, auto.a, auto.b, name, true);
         });
         // [2026-12-25] ProcessingJS: typing "draw=" on its own line finishes it, like Khan Academy
         editor.commands.on('afterExec', function (e) {
