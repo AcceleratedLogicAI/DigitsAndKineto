@@ -3621,7 +3621,6 @@
         if (view) document.title = (view === 'chat' ? 'Chat activity' : 'Programs') + ' · ' + pr.name + ' · Code Lab';
         if (view === 'programs') return allPrograms(box, pr);
         if (view === 'chat') return chatActivity(box, pr);
-        pinnedPrograms(box, pr);
         // the subpage (#sub: the menu's "My subpage" opens it)
         if (pr.sub || pr.mine) {
             var sp = clPart('sub', 'Subpage');
@@ -3629,6 +3628,7 @@
             box.appendChild(sp.sec);
             subpage(sp.body, pr);
         }
+        pinnedPrograms(box, pr);
         profileHistory(box, pr);
     }
     // one part of the profile, in the Account page's look (a slanted heading and a line), always open
