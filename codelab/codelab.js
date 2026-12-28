@@ -273,7 +273,7 @@
         right.appendChild(iconBtn(light ? 'moon' : 'sun', light ? 'Switch to dark mode' : 'Switch to light mode', function () { setTheme(light ? 'dark' : 'light'); drawTop(); }));
         var me = signedIn() ? meNow() : null;
         if (me) {
-            var count = noteCount + todos.length, n = count > 99 ? '99+' : String(count);
+            var count = noteCount + todos.length + asking, n = count > 99 ? '99+' : String(count);
             // ([2026-12-17] a dropdown, not a page of its own)
             var bell = el('button', { type: 'button', 'class': 'cl-icon', title: 'Notifications', 'aria-haspopup': 'true', 'aria-label': count ? n + ' new notifications' : 'Notifications', onclick: function () { notesMenu(bell); } }, [svg('bell'), count ? el('span', { 'class': 'cl-badge', text: n }) : null]);
             right.appendChild(bell);
@@ -333,6 +333,7 @@
     // [2026-12-26] staff: the tasks waiting on the admin page show in the notifications, each until
     // someone deals with it (asked for fresh, so one done by anyone is just gone)
     var todos = [];
+    var asking = 0; // [2026-12-28] friend requests waiting
     function loadTodos() {
         var role = signedIn() && ((S.player && S.player.role) || (config.me && config.me.role));
         if (role !== 'dev' && role !== 'helper') { todos = []; return Promise.resolve(); }
@@ -359,6 +360,7 @@
     function pollNotes() {
         if (!signedIn() || document.hidden) return;
         loadTodos();
+        S.call('/social/unread').then(function (j) { var n = Number(j && j.waiting) || 0; if (n !== asking) { asking = n; drawTop(); } }, function () {});
         S.call('/lab/notes/count').then(function (j) { var n = Number(j && j.unseen) || 0; if (n !== noteCount) { noteCount = n; drawTop(); } }, function () {});
     }
     window.addEventListener('dk-notes', function (e) { noteCount = Number(e.detail) || 0; drawTop(); });
@@ -3449,6 +3451,18 @@
         var todoBox = el('div', {});
         box.insertBefore(todoBox, foot);
         loadTodos().then(function () { todos.forEach(function (t) { todoBox.appendChild(todoItem(t, picked)); }); });
+        // (friend requests: answered on the Account page, in a new tab like the rest)
+        var askBox = el('div', {});
+        box.insertBefore(askBox, todoBox);
+        S.call('/social/me').then(function (j) {
+            (j.incoming || []).forEach(function (name) {
+                askBox.appendChild(el('a', { 'class': 'cl-noteitem unread', href: SITE + 'account/#friends', target: '_blank', rel: 'noopener', onclick: function () { if (picked) picked(); } }, [
+                    avatar({ name: name }, 36),
+                    el('div', { 'class': 'nb' }, [el('div', { 'class': 'h' }, [el('b', { text: name }), ' wants to be friends'])]),
+                    el('span', { 'class': 'dot', 'aria-label': 'Waiting' })
+                ]));
+            });
+        }, function () {});
         function item(n) {
             var href = noteHref(n);
             // ([2026-12-18] a new tab, so the page you were on stays as it was)

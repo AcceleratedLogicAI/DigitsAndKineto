@@ -74,6 +74,8 @@
         box.className = 'site-user';
         header.appendChild(box);
         var count = 0, open = false;
+        // [2026-12-28] friend requests waiting, and what's waiting for staff: they are in Notifications too
+        var waiting = 0, staffWork = 0;
         var noPic = ''; // (the name we asked about and got no picture for)
         var me = function () {
             if (window.DKScores) return window.DKScores.player;
@@ -86,13 +88,13 @@
                 box.innerHTML = '<a class="site-user-btn" href="' + root + 'account/">Sign in</a>';
                 return;
             }
-            var n = count > 99 ? '99+' : String(count);
+            var total = count + waiting + staffWork, n = total > 99 ? '99+' : String(total);
             box.innerHTML = '<button type="button" class="site-user-btn" aria-haspopup="true" aria-expanded="' + open + '">' +
                 '<span class="site-user-av" aria-hidden="true"></span><span class="site-user-name">' + esc(p.name) + '</span>' +
-                (count ? '<span class="site-user-count" aria-label="' + n + ' new notifications">' + n + '</span>' : '') + '<span class="site-user-caret" aria-hidden="true">\u25BE</span></button>' +
+                (total ? '<span class="site-user-count" aria-label="' + n + ' new notifications">' + n + '</span>' : '') + '<span class="site-user-caret" aria-hidden="true">\u25BE</span></button>' +
                 (open ? '<div class="site-user-menu" role="menu">' +
-                    '<a role="menuitem" href="' + root + 'profile/' + encodeURIComponent(p.name) + '">My profile</a>' +
-                    '<a role="menuitem" href="' + root + 'codelab/?notes=1">Notifications' + (count ? ' <b>' + n + '</b>' : '') + '</a>' +
+                    '<a role="menuitem" href="' + root + 'account/">My profile</a>' +
+                    '<a role="menuitem" href="' + root + 'notifications/">Notifications' + (total ? ' <b>' + n + '</b>' : '') + '</a>' +
                     '<a role="menuitem" href="' + root + 'codelab/">Community programs</a>' +
                     // [2026-12-28] helpers, Digits and Kineto only (the pages check the account again themselves)
                     (p.role === 'dev' || p.role === 'helper' ?
@@ -115,12 +117,21 @@
             if (!me() || !key || document.hidden) return;
             var get = window.DKScores ? window.DKScores.call('/lab/notes/count') : fetch((saved('dk.scores.api') || API0) + '/api/lab/notes/count', { headers: { 'X-DK-Key': key }, cache: 'no-store' }).then(function (r) { return r.json(); });
             get.then(function (j) { var n = Number(j && j.unseen) || 0; if (n !== count) { count = n; draw(); } }, function () {});
+            var ask = function (path, body) {
+                if (window.DKScores) return window.DKScores.call(path, body);
+                return fetch((saved('dk.scores.api') || API0) + '/api' + path, { method: body ? 'POST' : 'GET', headers: body ? { 'X-DK-Key': key, 'Content-Type': 'application/json' } : { 'X-DK-Key': key }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' }).then(function (r) { return r.json(); });
+            };
+            ask('/social/unread').then(function (j) { waitingNow(j && j.waiting); }, function () {});
+            var role = me().role;
+            if (role === 'dev' || role === 'helper') ask('/admin/tasks', { brief: true }).then(function (j) { var n = ((j && j.tasks) || []).length; if (n !== staffWork) { staffWork = n; draw(); } }, function () {});
         }
+        function waitingNow(v) { var n = Number(v) || 0; if (n !== waiting) { waiting = n; draw(); } }
+        window.addEventListener('dk-waiting', function (e) { waitingNow(e.detail); });
         draw();
         // (after the page's other scripts: DKScores, if it has it)
         var start = function () {
             draw();
-            if (window.DKScores) window.DKScores.on(function () { count = 0; draw(); poll(); });
+            if (window.DKScores) window.DKScores.on(function () { count = waiting = staffWork = 0; draw(); poll(); });
             poll();
             setInterval(poll, 90000);
             document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });

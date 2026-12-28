@@ -109,8 +109,9 @@
                     // (no Friends item: a count here says someone's waiting, and it opens there)
                     '<a role="menuitem" href="' + root + 'account/' + (social ? '#friends">Account <b>' + social + '</b>' : '">Account') + '</a>' +
                     '<a role="menuitem" href="' + root + 'profile/' + encodeURIComponent(p.name) + '">My Code Lab profile</a>' +
-                    '<a role="menuitem" href="' + root + 'codelab/?notes=1">Notifications' + (count ? ' <b>' + n + '</b>' : '') + '</a>' +
+                    '<a role="menuitem" href="' + root + 'notifications/">Notifications' + (count + social ? ' <b>' + all + '</b>' : '') + '</a>' +
                     '<a role="menuitem" href="' + root + 'codelab/">Community programs</a>' +
+                    '<a role="menuitem" href="/">Main site</a>' +
                     // [2026-12-28] helpers, Digits and Kineto only (the pages check the account again themselves)
                     (p.role === 'dev' || p.role === 'helper' ?
                         '<a role="menuitem" href="' + root + 'admin/">Admin</a>' : '') + '</div>' : '');
