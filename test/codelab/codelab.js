@@ -114,6 +114,8 @@
         upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
         pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
         pin: '<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+        flask: '<path d="M9 3h6M10 3v6L4.5 19a1.500 1.500 0 0 0 1.300 2h12.400a1.500 1.500 0 0 0 1.300-2L14 9V3M7.500 15h9"/>',
+        shield: '<path d="M12 22s8-3.500 8-10V5l-8-3-8 3v7c0 6.500 8 10 8 10z"/>',
         logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
         play: '<path d="M6 3l14 9-14 9V3z"/>',
         search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
@@ -283,6 +285,11 @@
                     m.appendChild(el('hr'));
                     m.appendChild(menuLink('Profile', profileUrl(me.name), 'user'));
                     m.appendChild(menuLink('My subpage', profileUrl(me.name) + '#sub', 'news'));
+                    // [2026-12-28] helpers, Digits and Kineto only (the pages check the account again themselves)
+                    if (staffNow()) {
+                        if (!/\/test\/$/.test(SITE)) m.appendChild(menuLink('Test site', SITE + 'test/', 'flask'));
+                        m.appendChild(menuLink('Admin', SITE + 'admin/', 'shield'));
+                    }
                     m.appendChild(el('button', { type: 'button', role: 'menuitem', 'class': 'cl-mi', onclick: function () { close(); var b = topBox.querySelector('.cl-icon[aria-haspopup]'); if (b) notesMenu(b); } }, [svg('bell'), 'Notifications', noteCount ? el('b', { text: n }) : null]));
                     m.appendChild(el('hr'));
                     m.appendChild(menuItem('Sign out', function () { close(); if (S.signOut) S.signOut(); else if (S.openNameBox) S.openNameBox(); }, '', 'logout'));
