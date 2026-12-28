@@ -817,6 +817,15 @@
         });
         return b;
     }
+    // [2026-12-28] a few words back to whoever reported it, if you like (only they see them)
+    function replyBox(host) {
+        var wrap = el('div', 'adm-why'), inp = el('input');
+        inp.type = 'text'; inp.maxLength = 300;
+        inp.placeholder = 'Message to the person who reported (optional)';
+        inp.setAttribute('aria-label', 'Message to the person who reported (optional)');
+        wrap.appendChild(inp); host.appendChild(wrap);
+        return inp;
+    }
     function whyAsk(what) {
         var w = prompt(what + '\n\nType why (they will see this):', '');
         if (w === null) return null;
@@ -1480,7 +1489,8 @@
                         }, function (e) { note(box, errText(e), true); });
                     }));
                     if (v.now) act.appendChild(open(v.pid));
-                    var decide = function (action) { return function (why) { adm('/lab/report', { id: v.id, action: action, why: typeof why === 'string' ? why : '' }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
+                    var rb = v.state === 'open' ? replyBox(card) : null;
+                    var decide = function (action) { return function (why) { adm('/lab/report', { id: v.id, action: action, why: typeof why === 'string' ? why : '', reply: rb ? rb.value.trim() : '' }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
                     if (v.state === 'open') {
                         if (v.now) act.appendChild(whyButton('Hide', 'no', v.reasonText, decide('hide')));
                         if (v.now && me.role === 'dev') act.appendChild(whyButton('Delete', 'no', '', decide('delete')));
@@ -1506,7 +1516,8 @@
                     if (v.note) card.appendChild(el('p', '', '&ldquo;' + esc(v.note) + '&rdquo;'));
                     var act = el('div', 'adm-act');
                     act.appendChild(open(v.pid));
-                    var decide = function (action) { return function () { var why = action === 'delete' ? whyAsk(action.charAt(0).toUpperCase() + action.slice(1)) : ''; if (why === null) return; adm('/lab/creport', { id: v.id, action: action, why: why }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
+                    var rb = v.state === 'open' ? replyBox(card) : null;
+                    var decide = function (action) { return function () { var why = action === 'delete' ? whyAsk(action.charAt(0).toUpperCase() + action.slice(1)) : ''; if (why === null) return; adm('/lab/creport', { id: v.id, action: action, why: why, reply: rb ? rb.value.trim() : '' }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
                     if (v.state === 'open') {
                         act.appendChild(sureButton('Delete comment', 'no', decide('delete')));
                         act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
@@ -1525,7 +1536,8 @@
                     card.appendChild(said);
                     card.appendChild(el('p', 'adm-small', 'On &ldquo;' + esc(v.sub) + '&rdquo; · ' + (v.auto ? 'hidden' : 'reported') + ' by ' + esc(v.by) + roleText(v.byRole) + ' ' + esc(when(v.at)) + decided(v)));
                     var act = el('div', 'adm-act');
-                    var decide = function (action) { return function () { var why = action === 'hide' ? whyAsk(action.charAt(0).toUpperCase() + action.slice(1)) : ''; if (why === null) return; adm('/lab/sreport', { id: v.id, action: action, why: why }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
+                    var rb = v.state === 'open' ? replyBox(card) : null;
+                    var decide = function (action) { return function () { var why = action === 'hide' ? whyAsk(action.charAt(0).toUpperCase() + action.slice(1)) : ''; if (why === null) return; adm('/lab/sreport', { id: v.id, action: action, why: why, reply: rb ? rb.value.trim() : '' }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
                     if (v.state === 'open') {
                         if (v.now) act.appendChild(sureButton('Hide', 'no', decide('hide')));
                         act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
@@ -1538,7 +1550,8 @@
             }, function (e) { note(box, errText(e), true); });
         };
         load();
-        timers.push(setInterval(function () { if (tab === 'codelab' && !document.hidden) load(); }, 30000));
+        // (not while you're typing a message or a reason: it would be wiped)
+        timers.push(setInterval(function () { if (tab === 'codelab' && !document.hidden && !Array.from(document.querySelectorAll('.adm-why input')).some(function (i) { return i.value || i === document.activeElement; })) load(); }, 30000));
             // [2026-12-21] documentation waiting for a check (it's approved on Code Lab's Docs page)
         var loadDocs = function () {
             S.call('/lab/docs/pending').then(function (j) {
@@ -1697,7 +1710,8 @@
             var go = function (w) { send(w).then(function (k) { gone(t, (k && k.text) || text || 'Done.'); }, fail); };
             a.appendChild(why ? whyButton(label, cls, why === true ? '' : why, go) : sureButton(label, cls, function () { go(''); }));
         }
-        var lab = function (path, body) { return function (w) { var b = {}; Object.keys(body).forEach(function (k) { b[k] = body[k]; }); b.why = w; return adm('/lab' + path, b); }; };
+        // (on a report: replyBox's words go with whatever is decided)
+        var lab = function (path, body, rb) { return function (w) { var b = {}; Object.keys(body).forEach(function (k) { b[k] = body[k]; }); b.why = w; if (rb) b.reply = rb.value.trim(); return adm('/lab' + path, b); }; };
         var CARDS = {
             // [2026-12-28] unread messages: the chat itself deals with it
             staffchat: function (v, c, t) {
@@ -1723,10 +1737,11 @@
                     }, fail);
                 }));
                 if (v.now) link(a, 'Open in Code Lab', '../codelab/?p=' + encodeURIComponent(v.pid));
+                var rb = replyBox(c);
                 var d = acts(c);
-                if (v.now) decide(d, t, 'Hide', 'no', v.reasonText || true, lab('/report', { id: v.id, action: 'hide' }));
-                if (v.now && me.role === 'dev') decide(d, t, 'Delete', 'no', true, lab('/report', { id: v.id, action: 'delete' }));
-                decide(d, t, 'Dismiss', '', false, lab('/report', { id: v.id, action: 'dismiss' }));
+                if (v.now) decide(d, t, 'Hide', 'no', v.reasonText || true, lab('/report', { id: v.id, action: 'hide' }, rb));
+                if (v.now && me.role === 'dev') decide(d, t, 'Delete', 'no', true, lab('/report', { id: v.id, action: 'delete' }, rb));
+                decide(d, t, 'Dismiss', '', false, lab('/report', { id: v.id, action: 'dismiss' }, rb));
                 c.appendChild(code);
             },
             comment: function (v, c, t) {
@@ -1736,21 +1751,22 @@
                 if (v.note) c.appendChild(el('p', 'adm-small', 'Reporter: ' + esc(v.note)));
                 var a = acts(c);
                 link(a, 'Open in Code Lab', '../codelab/?p=' + encodeURIComponent(v.pid));
+                var rb = replyBox(c);
                 var d = acts(c);
                 if (!dev) {
-                    decide(d, t, 'Hide', 'no', false, lab('/creport', { id: v.id, action: 'hide' }));
-                    decide(d, t, 'Dismiss', '', false, lab('/creport', { id: v.id, action: 'dismiss' }));
+                    decide(d, t, 'Hide', 'no', false, lab('/creport', { id: v.id, action: 'hide' }, rb));
+                    decide(d, t, 'Dismiss', '', false, lab('/creport', { id: v.id, action: 'dismiss' }, rb));
                     return;
                 }
-                decide(d, t, 'Delete comment', 'no', true, lab('/creport', { id: v.id, action: 'delete' }));
-                decide(d, t, v.esc ? 'Put it back' : 'Dismiss', '', false, lab('/creport', { id: v.id, action: 'dismiss' }));
+                decide(d, t, 'Delete comment', 'no', true, lab('/creport', { id: v.id, action: 'delete' }, rb));
+                decide(d, t, v.esc ? 'Put it back' : 'Dismiss', '', false, lab('/creport', { id: v.id, action: 'dismiss' }, rb));
                 var b = acts(c), pick = banPick();
                 b.appendChild(pick);
                 b.appendChild(sureButton('Delete and ban', 'no', function () {
                     var w = whyAsk('Delete the comment and ban ' + v.author.name);
                     if (w === null) return;
                     var secs = Number(pick.value);
-                    adm('/lab/creport', { id: v.id, action: 'delete', why: w }).then(function () {
+                    adm('/lab/creport', { id: v.id, action: 'delete', why: w, reply: rb.value.trim() }).then(function () {
                         banNow(v.author.name, secs, w).then(function () { gone(t, 'Comment deleted and ' + v.author.name + ' banned.'); }, function (e) { gone(t, 'The comment is deleted, but the ban didn\u2019t work: ' + errText(e)); });
                     }, fail);
                 }));
@@ -1758,9 +1774,10 @@
             subpost: function (v, c, t) {
                 head(c, esc(v.owner.name) + '&rsquo;s subpage', 'On &ldquo;' + esc(v.sub) + '&rdquo; · reported by ' + esc(v.by));
                 quote(c, [v.text]);
+                var rb = replyBox(c);
                 var d = acts(c);
-                if (v.now) decide(d, t, 'Hide', 'no', true, lab('/sreport', { id: v.id, action: 'hide' }));
-                decide(d, t, 'Dismiss', '', false, lab('/sreport', { id: v.id, action: 'dismiss' }));
+                if (v.now) decide(d, t, 'Hide', 'no', true, lab('/sreport', { id: v.id, action: 'hide' }, rb));
+                decide(d, t, 'Dismiss', '', false, lab('/sreport', { id: v.id, action: 'dismiss' }, rb));
             },
             avatar: function (v, c, t) {
                 head(c, esc(v.name), v.had ? 'Replacing their picture' : '');
