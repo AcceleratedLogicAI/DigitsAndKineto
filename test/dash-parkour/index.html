@@ -73,6 +73,9 @@ var dashServerMode = window.dashServerMode || { on: "auto", url: "https://party.
 <script src="audio/dash-audio.js"></script>
 <script src="audio/dash-music.js"></script>
 <script src="audio/dash-sfx.js"></script>
+<!-- Legacy Vision: the original DASH Parkour (v1.5), from the World Map -->
+<script src="legacy/legacy-core.js"></script>
+<script src="legacy/legacy.js"></script>
 <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAOoUlEQVR42s1be2wV15n/nTNz335cv21sY2MSAqXOsjghMWtvlFASaBNFTeRVmtI0qWDZsNCqS6oIrRJEQxJls+w/bROaldqoi+jKFc3m0TZNmwdNDEsEdKEF5NQIN8VpIQ34Cdh35vz2j5m5njueuff64hhGOvK9d8Znzu97f9/5jsAVuggIABKAEICRviEEqFQIra2LcO7c32F09EakUktw8aJAcXEVRkc/QSKhkEgcRFHRq6K//xWYJmjNRQEQV+NFQHQDGgHdXuzkpWlgW9vc86XlX7xUXPo9xuPHGQpNUEoSCB66TkYi+zl37kZomvMeedUAJiADAd91Vw3r61czkXiSRUUHzVDoIoXwgjQJGPZfk4ByfTbs76SmkSUlr5xrayu9YkTwANYybkoJfu1rxafnzF3O0tJHmEj83IxGB6lp9IA2CKRcYJnHMAlMECBjsZ6Xbrk7aa9DzBZojYCecUMIkAxx8eK/YUXFwywvf5Xx+AA13QvYLABw0BinEByNJ16GEJjChJkGPEXMdB28+eZrWFNzH0tLd7Ko6A8MhejRY2UDNmYAsN+YoBC8UJz8ir1ebaZATxVrTQO7umrZ0vIFJpP/xuLi/2MkMu5juD5NwFPUwQSUIeWHA6iL22sXhQKXGaCFAL/xjSQXLryF5eVbmEj8grHYEDXNuwi3Hs88SCEso6fr1tA0S8omVStFgCwq2mDj0AsS8zTozs46NjU9xNLSbsZif2Yo9GnqcfCQkj7EzhyWUbXWEY/3sbs7nEsKhJfrAlAQAmxr+1t8+OFGDA7eDcOogFKux2DCFch86tZW0yzhBoCSEqC1FWhsBCIR4Px54PhxoK8vLakQQkFKiQULOsXx4+8R0IS15qyc1wCAmzaVMJl8luFwyiPWs6XHU7kKkIsXk88/T54+zSnX+Dh54AB5332TaiAlWVOzw7Fh+YG/7rpWMx4/Yhsyx2LPPmgv+LVrydHRScBKkYZBGgZVKsWUYTBF0iCZevllmvX1BgEyHj9gu8RgNXDcGW+44bOMRP6SdidXCrQX/KOPTgJPpSzwDh1Mk77XwIAyGhtJKS+ws7Mxa3RIQGNXVynj8RNXHfh77vEFbgmB9f3ChQvcuXMn165dyy/dfz///emneebcObKvL8VQiKyvf8CWgmA1YHX1s5cNXojMcbnzVFaSn3xiAfdw2rS/9/f3c+nSpbQNc3rMqa3lr48eTfGZZ9QE8AJ0PZgAFz7/+SaGw4MFuTEhLF/sl7VpGn1i/dxD162/W7ZMct/DedM0OTY2xiVLlhAAw+EwdV2npmkMhUIEwOLKSnPg0CGyufnUvq6uWDD3Gxq+ZQMwChJTZ0SjZEUFWVY2FXSutNZLVIA8eHDS2NFtBiyC7Nq1iwDSgN3D+e1fHn/c5KZN5hlgCaT0tQMSIyMroRSn5c+ltPxycTGwbh3w+uvAiRNAby/wwQfA0aPAj34E3HOP5ZeVgpOvZ72EsMhQVwcsWGB9l/62q6enB1JKkFPrH0opCCGw78gRxYULZYWU7RAC8DOE1LRjroguN3ccbn75y2RfH4Muk7Rc07vvUi1Z4i81ftEeQLa2Zro8HwlYv349hRDUdX2KBGiaRiEEl61ebfDVV2lI+VPbDmhTJSCRuNamvszJHSktbj77LLBrFzB/PmAYdgqiABLKNEHThIRldbSODoj334d5553Wc/lIgq5nvtfnam9vB0kIn/uOZLQtXSoRj4NkJ3fsKBEWkzP/gaWl09P5rVstVkxMBFpnkjx06BB3797NX//ylxweGbHuL1+e3SY4+l9fT46N+UqAUopKKQ4PD3PevHlpI6hpWoYRjOg6T/zpT+QPfqAIKLa2dvqmyIzHz9gvVznBt7dbC/Lxyw74I0eO8NZbb80Qybn19fz+D39IfvQRzXjcm735Z3u//72vC3S/6/Dhw2xubp6iAkVFRdzT3W2pzJo1VkhfVbXFNzs0df23OW2Aw7HXX/d1TaZpUinFU6dOsaqqigAopaSmaZRSphf2/T17yMcfp+F2d0Fu8IknfN/lJcLHH3/M7du3c9WqVVyxYgW3bNnCD3p7rWcGB8k5cyzvVlLyLjRtqicwS0v/x5XwBINftMhySR7Ok6Rhu6oHHnggLZJeoySlZHLOHP71jTfIUIgqSAIc6WhsJIeGLAnweadX5fyMMHfutHIaKclweJQrV1ZPCYtZVvaoLY5GVo6sWxcYmJDk2NgY6+rqKITI4HqaCPZvP929m2xtZSqbLXBUbtOmyWwvgAhKKaZSKZqmSdM0mbp0yQI/MEBWVzsENSglWVa22msHZCoW+w2kNJGrlHzddVlvj4yMYHR0FCR9fbMQAlJKfDwxAbS0ZLXwaW/xne8Azz8PhMOTBS/P3EII6LoOCUCaJvRIBHJ4GOjqAs6etblMQikilfqctw4iQ7fddlRp2oD9Y/CuSjSalQBlZWWorKyElNLXNdEOUJrmzwd0PXfUpZTldjdsAJ54wvqsaRbRTNNyv85wng2FrMLIqlXAvn3W81YhxyrcKHU7SYmM4oiUYDK5J9AOOCqwbdukBwiwAY899pjlgiIRCiEIgEKItGtqaW7mWCpF1dlJlU9g5FaTjg7yJz8hL1zwV/r+fvKpp5h265lzKxvLJTY1Nbu25qwPRm3tBtsOpAIJcP/9DlpfPTRNk8PDw1y2bNkU/XcM45tvv02Oj9OorJxejuAGM3++VfnZto3cvp385jfJlSvJRCJX7pGiEGRDw9op7pBz5iygrmf3Ag0NVnCilK9Bcozh0NAQN27cyLq6OgJgSUkJV65cyf3vvWdZ57femn6C5BAh1/9kzz4t5iaTuzM2TggIkroZj/cFxgMOB37846y+WbkIMzg4yGPHjnFgYCDTNd17b6ZkFVIddkri7tJ47rTbwhUOn+TWrWG3CoTsiPB7GZTy883z51s6aJq+EZpDBMOjJub4uAX+nXeC6wezMxQ1LcWmpiWOO5Rpyx+NvmWnniLQIp88Caxfb312rLGPu9M0zfI8pgk1MQEZDkOeOQM8+KBlta/cZUIpHRMTd6STQVdRtJHh8MWsVSFHFR5+eNIYmqalEoYxKRmGkakmJ09aKW4hup/HUABNgIY9VPCzKQK8GEu8BiGn2AHJePxAzrzAIcLy5eTevcx6DQ+Tzz1nRWQzDN4NeDp7hwRoaPpfBtra4u4gRQcAJhLfDrQDQW7pttvI736X7Okhe3utUtaePZZ7amoqrCwWwGUDYMqHwwbAQwDvBfgPAP9oP6OCiKBrZEvLiqkbI42Nt9vgjLyssdfy+gU2hRRGPYBNn/t/BPjfAP8R4CJPzPElF2EC3WFZ2beByWDA2vjr6DiMl14ahmmW2JOJrKGqs2/nGETHKDq/KeVrKAP2J6xw2X6phszKxVkABwG8A+BdAEcBXPDMEYHVbRXJUXkEAFy82JGRixDQIAQYjf4sa3qcT0V3BvR4DOB+gE8DvB1guU90qQHUAUr7u27//Wd7jlSQK7Qk8xNec02VnkEZEojF3salS6tRSLsZmZPLyv6redJPE8Bxm7tvA3gfwIdTCph2L5w9jxnA3vLcEqBAlmFk5Cbdsz6gpqYHo6MCqZQ2A90l6UU6i3dP2g/gAIC3ALwH4ISH6o4qOIBVWlezq9GNfnv/3kdJCcNY7m1cBDdvTjASOZ13qXwa4yzAnwHcDPBGgDEfsdZt0ZY+97INaTdJVgEcdBnSgLVY6l1e/oqXgrodFu/Kyx1mseAE+BHA/wT4lK3HFTn0WEwTtJdwAPiv2T1AZl5QWvo7fwLU1v6T7bdThQYpBHhrAKdmArB3TgBsBHg+ewxAj2Qf8u6YWioWDr8BIcZze5TsfTeXYGVa0nZP+ejxdC+3IX0RQNKeP69W0Wg05N8dRkpGIkcLtQOO+3nBI54zPTSXFL2Qn+hnSkB19Zt+hJJCSoVYbF+GVEynp8le4VcALLa5r88g14U9n2lL2H8BWGe/R8vXQQkBjI8fkAEuAkgkfhWYHuexQAKIAtgFoGSGiOAApz3fQjtmWDP9+QWkJGpqfhPUxw+2tFRT14czoqcCjWEPwAZbVMU0jaC0RV1z/RYH+C2Aw9MTe7f4KxYV9bK7OxzcLEmK8Vi8p+Cw2LO4AYBf9QBxu0Hv0HyIUQlwA8Ben/mn20/MpqYHs0VUOgCMlFc/42qX4+USgQB/C/DrABfkKQENdpr7oh1IuedUhXSUW/uErzn5jwjqHBOAydrav8fZs3uhVN6eJVeY6kySAtAL4BiAUwCGbGur265srq3j8wEUeXIGMf3FWGZDiBBCoX1ob/8C9u4dDsx30nagq6uI4fBfZzIsNgsQ26BCSJ76nkpnqvH4S1y2rCRjYyRr96iUYFnZazOhBkF1vFSWYRYO2kjbLSHIaPQcq6oecfqN8jpSkw6LGxoeKqiLbDZL3ZMt+pk7WuFwHysrn+IttzTYmyH5H6VJV4tvuqmGun7OfpG6ygCrjGJMKEQmEv2srn6Rzc13c/PmhLfsN13LoUMImJWVL15OdjgDgE3fQxiaRkYif2Yy+XMmkxu5cGEbd+yIuVvr7CM+l3VqRIzffHMrw2FjlrrH3YAz1U5qnND0c0Y8/uZQWdU21tV1sKur1NtLaIPWZuTkWLpiXFHxpF3zm5g1PbZacS8xkTjM6urnWFl554HP3FgLITOguc8nzvhxufRJsa1bw2YotG+GOsqV79kiZ+MzFvsDKyp2s6HhIV5//byMvsFMwNpsnQ+0DOIdd9QxmTzjIoJ5WWLttMSFw6dZUvIyGxoe4bx517O7O+xtn5lVwNmIcKmj4zOMx/e6SuDKdbxV+RxvNX3c03kWF7/D2tonuWjR59jVVRSgx/pVcxY4I4AQAkwkvs5IpDdrm4vTW6zrI4xG/5cVFf/Ba6/9Itvbq7MBnk0ui0KIIOwiCdesSWD//hUYHr4LQ0M3gIwiFIrh4sXzqrh4UJK/Qyx2AMnkPnHy5Cn3LhE9Zf4rdez9/wEP4Di+yXW4yAAAAABJRU5ErkJggg==">
 <style>
 html, body {
@@ -26872,6 +26875,14 @@ function program() {
     cost: null,
     owned: false,
     area: "E"
+  }, {
+    // (from beating Legacy Vision: see legacyRewards. Not in the save code)
+    id: 27,
+    name: "Legacy\nDash",
+    mainColor: __p.color(255, 0, 0),
+    cost: null,
+    owned: false,
+    area: "E"
   }
   /*
   { id: 22, name: "Parkour\nMaster\nCostume", mainColor: color(183, 0, 255), cost: null, owned: areaXwith100percentModifiersComplete, area: "S" }
@@ -28208,7 +28219,10 @@ function program() {
       data["skin_" + skins[i].id] = skins[i].owned;
     }
     data.lvlUnlock = lvlUnlock;
-    data.currentSkin = currentSkin;
+    data.currentSkin = currentSkin === 27 ? 0 : currentSkin; // (Legacy Dash: the main site shares this save and hasn't got him)
+    if (typeof legacyWear === "function") {
+      legacyWear(currentSkin === 27);
+    }
     data.vouchers = vouchers;
     data.deaths = deaths; // Bridge export
     data.area2Unlocked = area2Unlocked;
@@ -28266,6 +28280,9 @@ function program() {
     }
     if (data.hasOwnProperty("currentSkin")) {
       currentSkin = data.currentSkin;
+      if (currentSkin === 0 && typeof legacyWear === "function" && legacyWear()) {
+        currentSkin = 27;
+      }
     }
     if (data.hasOwnProperty("vouchers")) {
       vouchers = data.vouchers;
@@ -40322,6 +40339,10 @@ function program() {
         // [HOLIDAY 2026] Santa Dash
         drawSantaDash(this, this.visualW, this.visualH, faceX, faceY, faceYMove);
         break;
+      case 27:
+        // Legacy Dash: the classic sprite
+        drawLegacyDash(this, this.visualW, this.visualH, dashTint);
+        break;
       default:
         // Fallback to base (Skin 0 / Default)
         this.drawBase(this.visualW, this.visualH, __p.color(255, 0, 0), faceX, faceY, faceYMove);
@@ -40493,6 +40514,8 @@ function program() {
         return 32;
       case 26:
         return 60; // [HOLIDAY 2026] (out of a present)
+      case 27:
+        return 60; // (Legacy Dash's particles)
     }
     return 28;
   };
@@ -41090,6 +41113,10 @@ function program() {
     var bump = function () {
       return __p.random(-1.6, 1.6) + a.vx * 0.25;
     };
+    if (sk === 27) {
+      a.len = 1; // (Legacy Dash: just gone)
+      return;
+    }
     if (SKIN_PROP[sk] || sk === 19 || sk === 24) {
       // Dash pops; his hat (crown, helmet...) is knocked up and falls by itself
       if (sk === 25) {
@@ -41326,6 +41353,17 @@ function program() {
           fxSnd(a, "skinPop");
         }
         drawSantaSpawn(a.x, feet, t / a.len);
+        return t < a.len;
+      case 27:
+        // Legacy Dash: he's just there, in a mess of particles
+        __p.pushStyle();
+        skinFxDummy(sk, a.x, a.y, o);
+        __p.strokeWeight(20);
+        for (var lp = 0; lp < 4; lp++) {
+          __p.stroke(0, __p.random(0, 255), __p.random(0, 255), 255 * (1 - t / a.len));
+          __p.point(a.x + __p.random(-60, 60), a.y + __p.random(-60, 60));
+        }
+        __p.popStyle();
         return t < a.len;
       case 1:
         // Classic: a plain cube grows out of thin air
@@ -49698,7 +49736,7 @@ function program() {
   // along the top edge of the title screen, the world map and the other menus (above the buttons)
   var holMenuLights = function holMenuLights() {
     holBadgeSync();
-    if (!holOn() || scene === "game" || scene === "holCut" || cutsceneIs || logoIs) {
+    if (!holOn() || scene === "legacy" || scene === "legacyCut" || scene === "game" || scene === "holCut" || cutsceneIs || logoIs) {
       return;
     }
     var x1 = -widePad - 8,
@@ -52261,6 +52299,26 @@ function program() {
         a2Checkpoint(262, 432, 290);
       }
     };
+    imgs.legacyIcon = {
+      // The Before: the old Dash in front of the old grid
+      w: __p.width,
+      h: __p.height,
+      mImg: function mImg() {
+        __p.background(255);
+        __p.stroke(0, 200, 255);
+        __p.strokeWeight(5);
+        for (var i = -2; i < 12; i++) {
+          __p.line(i * 64 + 70, 0, i * 64 - 70, 600);
+          __p.line(0, i * 64 - 30, 600, i * 80);
+        }
+        __p.noStroke();
+        __p.fill(150);
+        __p.rect(-20, 440, 640, 200);
+        if (window.DashLegacy && window.DashLegacy.drawDash) {
+          window.DashLegacy.drawDash(__p, 170, 180, 260, "right", "norm");
+        }
+      }
+    };
     imgs.a2ChaosIcon = {
       // Chaos: a pile of twelve Dashes in every colour
       w: __p.width,
@@ -52606,6 +52664,408 @@ function program() {
 
   // ]
 
+  // Legacy Vision [
+  // The original DASH Parkour (v1.5) inside the new one: see legacy/legacy.js (its look and
+  // screens) and legacy/legacy-core.js (its levels and physics). /test only for now.
+  // Later it opens after Area X: set LEGACY_FOR_ALL to false.
+  var LEGACY_FOR_ALL = true;
+  var legacyHere = !!window.DashLegacy && !!window.DashLegacyCore;
+  var legacyOpen = function() {
+    return legacyHere && (LEGACY_FOR_ALL || lvlUnlock > 16);
+  };
+  var legacyWho = function() {
+    var file = window.__dashFile || 1;
+    return ach2Who() + (file > 1 ? "-" + file : "");
+  };
+  var legacyWon = function() {
+    try {
+      return window.localStorage.getItem("dashparkour-legacy-won:" + legacyWho()) === "1";
+    } catch (e) {
+      return false;
+    }
+  };
+
+  // wearing Legacy Dash is remembered here, not in the save code
+  var legacyWear = function(on) {
+    var key = "dashparkour-legacy-wear:" + legacyWho();
+    try {
+      if (on !== undefined) {
+        window.localStorage.setItem(key, on ? "1" : "0");
+      }
+      return legacyWon() && window.localStorage.getItem(key) === "1";
+    } catch (e) {
+      return false;
+    }
+  };
+
+  // The badge (kept on this device, apart from the save code)
+  var LEGACY_BADGE = "The Before";
+  var legacyInit0 = initAchievements;
+  initAchievements = function () {
+    legacyInit0();
+    if (!legacyHere) {
+      return;
+    }
+    var at = achievements.length;
+    for (var i = 0; i < achievements.length; i++) {
+      if (achievements[i].class === "Worlds") {
+        at = i + 1;
+      }
+    }
+    achievements.splice(at, 0, {
+      name: LEGACY_BADGE,
+      img: imgs.legacyIcon && imgs.legacyIcon.mImg ? null : imgs.legacyIcon,
+      description: "It was all squares back then.",
+      tutorial: "Beat Area X in Legacy Vision.",
+      rarity: "Legendary",
+      class: "Worlds",
+      locked: !legacyWon()
+    });
+  };
+  // Legacy Dash: yours once the old Area X is beaten
+  var legacyWonFor = null;
+  var legacyRewards = function() {
+    if (!legacyHere) {
+      return;
+    }
+    var won = legacyWon();
+    if (skins[27]) {
+      skins[27].owned = won;
+    }
+    var key = legacyWho() + won;
+    if (legacyWonFor !== key) {
+      legacyWonFor = key;
+      initAchievements();
+      groupBadges();
+    }
+  };
+  var legacyReward = function() {
+    if (legacyWon()) {
+      return;
+    }
+    try {
+      window.localStorage.setItem("dashparkour-legacy-won:" + legacyWho(), "1");
+    } catch (e) {}
+    legacyRewards();
+    sfx("achievement");
+    achToasts.push({ name: LEGACY_BADGE, t: 0 });
+  };
+  var legacySkins0 = holSkinsOwned;
+  holSkinsOwned = function () {
+    legacyRewards();
+    legacySkins0();
+  };
+  // his face snaps to where he's going, like it did
+  var drawLegacyDash = function(pl, w, h, tint) {
+    var vx = pl.vx || 0;
+    var vy = pl.vy || 0;
+    var dir = vx > 0.6 ? "right" : vx < -0.6 ? "left" : "";
+    var up = vy < -1.5 ? "up" : vy > 1.5 ? "down" : "";
+    __p.pushMatrix();
+    __p.scale(w / 40, h / 40);
+    if (window.DashLegacy.drawDash) {
+      window.DashLegacy.drawDash(__p, -20, -40, 40, up && dir ? up + "-" + dir : up || dir || "none", up || pl.hurtFrames > 0 ? "open" : "norm", tint);
+    }
+    __p.popMatrix();
+  };
+
+  // The game itself
+  var legacy = null;
+  var legacyArrive = false;
+  var legacyGame = function() {
+    if (!legacy) {
+      legacy = window.DashLegacy(__p, {
+        saveKey: function() {
+          return "dashparkour-legacy:" + legacyWho();
+        },
+        sfx: function(name, volume) {
+          sfx(name, volume === undefined ? 1 : volume);
+        },
+        key: function(k) {
+          if (typeof MP !== "undefined" && MP.chatOpen) {
+            return false;
+          }
+          if (k === "left") {
+            return isPressed(__p.LEFT) || isPressed("a");
+          }
+          if (k === "right") {
+            return isPressed(__p.RIGHT) || isPressed("d");
+          }
+          if (k === "down") {
+            return isPressed(__p.DOWN) || isPressed("s");
+          }
+          return isPressed(__p.UP) || isPressed("w") || isPressed(" ");
+        },
+        dt: function() {
+          return DT;
+        },
+        touch: function() {
+          return mobileOn();
+        },
+        startAll: function(level, poop) {
+          if (MP.active && MP.isHost) {
+            mpBroadcast({ t: "leggo", id: MP.myId, l: level, p: poop ? 1 : 0 });
+          }
+        },
+        finished: function() {},
+        reward: legacyReward,
+        leave: function() {
+          if (!transitionActive) {
+            transitionActive = true;
+            sceneButtonFrames = 0;
+            sceneToTransition = "Play";
+            worldSubScreenTo = 0;
+          }
+        }
+      });
+    }
+    return legacy;
+  };
+  var legacyPlaying = function() {
+    return scene === "legacy" && !!legacy && legacy.playing();
+  };
+
+  // Your party, in the same old level
+  var LEGACY_DIRS = { none: 1, left: 1, right: 1, up: 1, down: 1, "up-left": 1, "up-right": 1, "down-left": 1, "down-right": 1 };
+  var legacySent = 0;
+  var legacySentOn = false;
+  var legacyParty = function() {
+    if (!MP.active) {
+      legacy.setGhosts([]);
+      return;
+    }
+    var now = Date.now();
+    if (now - legacySent > 60) {
+      var st = legacy.state();
+      if (st || legacySentOn) {
+        legacySent = now;
+        legacySentOn = !!st;
+        mpBroadcast({ t: "leg", id: MP.myId, s: st });
+      }
+    }
+    var list = [];
+    for (var k in MP.players) {
+      var pl = MP.players[k];
+      var L = pl.leg;
+      if (pl.id === MP.myId || !L || now - L.at > 4000) {
+        continue;
+      }
+      var f = dtLerp(0.35);
+      if (L.sx === undefined || __p.dist(L.sx, L.sy, L.x, L.y) > 220) {
+        L.sx = L.x;
+        L.sy = L.y;
+      }
+      L.sx = __p.lerp(L.sx, L.x, f);
+      L.sy = __p.lerp(L.sy, L.y, f);
+      list.push({ level: L.level, poop: L.poop, battle: L.battle, x: L.sx, y: L.sy, dir: L.dir, face: L.face, skin: L.skin, ko: L.ko, name: mpShownName(pl), color: MP_COLORS[mpColorIdx(pl.id) % MP_COLORS.length] });
+    }
+    legacy.setGhosts(list);
+  };
+  var legacyMessage = function(m) {
+    var pl = MP.players[m.id];
+    if (!pl || m.id === MP.myId) {
+      return;
+    }
+    if (m.t === "leggo") {
+      if ((m.id | 0) !== 0) {
+        return; // (only the host picks levels)
+      }
+      var level = m.l | 0;
+      if (level < 1 || level > 16) {
+        return;
+      }
+      if (scene === "legacy" && legacy && legacy.join(level, !!m.p)) {
+        return;
+      }
+      mpToast(mpShownName(pl) + " is playing Legacy Vision" + (scene === "legacy" ? ": you haven't got to that level yet" : ""));
+      return;
+    }
+    var s = m.s;
+    if (!s || typeof s !== "object" || !isFinite(s.x) || !isFinite(s.y)) {
+      pl.leg = null;
+      return;
+    }
+    var L = pl.leg || (pl.leg = {});
+    if (L.level !== (s.l | 0) || L.battle !== !!s.b) {
+      L.sx = undefined;
+    }
+    L.at = Date.now();
+    L.level = s.l | 0;
+    L.poop = !!s.p;
+    L.battle = !!s.b;
+    L.x = __p.constrain(+s.x, -1e5, 1e5);
+    L.y = __p.constrain(+s.y, -1e5, 1e5);
+    L.dir = LEGACY_DIRS.hasOwnProperty(s.d) ? s.d : "none";
+    L.face = s.f === "open" ? "open" : "norm";
+    L.skin = __p.constrain(s.s | 0, 0, 20);
+    L.ko = !!s.k;
+  };
+
+  // Its place on the World Map
+  var legacyHover = 0;
+  var legacyMapCard = function(x, y, w) {
+    if (!legacyHere) {
+      return;
+    }
+    var h = w * 0.36;
+    var open = legacyOpen();
+    var on = open && !transitionActive && !holDropOpen() && worldMouseX > x && worldMouseX < x + w && worldMouseY > y && worldMouseY < y + h;
+    legacyHover = __p.lerp(legacyHover, on ? 1 : 0, dtLerp(0.2));
+    __p.pushStyle();
+    __p.pushMatrix();
+    __p.translate(x + w / 2, y + h / 2);
+    __p.scale((w / 200) * (1 + legacyHover * 0.06));
+    // (square and plain, like the old menus)
+    __p.stroke(0);
+    __p.strokeWeight(5);
+    __p.fill(255);
+    __p.rect(-100, -36, 200, 72);
+    __p.noStroke();
+    __p.fill(255, 0, 0);
+    __p.rect(-32, 6, 122, 5);
+    legacyFont = legacyFont || __p.createFont("sans-serif", 20);
+    __p.textFont(legacyFont, 20);
+    __p.textAlign(__p.LEFT);
+    __p.fill(0);
+    __p.textSize(17);
+    __p.text("Legacy Vision", -32, -2);
+    __p.fill(90);
+    __p.textSize(11);
+    __p.text(open ? "DASH Parkour v1.5" : "Beat Area X first", -32, 25);
+    if (window.DashLegacy.drawDash) {
+      window.DashLegacy.drawDash(__p, -84, -20 - __p.abs(__p.sin(__p.frameCount * 6)) * 12 * legacyHover, 40, on ? "right" : "none", on ? "open" : "norm");
+    }
+    __p.popMatrix();
+    __p.popStyle();
+    if (on) {
+      __p.cursor(__p.HAND);
+      if (__p.mouseIsPressed) {
+        sfx("click");
+        legacyCut = null;
+        transitionActive = true;
+        sceneButtonFrames = 0;
+        sceneToTransition = "legacyCut";
+        worldSubScreenTo = 0;
+      }
+    }
+  };
+  var legacyFont = null;
+
+  // The way in: the Parkour Master opens a portal to The Before
+  var legacyCut = null;
+  var legacyCaption = function(t, a, b, txt) {
+    var o = 255 * __p.constrain(__p.min((t - a) / 20, (b - t) / 20), 0, 1);
+    if (o > 0) {
+      arcAlign(__p.CENTER);
+      arcSize(11);
+      __p.stroke(255, 255, 255, o);
+      arcText(txt, 300, 42);
+      arcAlign(__p.LEFT);
+    }
+  };
+  var legacyCutDraw = function() {
+    var C = legacyCut || (legacyCut = { t: 0, free: false, done: false, bars: 0 });
+    if (!transitionActive) {
+      C.t += DT;
+    }
+    var t = C.t;
+    var L = -widePad - 20;
+    var W = wideW + 40;
+    var floorY = 460;
+    var shake = t > 170 && t < 260 ? (t - 170) / 30 : 0;
+    __p.pushStyle();
+    __p.pushMatrix();
+    __p.translate(__p.random(-shake, shake), __p.random(-shake, shake));
+    worldBackground(-t * 0.5, 0, 4);
+    holCutGround(L, floorY, W, 200);
+
+    // the portal grows out of a spark of Area X
+    var px = 470;
+    var py = 340;
+    var size = 150 * __p.constrain((t - 230) / 60, 0, 1) * __p.constrain((620 - t) / 30, 0, 1);
+    if (size > 1) {
+      areaXPortal(px, py, size, t * 4, "light");
+    }
+    // his power: red sparks run from his hands
+    var mx = 330;
+    var my = 330 + __p.sin(t * 3) * 8;
+    if (t > 170 && t < 290) {
+      for (var i = 0; i < 7; i++) {
+        var u = __p.random(0, 1);
+        __p.stroke(__p.random(170, 255), 0, __p.random(0, 60), 220);
+        __p.strokeWeight(__p.random(3, 9));
+        __p.point(__p.lerp(mx + 40, px, u) + __p.random(-14, 14), __p.lerp(my + 10, py, u) + __p.random(-24, 24));
+      }
+    }
+    // he goes first, then Dash
+    var pmIn = __p.constrain((t - 400) / 70, 0, 1);
+    var dashIn = __p.constrain((t - 500) / 70, 0, 1);
+    if (pmIn < 1) {
+      var pk = 1 - pmIn * pmIn;
+      parkMast(__p.lerp(mx - 45, px, pmIn), __p.lerp(my, py, pmIn), 90 * pk);
+    }
+    if (dashIn < 1) {
+      var walk = __p.constrain(t / 130, 0, 1);
+      var x = __p.lerp(-60 - widePad, 190, walk);
+      var run = __p.constrain((t - 470) / 40, 0, 1);
+      x = __p.lerp(__p.lerp(x, 390, run), px, dashIn);
+      var y = floorY - 20 - __p.sin(dashIn * 180) * 60 - dashIn * (floorY - 20 - py);
+      var dk = 1 - dashIn * dashIn;
+      __p.pushMatrix();
+      __p.translate(x, y);
+      __p.scale(__p.max(0.01, dk));
+      skinFxDummy(currentSkin, 0, 0, { vx: walk < 1 || run > 0 ? 4 : 0, vy: 0 });
+      __p.popMatrix();
+    }
+    __p.popMatrix();
+    if (t > 590) {
+      __p.noStroke();
+      __p.fill(255, 255 * __p.constrain((t - 590) / 40, 0, 1));
+      __p.rect(L, -20, W, 640);
+    }
+    __p.popStyle();
+
+    // bars, words and SKIP like the other cutscenes
+    C.bars = __p.lerp(C.bars, 70, dtLerp(0.2));
+    __p.noStroke();
+    __p.fill(0);
+    __p.rect(L, 600 - C.bars, W, 80);
+    __p.rect(L, C.bars - 90, W, 90);
+    legacyCaption(t, 60, 180, "Back so soon, Dash?");
+    legacyCaption(t, 190, 370, "Let me show you something...");
+    legacyCaption(t, 380, 590, "...from The Before");
+    if (!__p.mouseIsPressed) {
+      C.free = true;
+    }
+    if (size > 1 && !C.snd) {
+      C.snd = true;
+      sfx("vortexBreak", 0.6);
+    }
+    var cf0 = cFrames;
+    cFrames = 0;
+    __p.pushStyle();
+    skipButton(500 + widePad, 545);
+    __p.popStyle();
+    var skip = cFrames >= 10000 && C.free;
+    cFrames = cf0;
+    if ((skip || t > 640) && !C.done && !transitionActive) {
+      C.done = true;
+      legacyArrive = !skip;
+      legacyCut = null;
+      scene = "legacy";
+      legacyGame().enter(legacyArrive);
+      mpSceneChanged();
+    }
+  };
+  var legacyDraw = function() {
+    if (!legacy) {
+      legacyGame().enter(false);
+    }
+    legacyParty();
+    legacy.draw(worldMouseX, worldMouseY, widePad, DT);
+  };
+  //]
+
   // More savecode stuff [
   initAchievements();
   groupBadges();
@@ -52831,6 +53291,14 @@ function program() {
         switch (scene) {
           case "holCut":
             holCutDraw(); // [HOLIDAY 2026] the event's cutscene
+            break;
+          case "legacyCut":
+            uiThemeOff();
+            legacyCutDraw();
+            break;
+          case "legacy":
+            uiThemeOff();
+            legacyDraw();
             break;
           case "title":
             //[
@@ -53330,6 +53798,9 @@ function program() {
                 eventOwned.push(HOL_EVENT_SKINS[eo]);
               }
             }
+            if (legacyHere && skins[27]) {
+              eventOwned.push(27); // (locked until Legacy Vision is beaten)
+            }
             holShopRow = eventOwned.length > 0;
             sections.splice(lastOpen + 2, 0, {
               name: "Events",
@@ -53619,6 +54090,7 @@ function program() {
               var holMS = __p.constrain(44 + widePad * 0.24, 44, 100);
               var holMW = widePad >= 60;
               holEventButton("map", 600 + widePad - 22 - holMS / 2, (holMW ? 162 + holMS * 0.3 : 160) + holMS / 2, holMS, holMW || "under");
+              legacyMapCard(widePad >= 45 ? -widePad + 24 : 8, widePad >= 45 ? 520 : 540, widePad >= 45 ? 170 : 150);
               holEventDrop();
             } else {
               worldBackground(-__p.frameCount / 3, 0, worldSubScreen);
@@ -58276,6 +58748,10 @@ function program() {
       sceneHold = false; // [v1.5] the release of the press that changed the scene
       return;
     }
+    if (scene === "legacy" && legacy) {
+      legacy.click();
+      return;
+    }
     var setX = currentX * wideW / 600; // [WIDE] same page layout as the settings screen
     if (currentPage === "Menu") {
       var i = 0;
@@ -61891,6 +62367,10 @@ function program() {
           sfxAt("launcher", m.x, m.y + lfy, 0.6);
         }
         return;
+      case "leg":
+      case "leggo":
+        legacyMessage(m); // (Legacy Vision)
+        return;
       case "fx":
         // [v1.6] another player's death or spawn (see mpSendFx)
         pl = MP.players[m.id];
@@ -62477,6 +62957,12 @@ function program() {
       // [HOLIDAY 2026] the event's cutscene (its own song once there is one)
       return window.DASH_SONGS && window.DASH_SONGS.holCut ? "holCut" : "title";
     }
+    if (scene === "legacyCut") {
+      return "areaX";
+    }
+    if (scene === "legacy") {
+      return legacy ? legacy.song() : "title";
+    }
     if (scene === "Shop") {
       return "shop";
     }
@@ -62507,7 +62993,10 @@ function program() {
   var dashMusicTick = function dashMusicTick() {
     // [HOLIDAY 2026] the songs' Christmas versions (sleigh bells, celesta, chimes) during the event
     if (window.DashAudio) {
-      window.DashAudio.holiday = holOn() || scene === "holCut";
+      window.DashAudio.holiday = holOn() && scene !== "legacy" || scene === "holCut";
+      if (window.DashAudio.setBad) {
+        window.DashAudio.setBad(scene === "legacy"); // (Legacy Vision: the same songs, badly)
+      }
     }
     window.dashMusic(dashMusicTrack());
     // what the dynamic songs follow
@@ -66770,7 +67259,7 @@ function program() {
     return !!settings.mobileControls;
   };
   var mobileInLevel = function mobileInLevel() {
-    return mobileOn() && scene === "game" && !loading && !cutsceneIs;
+    return mobileOn() && (scene === "game" || legacyPlaying()) && !loading && !cutsceneIs;
   };
   var mobileChatButton = function mobileChatButton() {
     return MP.active && mpChatOn() && !MP.chatOpen;
@@ -66781,7 +67270,7 @@ function program() {
   };
   // the PLAYERS button outside levels (on the map, next to CHAT)
   var mobilePlayersRect = function mobilePlayersRect() {
-    if (!mobileOn() || !mobilePlayersButton() || scene === "game" || scene === "Multiplayer" || loading || cutsceneIs) {
+    if (!mobileOn() || !mobilePlayersButton() || scene === "game" || legacyPlaying() || scene === "Multiplayer" || loading || cutsceneIs) {
       return null;
     }
     return { x: -widePad + (mobileChatRect() ? 104 : 20), y: 548, w: 92, h: 32 };
@@ -66791,7 +67280,10 @@ function program() {
     var L = -widePad,
       R = 600 + widePad;
     var list = [];
-    var moving = !qMenuActive && !levelEnd && !p.gameOver;
+    var moving = scene === "legacy" ? legacy.moving() : !qMenuActive && !levelEnd && !p.gameOver;
+    if (scene === "legacy") {
+      qMenuActive = false;
+    }
     if (moving) {
       list.push({ id: "left", x: L + 70, y: 522, r: 50 });
       list.push({ id: "right", x: L + 184, y: 522, r: 50 });
@@ -67086,7 +67578,11 @@ function program() {
       }
       MOBILE.flash[b.id] = __p.millis();
       if (b.id === "menu") {
-        qMenuActive = !qMenuActive;
+        if (scene === "legacy") {
+          legacy.menu();
+        } else {
+          qMenuActive = !qMenuActive;
+        }
         sfx("click");
         MOBILE.ptr[id] = null;
         mobileSync();
@@ -67357,7 +67853,7 @@ function program() {
     if (!startScreenSkins || startScreenSkinsEv !== paradeEv) {
       startScreenSkinsEv = paradeEv;
       startScreenSkins = skins.filter(function (sk) {
-        return sk.id !== 1 && sk.id !== 22 && (sk.area !== "E" || paradeEv);
+        return sk.id !== 1 && sk.id !== 22 && (sk.area !== "E" || paradeEv && sk.id === 26);
       }).map(function (sk) {
         return sk.id;
       });
@@ -68777,6 +69273,12 @@ function program() {
     }
 
     // Q Key to toggle pause menu
+    if (scene === "legacy") {
+      if (__p.keyCode === 81 || __p.key === 'q' || __p.key === 'Q') {
+        legacy.menu();
+      }
+      return;
+    }
     if (__p.keyCode === 81 || __p.key === 'q' || __p.key === 'Q') {
       qMenuActive = !qMenuActive;
     }
@@ -68857,6 +69359,10 @@ function program() {
     if (typeof MP !== "undefined" && MP.chatOpen) {
       // [v1.7] the chat scrolls back through older messages (3 lines a click of a mouse wheel)
       MP.chatScroll = __p.max(0, (MP.chatScroll || 0) + wheelRows(3));
+      return;
+    }
+    if (scene === "legacy" && legacy) {
+      legacy.scroll(-__p.constrain(__p.mouseScroll, -3, 3));
       return;
     }
     targetY = __p.constrain(targetY + __p.mouseScroll * 20, goalsMinY, 300);

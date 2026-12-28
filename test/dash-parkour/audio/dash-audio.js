@@ -571,7 +571,26 @@
     var musicLevel = gain(1);
     var duck = gain(1);
     var lowcut = filt('highpass', 32, 0.7); var lowshelf = filt('lowshelf', 140, 0.7); lowshelf.gain.value = -2.5;
-    musicIn.connect(lowcut); lowcut.connect(lowshelf); var presence = filt('peaking', 2800, 0.7); presence.gain.value = 2.5; var air = filt('highshelf', 7000, 0.7); air.gain.value = 2;
+    musicIn.connect(lowcut); lowcut.connect(lowshelf);
+    // Legacy Vision: the songs as if from a cheap old speaker (thin, crunchy and wobbly)
+    var badIn = null;
+    E.setBad = function (on) {
+      if (!badIn) {
+        if (!on) return;
+        badIn = filt('highpass', 420, 0.9);
+        var wob = ctx.createDelay(0.1), lfo = ctx.createOscillator(), lfoG = gain(0.0022);
+        wob.delayTime.value = 0.02; lfo.frequency.value = 0.9; lfo.connect(lfoG); lfoG.connect(wob.delayTime); lfo.start();
+        var crush = ctx.createWaveShaper(), curve = new Float32Array(4097);
+        for (var ci = 0; ci < 4097; ci++) curve[ci] = Math.round((ci / 2048 - 1) * 14) / 14; // (about 4 bits)
+        crush.curve = curve;
+        var thin = filt('lowpass', 2300, 1.2);
+        badIn.connect(wob); wob.connect(crush); crush.connect(thin); thin.connect(gain(0.85, lowcut));
+      }
+      if (!!on === !!E.bad) return;
+      E.bad = !!on;
+      musicIn.disconnect();
+      musicIn.connect(on ? badIn : lowcut);
+    }; var presence = filt('peaking', 2800, 0.7); presence.gain.value = 2.5; var air = filt('highshelf', 7000, 0.7); air.gain.value = 2;
     lowshelf.connect(presence); presence.connect(air); air.connect(glue); glue.connect(muffle); muffle.connect(duck); duck.connect(musicLevel); musicLevel.connect(out);
     E.musicIn = musicIn; E.musicLevel = musicLevel; E.muffle = muffle; E.duck = duck;
 
@@ -1084,6 +1103,7 @@
   // a music cue played on top (jingles): optionally silences the song first
   DA.jingle = function (name) { return DA.sfx(name); };
   DA.hit = function (inst, midi, vel, quant) { if (DA.current) DA.current.hit(inst, midi, vel, quant); };
+  DA.setBad = function (on) { if (live.ui && live.ui.setBad) live.ui.setBad(on); };
   DA.setLite = function (on) { DA.lite = !!on; if (live.ui) live.ui.lite = DA.lite; }; // (new notes follow at once)
   DA.contexts = function () { return live; };
 
@@ -1097,6 +1117,7 @@
     var rate = o.rate || 44100;
     var ctx = new OAC(2, Math.ceil(rate * seconds), rate);
     var E = makeEngine(ctx, { offline: true, lite: !!o.lite });
+    if (o.bad) E.setBad(true);
     if (o.solo) E.solo = o.solo;
     var events = [];
     E.onEvent = function (type, info) { events.push({ type: type, info: info }); };
