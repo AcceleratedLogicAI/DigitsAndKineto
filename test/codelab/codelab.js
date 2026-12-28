@@ -1375,7 +1375,7 @@
             pic.innerHTML = window.DKDocIcon(x);
         }
         var tile = open(to, { 'class': cls + (pic ? ' has-pic' : ''), title: x.doc ? 'Read the documentation for ' + x.name : 'Blank: write the documentation for ' + x.name },
-            [pic, el('div', { 'class': 'cl-doctext' }, inner.concat([x.doc ? el('b', { 'class': 'cl-docmark', text: 'Documented' }) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]))]);
+            [pic, el('div', { 'class': 'cl-doctext' }, inner.concat([x.doc ? (x.lib === 'pjs' ? null : el('b', { 'class': 'cl-docmark', text: 'Documented' })) : x.mine === 'pending' ? el('b', { 'class': 'cl-docmark wait', text: 'Waiting for a check' }) : null, x.pending ? el('b', { 'class': 'cl-docmark wait', text: x.pending + ' to check' }) : null]))]);
         // ([2026-12-24] "Write a better one" isn't under every card: it's on the program a card opens)
         return tile;
     }
