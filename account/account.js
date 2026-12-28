@@ -361,12 +361,49 @@ var DKAccountStart = function (V) {
         }
         return el('span', { 'class': 'pic' + (on ? ' on' : ''), text: String(f.name).charAt(0).toUpperCase() });
     }
+    // (a request or a block is only a name: their picture by name, or their first letter)
+    function namePic(n) {
+        var pic = el('img', { 'class': 'pic', alt: '', loading: 'lazy', src: api('avatar?name=' + encodeURIComponent(n)) });
+        pic.addEventListener('error', function () { pic.replaceWith(el('span', { 'class': 'pic', text: String(n).charAt(0).toUpperCase() })); });
+        return pic;
+    }
     function myFriends(box, count, told) {
         var data = null, more = '', err = el('p', { 'class': 'ac-err', role: 'status', 'aria-live': 'polite' });
         function say(t, ok) { err.className = 'ac-err' + (ok ? ' ok' : ''); err.textContent = t || ''; }
         function act(path, name, okText) {
             say('');
             return S.call('/social/' + path, { name: name }).then(function (j) { data = j; told(j); home(); if (okText) say(okText, true); }, function (e) { say(errText(e)); });
+        }
+        // [2026-12-28] Add: type part of a name and pick them from the list
+        function peopleFound(input) {
+            var list = el('div', 'ac-frs'), seq = 0, timer = 0;
+            var has = function (names, n) { return (names || []).some(function (x) { return String(x.name || x).toLowerCase() === n; }); };
+            input.addEventListener('input', function () {
+                var q = input.value.trim(), turn = ++seq;
+                clearTimeout(timer);
+                if (!q) { list.innerHTML = ''; return; }
+                timer = setTimeout(function () {
+                    S.call('/lab/people?q=' + encodeURIComponent(q)).then(function (j) {
+                        if (turn !== seq || !list.isConnected) return;
+                        var mine = String((S.player || {}).name || '').toLowerCase();
+                        var found = (j.people || []).filter(function (p) { return p.name.toLowerCase() !== mine; });
+                        list.innerHTML = '';
+                        if (!found.length) list.appendChild(none('No one by that name.'));
+                        found.forEach(function (p) {
+                            var n = p.name.toLowerCase(), nm = el('a', { href: profileUrl(p.name), 'class': 'fn' }), what;
+                            nm.innerHTML = nameHtml({ name: p.name, role: p.role });
+                            if (has(data.friends, n)) what = el('small', { text: 'Friends' });
+                            else if (has(data.outgoing, n)) what = el('small', { text: 'Request sent' });
+                            else if (has(data.blocked, n)) what = el('small', { text: 'Blocked' });
+                            else if (has(data.incoming, n)) what = btn('Accept', 'small go', function () { act('accept', p.name); });
+                            else what = btn('Add', 'small go', function () { act('request', p.name, 'Friend request sent to ' + p.name + '.'); });
+                            list.appendChild(el('div', 'ac-fr', [friendPic(p), el('span', 'nm-box', [nm, p.display ? el('small', { text: p.display }) : null]), el('span', 'btns', [what])]));
+                        });
+                        if (window.DKNames) window.DKNames.find(list);
+                    }, function (e) { say(errText(e)); });
+                }, 200);
+            });
+            return list;
         }
         function home() {
             stop();
@@ -383,7 +420,7 @@ var DKAccountStart = function (V) {
                 box.appendChild(sub('Friend requests', data.incoming.length));
                 var req = el('div', 'ac-req');
                 data.incoming.forEach(function (n) {
-                    req.appendChild(el('div', 'ac-fr', [el('span', { 'class': 'pic', text: n.charAt(0).toUpperCase() }),
+                    req.appendChild(el('div', 'ac-fr', [namePic(n),
                         el('span', 'nm-box', [el('a', { href: profileUrl(n), text: n }), el('small', { text: 'wants to be friends' })]),
                         el('span', 'btns', [btn('Accept', 'small go', function () { act('accept', n); }), btn('Ignore', 'small', function () { act('decline', n); }), sure('Block', 'small bad', function () { act('block', n); })])]));
                 });
@@ -406,7 +443,7 @@ var DKAccountStart = function (V) {
             if (data.outgoing.length) {
                 box.appendChild(sub('Waiting for an answer', data.outgoing.length));
                 data.outgoing.forEach(function (n) {
-                    box.appendChild(el('div', 'ac-fr', [el('span', { 'class': 'pic', text: n.charAt(0).toUpperCase() }), el('span', 'nm-box', [el('span', { text: n })]),
+                    box.appendChild(el('div', 'ac-fr', [namePic(n), el('span', 'nm-box', [el('span', { text: n })]),
                         el('span', 'btns', [btn('Cancel', 'small', function () { act('cancel', n); })])]));
                 });
             }
@@ -420,7 +457,7 @@ var DKAccountStart = function (V) {
             blockB.setAttribute('aria-expanded', String(more === 'block'));
             box.appendChild(el('div', 'ac-more', [addB, blockB]));
             if (more) {
-                var input = el('input', { type: 'text', placeholder: more === 'add' ? 'Their username' : 'Username to block', 'aria-label': more === 'add' ? 'Username to add' : 'Username to block', maxlength: 20, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
+                var input = el('input', { type: 'text', placeholder: more === 'add' ? 'Search by name' : 'Username to block', 'aria-label': more === 'add' ? 'Username to add' : 'Username to block', maxlength: 20, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' });
                 var go = el('button', { type: 'submit', 'class': 'ac-btn' + (more === 'block' ? ' bad' : ' go'), text: more === 'add' ? 'Send friend request' : 'Block' });
                 box.appendChild(el('form', { 'class': 'ac-addrow', onsubmit: function (e) {
                     e.preventDefault();
@@ -429,10 +466,11 @@ var DKAccountStart = function (V) {
                     var kind = more;
                     act(kind === 'add' ? 'request' : 'block', nme, kind === 'add' ? 'Friend request sent to ' + nme + '.' : nme + ' is blocked.');
                 } }, [input, go]));
+                if (more === 'add') box.appendChild(peopleFound(input));
                 if (more === 'block' && data.blocked.length) {
                     box.appendChild(sub('Blocked', data.blocked.length));
                     data.blocked.forEach(function (nme) {
-                        box.appendChild(el('div', 'ac-fr', [el('span', { 'class': 'pic', text: nme.charAt(0).toUpperCase() }), el('span', 'nm-box', [el('span', { text: nme })]),
+                        box.appendChild(el('div', 'ac-fr', [namePic(nme), el('span', 'nm-box', [el('span', { text: nme })]),
                             el('span', 'btns', [btn('Unblock', 'small', function () { act('unblock', nme); })])]));
                     });
                 }

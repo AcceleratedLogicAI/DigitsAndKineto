@@ -335,8 +335,14 @@
             if (todos.length !== n) drawTop();
         }, function () {});
     }
+    // [2026-12-28] staff: the three dots' "Quick hide" on a program or a comment
+    function staffNow() {
+        var role = signedIn() && ((S.player && S.player.role) || (config.me && config.me.role));
+        return role === 'dev' || role === 'helper';
+    }
     function todoItem(t, picked) {
-        return el('a', { 'class': 'cl-noteitem unread', href: CL + '../admin/?task=' + encodeURIComponent(t.kind + ':' + t.id), target: '_blank', rel: 'noopener', onclick: function () { if (picked) picked(); } }, [
+        var where = t.kind === 'staffchat' ? '?tab=chat' : '?task=' + encodeURIComponent(t.kind + ':' + t.id);
+        return el('a', { 'class': 'cl-noteitem unread', href: CL + '../admin/' + where, target: '_blank', rel: 'noopener', onclick: function () { if (picked) picked(); } }, [
             el('div', { 'class': 'nb' }, [el('div', { 'class': 'h' }, [el('b', { text: 'To do: ' }), t.title]), el('div', { 'class': 'when', text: ago(t.at) })]),
             el('span', { 'class': 'dot', 'aria-label': 'Waiting' })
         ]);
@@ -2208,7 +2214,8 @@
                 head.appendChild(el('div', { 'class': 'cl-by', text: signedIn() ? 'Not saved yet: press Publish to save it to your account.' : 'Not saved yet. Sign in to publish it.' }));
                 return;
             }
-            head.appendChild(el('h1', { 'class': 'cl-title', text: p.title }));
+            var title = el('h1', { 'class': 'cl-title', text: p.title });
+            head.appendChild(staffNow() ? el('div', { 'class': 'cl-titlerow' }, [title, staffDots()]) : title);
             head.appendChild(el('div', { 'class': 'cl-by' }, [
                 avatarLink(p.author, 22), nameLink(p.author), el('span', { text: '· ' + FMT[p.format] + ' · ' + (p.up !== p.at ? 'updated ' + ago(p.up) : ago(p.at)) }),
                 p.hidden ? el('span', { 'class': 'cl-tag warn', text: p.waiting ? 'waiting for a moderator' : p.modHidden ? 'hidden by a moderator' : 'hidden' }) : null
@@ -2677,6 +2684,21 @@
 
         // [2026-12-17] under the program: a big Restart, then Spin-off and Save (the owner's),
         // then the votes, the full tab (p5.js and HTML) and the settings
+        function staffDots() {
+            var dots = iconBtn('more', 'Moderate', function () {
+                popMenu(dots, function (m, close) {
+                    var down = p.modHidden;
+                    m.appendChild(menuItem(down ? 'Show it again' : 'Quick hide', function () {
+                        close();
+                        S.call(down ? '/admin/lab/unhide' : '/admin/lab/qhide', { id: p.id }).then(function (j) {
+                            p.modHidden = !down; p.hidden = !down; p.waiting = false;
+                            toast(j.text); drawHead();
+                        }, function (e) { toast(errText(e), true); });
+                    }, down ? '' : 'bad', down ? 'eye' : 'hide'));
+                });
+            });
+            return dots;
+        }
         function drawActions() {
             toolbar.innerHTML = '';
             var mine = p && p.mine;
@@ -3290,7 +3312,7 @@
             var icons = el('div', { 'class': 'cl-cm-icons' }, [up, score, down]);
             if (!own && signedIn()) icons.appendChild(iconBtn('flag', 'Report this comment', function () { reportComment(c); }, 'flag'));
             // ... : edit and delete (yours), pin (the program's owner, not on a reply)
-            if (own || (data.mine && !isReply)) {
+            if (own || (data.mine && !isReply) || staffNow()) {
                 var more = iconBtn('more', 'More', function () {
                     popMenu(more, function (m, close) {
                         if (own) {
@@ -3311,6 +3333,10 @@
                             close();
                             S.call('/lab/comment/pin', { id: p.id, cid: c.id, pin: !c.pin }).then(load, function (e) { toast(errText(e), true); });
                         }, '', 'pin'));
+                        if (!own && staffNow()) m.appendChild(menuItem('Quick hide', function () {
+                            close();
+                            S.call('/admin/lab/qhide', { id: p.id, cid: c.id }).then(function (j) { toast(j.text); load(); }, function (e) { toast(errText(e), true); });
+                        }, 'bad', 'hide'));
                     });
                 });
                 icons.appendChild(more);

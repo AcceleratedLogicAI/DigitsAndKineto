@@ -726,3 +726,5 @@ button.cl-votes.cl-voteup { min-width: 9.6em; justify-content: center; }
 /* [2026-12-25] profile pictures that are links */
 .cl-avlink { display: inline-flex; flex: none; border-radius: 50%; }
 .cl-avlink:hover .cl-av { filter: brightness(1.15); }
+/* [2026-12-28] staff's three dots beside a program's title */
+.cl-titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }

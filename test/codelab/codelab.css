@@ -755,3 +755,5 @@ button.cl-votes.cl-voteup { min-width: 9.6em; justify-content: center; }
 .cl-checks input { flex: none; width: 20px; height: 20px; accent-color: #1f9d55; }
 .cl-learnblank { min-height: 220px; display: grid; place-items: center; align-content: center; gap: 12px; border: 2px dashed var(--border-strong); border-radius: 12px; color: var(--text-2); }
 .cl-learnvideo { width: 100%; height: 720px; border: 0; }
+/* [2026-12-28] staff's three dots beside a program's title */
+.cl-titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }

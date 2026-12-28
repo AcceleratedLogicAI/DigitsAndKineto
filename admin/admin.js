@@ -225,7 +225,7 @@
         host.appendChild(bar);
         pane = el('div', 'adm-pane');
         host.appendChild(pane);
-        show('tasks');
+        show(qs.get('tab') === 'chat' ? 'chat' : 'tasks');
     }
     function show(name) {
         stopTimers();
@@ -283,7 +283,7 @@
         }
         function poll(first) {
             if (!live()) return;
-            S.call('/admin/chat/poll', { after: last, wait: first ? 0 : 20000 }, 40000).then(function (j) {
+            S.call('/admin/chat/poll', { after: last, wait: first ? 0 : 20000, seen: !document.hidden }, 40000).then(function (j) {
                 err.textContent = '';
                 take(j);
                 poll(false);
@@ -1415,7 +1415,7 @@
                 j.programs.forEach(function (v) {
                     var card = el('div', 'adm-reset' + (v.id === want.labreport ? ' on' : ''));
                     card.appendChild(el('h3', '', esc(v.title) + ' <span class="adm-tag">' + esc(v.state) + '</span> <span class="adm-tag">' + esc(v.reasonText) + '</span>' + (v.now ? (v.now.mod ? ' <span class="adm-tag">' + (v.now.auto ? 'hidden automatically' : 'hidden by a moderator') + '</span>' : v.now.hidden ? ' <span class="adm-tag">hidden by its owner</span>' : '') : ' <span class="adm-tag">deleted</span>')));
-                    card.appendChild(el('p', 'adm-small', 'By <b>' + esc(v.author.name) + '</b> · ' + (v.auto ? 'flagged by Code Lab itself' : 'reported by ' + esc(v.by) + roleText(v.byRole)) + ' ' + esc(when(v.at)) + decided(v)));
+                    card.appendChild(el('p', 'adm-small', 'By <b>' + esc(v.author.name) + '</b> · ' + (v.auto ? 'flagged by Code Lab itself' : (v.quick ? 'quick-hidden by ' : 'reported by ') + esc(v.by) + roleText(v.byRole)) + ' ' + esc(when(v.at)) + decided(v)));
                     if (v.note) card.appendChild(el('p', '', '&ldquo;' + esc(v.note) + '&rdquo;'));
                     if (v.now && v.now.raw && v.now.raw.title) card.appendChild(el('p', 'adm-small', 'Title as typed: ' + esc(v.now.raw.title)));
                     if (v.now && v.now.v !== v.v) card.appendChild(el('p', 'adm-small', 'Saved again since the report (version ' + v.v + ' then, ' + v.now.v + ' now). Show the code is the reported version.'));
@@ -1443,7 +1443,7 @@
                         if (v.now && me.role === 'dev') act.appendChild(sureButton('Delete', 'no', decide('delete'), 2));
                         act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
                     }
-                    if (v.state !== 'open' && v.state !== 'deleted') act.appendChild(sureButton('Undo', '', decide('undo')));
+                    if (v.state !== 'open' && v.state !== 'deleted' && !(v.quick && v.state === 'dismissed')) act.appendChild(sureButton('Undo', '', decide('undo')));
                     if (v.now && v.now.mod) act.appendChild(sureButton('Unhide', '', function () { adm('/lab/unhide', { id: v.pid }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }));
                     card.appendChild(act);
                     card.appendChild(code);
@@ -1459,7 +1459,7 @@
                     (v.hist || []).forEach(function (h) { said.appendChild(el('p', 'adm-small', 'Before an edit: ' + esc(h))); });
                     if (v.now && v.now.text !== v.text) said.appendChild(el('p', 'adm-small', 'Now says: ' + esc(v.now.text)));
                     card.appendChild(said);
-                    card.appendChild(el('p', 'adm-small', 'On &ldquo;' + esc(v.title) + '&rdquo; · reported by ' + esc(v.by) + roleText(v.byRole) + ' ' + esc(when(v.at)) + decided(v)));
+                    card.appendChild(el('p', 'adm-small', 'On &ldquo;' + esc(v.title) + '&rdquo; · ' + (v.quick ? 'quick-hidden by ' : 'reported by ') + esc(v.by) + roleText(v.byRole) + ' ' + esc(when(v.at)) + decided(v)));
                     if (v.note) card.appendChild(el('p', '', '&ldquo;' + esc(v.note) + '&rdquo;'));
                     var act = el('div', 'adm-act');
                     act.appendChild(open(v.pid));
@@ -1467,7 +1467,7 @@
                     if (v.state === 'open') {
                         act.appendChild(sureButton('Delete comment', 'no', decide('delete')));
                         act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
-                    } else act.appendChild(sureButton('Undo', '', decide('undo')));
+                    } else if (!(v.quick && v.state === 'dismissed')) act.appendChild(sureButton('Undo', '', decide('undo')));
                     card.appendChild(act);
                     putCom(v, card);
                 });
@@ -1569,7 +1569,7 @@
 
     // ---------------- [2026-12-26] Tasks: everything waiting, one card at a time ----------------
     var T = { list: [], i: 0, skipped: {} };
-    var KIND = { run: 'Run', program: 'Program report', comment: 'Comment report', subpost: 'Update report', avatar: 'Profile picture', asset: 'File', contest: 'Contest', doc: 'Documentation', reset: 'Password reset', chat: 'Chat report', message: 'Message report', bug: 'Bug report', watch: 'Warning' };
+    var KIND = { staffchat: 'Admin chat', run: 'Run', program: 'Program report', comment: 'Comment report', subpost: 'Update report', avatar: 'Profile picture', asset: 'File', contest: 'Contest', doc: 'Documentation', reset: 'Password reset', chat: 'Chat report', message: 'Message report', bug: 'Bug report', watch: 'Warning' };
     var BANS = [['1 hour', 3600], ['6 hours', 21600], ['1 day', 86400], ['3 days', 259200], ['1 week', 604800], ['1 month', 2592000], ['1 year', 31536000], ['Forever (deletes the account)', 0]];
     function banPick() {
         var s = document.createElement('select');
@@ -1658,6 +1658,11 @@
         }
         var lab = function (path, body) { return function (w) { var b = {}; Object.keys(body).forEach(function (k) { b[k] = body[k]; }); b.why = w; return adm('/lab' + path, b); }; };
         var CARDS = {
+            // [2026-12-28] unread messages: the chat itself deals with it
+            staffchat: function (v, c, t) {
+                c.appendChild(el('p', '', esc(t.title)));
+                c.appendChild(button('Open the chat', '', function () { show('chat'); }));
+            },
             run: function (v, c, t) {
                 var h = el('div', 'adm-runhead-box', '<p class="adm-wait">Getting the run&hellip;</p>');
                 c.appendChild(h);

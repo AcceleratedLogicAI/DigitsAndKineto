@@ -12,8 +12,7 @@
         { id: 'about',     label: 'About Us',      href: 'about/' },
         { id: 'updates',   label: 'Updates',      href: 'updates/' },
         { id: 'leaderboard', label: 'Leaderboard', href: 'leaderboard/', isNew: true },
-        { id: 'account',   label: 'Account',      href: 'account/', isNew: true },
-        { id: 'codelab',   label: 'Code Lab',     href: 'codelab/' } // [2026-12-16]
+        { id: 'account',   label: 'Account',      href: 'account/', isNew: true }
     ];
 
     // The NEW! badges show until Wednesday Dec 9, 2026, 11 pm (US Central time)

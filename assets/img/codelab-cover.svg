@@ -4,9 +4,6 @@
 <g stroke="#fff" stroke-opacity=".08" stroke-width="3">
 <path d="M0 160H800M0 320H800M0 480H800M0 640H800M160 0V800M320 0V800M480 0V800M640 0V800"/>
 </g>
-<circle cx="170" cy="170" r="52" fill="#fd3a40"/>
-<path d="M640 110l60 104H580z" fill="#ffd23f"/>
-<rect x="585" y="590" width="100" height="100" rx="12" fill="#2c8aff" transform="rotate(14 635 640)"/>
 <path d="M505 530l130-130-130-130M295 270L165 400l130 130" fill="none" stroke="#fff" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M440 245L360 555" stroke="#a9a2f7" stroke-width="44" stroke-linecap="round"/>
 </svg>
