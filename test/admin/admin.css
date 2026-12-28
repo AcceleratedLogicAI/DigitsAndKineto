@@ -17,6 +17,9 @@
 .adm-chatform { display: flex; gap: 8px; align-items: flex-end; }
 .adm-chatin { flex: 1; resize: vertical; min-height: 44px; max-height: 160px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(0, 0, 0, .25); color: inherit; padding: 8px 10px; font: inherit; }
 .adm-chaterr { color: #ff8a80; font-size: 13px; min-height: 0; }
+.adm-why { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.adm-why input { flex: 1 1 200px; min-width: 0; font: inherit; font-size: 16px; color: inherit; background: #0a0b12; border: 1.5px solid rgba(255, 255, 255, .22); border-radius: 10px; padding: 8px 12px; }
+.adm-chattyping { color: var(--text-2); font-size: 13px; min-height: 18px; font-style: italic; }
 .adm-page.is-wide { max-width: none; width: min(100%, 1900px); }
 .adm-h1 { margin: 6px 0 14px; font: 400 clamp(30px, 5vw, 44px) var(--font-display); letter-spacing: 0.04em; color: #fff; -webkit-text-stroke: 1.5px #000; text-shadow: -3px 3px 0 var(--dk-red), 3px 3px 0 var(--dk-blue); }
 #adm { margin-top: 8px; }

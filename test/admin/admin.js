@@ -256,8 +256,10 @@
         var send = el('button', 'adm-btn', 'Send');
         send.type = 'submit';
         var err = el('div', 'adm-chaterr');
+        var writing = el('div', 'adm-chattyping'); // [2026-12-28] "Kineto is typing…"
+        writing.setAttribute('aria-live', 'polite');
         form.appendChild(ta); form.appendChild(send);
-        box.appendChild(here); box.appendChild(logEl); box.appendChild(err); box.appendChild(form);
+        box.appendChild(here); box.appendChild(logEl); box.appendChild(writing); box.appendChild(err); box.appendChild(form);
         pane.appendChild(box);
         var last = 0, seen = {}, day = '', alive = true;
         var live = function () { return alive && tab === 'chat' && box.isConnected; };
@@ -273,7 +275,23 @@
             row.appendChild(tx);
             logEl.appendChild(row);
         }
+        // (shown until the next word from the server, or 6 seconds without one)
+        var quiet = 0, told = 0;
+        function typingNow(names) {
+            var others = names.filter(function (n) { return n !== me.name; });
+            clearTimeout(quiet);
+            writing.textContent = others.length ? others.join(', ') + (others.length > 1 ? ' are' : ' is') + ' typing\u2026' : '';
+            if (others.length) quiet = setTimeout(function () { writing.textContent = ''; }, 6000);
+        }
+        // (tells the others I'm writing: at once, then every 3 seconds while I still am)
+        ta.addEventListener('input', function () {
+            var on = !!ta.value.trim();
+            if (on ? Date.now() - told < 3000 : !told) return;
+            told = on ? Date.now() : 0;
+            S.call('/admin/chat/typing', { on: on }).catch(function () {});
+        });
         function take(j) {
+            if (j.typing) typingNow(j.typing);
             var low = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 80;
             (j.messages || []).forEach(add);
             if (j.last > last) last = j.last;
@@ -298,7 +316,7 @@
             if (!t || send.disabled) return;
             send.disabled = true;
             S.call('/admin/chat/send', { text: t }).then(function (j) {
-                send.disabled = false; err.textContent = ''; ta.value = '';
+                send.disabled = false; err.textContent = ''; ta.value = ''; told = 0;
                 take({ messages: [j.message], last: j.message.id, here: null });
                 ta.focus();
             }, function (e) { send.disabled = false; err.textContent = (e && e.error) || 'That didn\u2019t send.'; });
@@ -774,6 +792,31 @@
         if (why !== null) go(secs, why);
     }
     // [2026-12-23] banning, hiding or turning something down: why, which the person is shown. null: cancelled
+    // [2026-12-28] a button that asks why on the page itself: a browser's own pop-up box can be
+    // switched off or closed empty, and then nothing happened ("Hide button not working")
+    function whyButton(label, cls, filled, go) {
+        var form = null;
+        var b = button(label, cls, function () {
+            if (form) { form.remove(); form = null; return; }
+            form = el('form', 'adm-why');
+            var inp = el('input'), ok = el('button', 'adm-btn ' + cls, esc(label) + ': confirm');
+            inp.type = 'text'; inp.maxLength = 300; inp.value = filled || '';
+            inp.placeholder = 'Why? (they will see this)';
+            inp.setAttribute('aria-label', 'Why (they will see this)');
+            ok.type = 'submit';
+            form.appendChild(inp); form.appendChild(ok);
+            form.onsubmit = function (e) {
+                e.preventDefault();
+                var w = inp.value.trim();
+                if (!w) { inp.placeholder = 'Type why first'; inp.focus(); return; }
+                form.remove(); form = null;
+                go(w);
+            };
+            b.parentNode.parentNode.insertBefore(form, b.parentNode.nextSibling);
+            inp.focus();
+        });
+        return b;
+    }
     function whyAsk(what) {
         var w = prompt(what + '\n\nType why (they will see this):', '');
         if (w === null) return null;
@@ -1437,10 +1480,10 @@
                         }, function (e) { note(box, errText(e), true); });
                     }));
                     if (v.now) act.appendChild(open(v.pid));
-                    var decide = function (action) { return function () { var why = (action === 'hide' || action === 'delete') ? whyAsk(action.charAt(0).toUpperCase() + action.slice(1)) : ''; if (why === null) return; adm('/lab/report', { id: v.id, action: action, why: why }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
+                    var decide = function (action) { return function (why) { adm('/lab/report', { id: v.id, action: action, why: typeof why === 'string' ? why : '' }).then(function (k) { note(box, k.text); load(); }, function (e) { note(box, errText(e), true); }); }; };
                     if (v.state === 'open') {
-                        if (v.now) act.appendChild(sureButton('Hide', 'no', decide('hide')));
-                        if (v.now && me.role === 'dev') act.appendChild(sureButton('Delete', 'no', decide('delete'), 2));
+                        if (v.now) act.appendChild(whyButton('Hide', 'no', v.reasonText, decide('hide')));
+                        if (v.now && me.role === 'dev') act.appendChild(whyButton('Delete', 'no', '', decide('delete')));
                         act.appendChild(sureButton('Dismiss', '', decide('dismiss')));
                     }
                     if (v.state !== 'open' && v.state !== 'deleted' && !(v.quick && v.state === 'dismissed')) act.appendChild(sureButton('Undo', '', decide('undo')));
@@ -1649,12 +1692,10 @@
         }
         function link(into, text, href) { var a = el('a', 'adm-btn', text); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; into.appendChild(a); return a; }
         // a decision: label, colour, whether a reason is asked, what it sends
+        // (why: true asks for a reason, and a string is the reason already typed in)
         function decide(a, t, label, cls, why, send, text) {
-            a.appendChild(sureButton(label, cls, function () {
-                var w = why ? whyAsk(label) : '';
-                if (w === null) return;
-                send(w).then(function (k) { gone(t, (k && k.text) || text || 'Done.'); }, fail);
-            }));
+            var go = function (w) { send(w).then(function (k) { gone(t, (k && k.text) || text || 'Done.'); }, fail); };
+            a.appendChild(why ? whyButton(label, cls, why === true ? '' : why, go) : sureButton(label, cls, function () { go(''); }));
         }
         var lab = function (path, body) { return function (w) { var b = {}; Object.keys(body).forEach(function (k) { b[k] = body[k]; }); b.why = w; return adm('/lab' + path, b); }; };
         var CARDS = {
@@ -1683,7 +1724,7 @@
                 }));
                 if (v.now) link(a, 'Open in Code Lab', '../codelab/?p=' + encodeURIComponent(v.pid));
                 var d = acts(c);
-                if (v.now) decide(d, t, 'Hide', 'no', true, lab('/report', { id: v.id, action: 'hide' }));
+                if (v.now) decide(d, t, 'Hide', 'no', v.reasonText || true, lab('/report', { id: v.id, action: 'hide' }));
                 if (v.now && me.role === 'dev') decide(d, t, 'Delete', 'no', true, lab('/report', { id: v.id, action: 'delete' }));
                 decide(d, t, 'Dismiss', '', false, lab('/report', { id: v.id, action: 'dismiss' }));
                 c.appendChild(code);
