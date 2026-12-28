@@ -326,7 +326,8 @@ button { font: inherit; }
 .site-user-btn { appearance: none; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 6px; border: 1.5px solid var(--border-strong); border-radius: 22px; background: #0c0f1a; color: var(--text); font: 700 0.95rem var(--font-head); text-decoration: none; cursor: pointer; white-space: nowrap; position: relative; }
 a.site-user-btn { padding: 0 16px; }
 .site-user-btn:hover { border-color: rgba(255, 255, 255, 0.45); }
-.site-user-av { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--dk-red, #fd3a40), #2c8aff); flex: none; }
+.site-user-av { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, var(--dk-red, #fd3a40), #2c8aff); flex: none; overflow: hidden; }
+.site-user-av img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .site-user-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .site-user-caret { font-size: 0.75rem; opacity: 0.7; }
 .site-user-count { position: absolute; top: -6px; left: 26px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #fd3a40; color: #fff; font: 800 11px/20px var(--font-body); text-align: center; box-shadow: 0 0 0 2px #06070d; }

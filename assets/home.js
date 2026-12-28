@@ -89,12 +89,12 @@
     function renderGrid() {
         var q = (searchEl.value || '').trim().toLowerCase();
         var items;
+        // Every game, the featured one too, then games.js `more`.
+        var all = data.list.concat((window.DK_GAMES && window.DK_GAMES.more) || []);
         if (!q) {
-            // Every game except the featured one.
-            items = data.list.filter(function (g) { return g !== data.featured; });
+            items = all;
         } else {
-            // While searching, include the featured game too.
-            items = data.list.filter(function (g) {
+            items = all.filter(function (g) {
                 return (g.title + ' ' + (g.shortDescription || '')).toLowerCase().indexOf(q) !== -1;
             });
         }

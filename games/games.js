@@ -37,5 +37,9 @@ window.DK_GAMES = {
         'wumpus-hunt',
         'path-of-light',
         'generic',
+    ],
+    // cards after the games in "All games" that aren't games
+    more: [
+        { title: 'DK Code Lab', shortDescription: 'Make your own games and art, and share them', page: 'codelab/', cover: 'assets/img/codelab-cover.svg', color: '#8b7cf6' }
     ]
 };
