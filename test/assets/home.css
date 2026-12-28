@@ -437,3 +437,14 @@ a.game-card.is-upcoming:hover .cover img,
     to { box-shadow: 0 4px 22px rgba(255, 210, 60, 0.75); }
 }
 @media (prefers-reduced-motion: reduce) { .event-tag { animation: none; } }
+
+/* [2026-12-28] the invitation to Code Lab (codelab-invite.js) */
+.cl-invite { width: min(440px, calc(100vw - 32px)); margin: auto; padding: 26px 24px 22px; border: 1.5px solid var(--border-strong); border-radius: 16px; background: #151827; color: var(--text); text-align: center; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6); }
+.cl-invite::backdrop { background: rgba(3, 4, 9, 0.72); }
+.cl-invite img { display: block; margin: 0 auto; width: 96px; height: 96px; border-radius: 18px; }
+.cl-invite h2 { margin: 14px 0 8px; font-family: var(--font-head); font-size: 1.35rem; line-height: 1.3; }
+.cl-invite p { margin: 0 0 18px; line-height: 1.55; }
+.cl-invite .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.cl-invite .row > * { padding: 11px 20px; border-radius: 8px; border: 1.5px solid var(--border-strong); font: 700 1rem var(--font-head); cursor: pointer; text-decoration: none; background: transparent; color: var(--text); }
+.cl-invite .row .go { background: var(--btn-purple); border-color: var(--btn-purple); color: var(--btn-purple-text); }
+.cl-invite .row > *:hover { border-color: #fff; }

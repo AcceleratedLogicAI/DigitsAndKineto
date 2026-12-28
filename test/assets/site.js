@@ -75,6 +75,7 @@
         box.className = 'site-user';
         header.appendChild(box);
         var count = 0, open = false, social = 0; // (social: new messages and friend requests)
+        var noPic = ''; // (the name we asked about and got no picture for)
         var me = function () {
             if (window.DKScores) return window.DKScores.player;
             try { return JSON.parse(saved('dk.scores.me') || 'null'); } catch (e) { return null; }
@@ -112,6 +113,14 @@
                     '<a role="menuitem" href="' + root + 'codelab/?notes=1">Notifications' + (count ? ' <b>' + n + '</b>' : '') + '</a>' +
                     '<a role="menuitem" href="' + root + 'codelab/">Community programs</a></div>' : '');
             box.querySelector('button').addEventListener('click', function () { open = !open; draw(); });
+            // [2026-12-28] your profile picture, over the red and blue circle (which stays if you have none)
+            if (noPic !== p.name) {
+                var img = new Image();
+                img.alt = '';
+                img.onerror = function () { noPic = p.name; img.remove(); };
+                img.src = (saved('dk.scores.api') || API0) + '/api/lab/avatar?name=' + encodeURIComponent(p.name);
+                box.querySelector('.site-user-av').appendChild(img);
+            }
             if (window.DKNames) window.DKNames.find(box);
         }
         document.addEventListener('mousedown', function (e) { if (open && !box.contains(e.target)) { open = false; draw(); } });
