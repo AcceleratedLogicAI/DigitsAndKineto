@@ -1502,7 +1502,8 @@
         document.title = 'Documentation \u00B7 Code Lab';
         root.innerHTML = '';
         root.appendChild(el('h1', { 'class': 'cl-h1', text: 'Documentation' }));
-        root.appendChild(el('p', { 'class': 'cl-lede', text: 'Each entry is explained by a Code Lab program. A blank entry is waiting for you: press it, then \u201CWrite this\u201D, and a moderator checks it before it shows as the docs. Documented already? Open it and press \u201CWrite a better one\u201D.' }));
+        // (every ProcessingJS entry has its program, so it says nothing about blank ones there)
+        root.appendChild(el('p', { 'class': 'cl-lede', text: lib === 'pjs' ? 'Each entry is explained by a Code Lab program. Think you can explain one better? Open it and press \u201CWrite a better one\u201D.' : 'Each entry is explained by a Code Lab program. A blank entry is waiting for you: press it, then \u201CWrite this\u201D, and a moderator checks it before it shows as the docs. Documented already? Open it and press \u201CWrite a better one\u201D.' }));
         var tabs = el('div', { 'class': 'cl-tabs', role: 'tablist' });
         Object.keys(LIBNAME).forEach(function (k) { tabs.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': String(lib === k), 'class': 'cl-tab' + (lib === k ? ' on' : ''), text: LIBNAME[k], onclick: function () { go('?docs=1&lib=' + k); } })); });
         root.appendChild(tabs);
