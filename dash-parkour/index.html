@@ -21082,10 +21082,12 @@ SOFTWARE.
             })();
             index = pjsInstanceCount++; // Make sure the correct Processing.js library is loaded
             pjsLoaded = new Promise(function (resolve, reject) {
-              var pjsURL = 'https://cdn.jsdelivr.net/gh/Khan/processing-js@master/processing.js';
+              var pjsURL = 'https://cdn.jsdelivr.net/gh/Khan/processing-js@66bec3a3ae88262fcb8e420f7fa581b46f91a052/processing.js';
               if (typeof window.Processing !== "function" && !document.querySelector("script[src='".concat(pjsURL, "']"))) {
                 var _script = document.createElement("script");
                 _script.src = pjsURL;
+                _script.integrity = 'sha384-gkk5RaKyQtWWS2S+ah8PGkae9sNWv6m44NOk8uxAXp/D8JGwiY1Uo013jz7ejLnF';
+                _script.crossOrigin = 'anonymous';
                 _script.type = "text/javascript";
                 _script.onload = function () {
                   console.log("Processing.js library loaded from URL " + pjsURL);

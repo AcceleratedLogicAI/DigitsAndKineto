@@ -19,6 +19,9 @@
         var CL_PROFILE = /^\/(?:test\/)?profile\/[^\/]+\/?$/.test(location.pathname) || CL_LAB; // (/test/profile/NAME too: the test copy of the site links its names there)
         // [2026-12-27] a profile's own pages: /profile/NAME/programs and /profile/NAME/chat (and under /test)
         if (/^\/(?:test\/)?profile\/[^\/]+\/(?:programs|chat)\/?$/.test(location.pathname)) CL_PROFILE = true;
+        // [2026-12-27] a profile never runs a program, so only the site's own scripts run on one (test copy first;
+        // Code Lab's program pages can't have this rule: a program's frame would get it too)
+        if (CL_BASE && CL_PROFILE && !CL_LAB) document.write('<meta http-equiv="Content-Security-Policy" content="script-src \'self\' https://digitsandkineto.com; worker-src \'self\' blob:; object-src \'none\'; base-uri \'self\'">');
         if (CL_PROFILE) {
             try { document.documentElement.setAttribute('data-theme', localStorage.getItem('dk-codelab-theme') === 'light' ? 'light' : 'dark'); } catch (e) {}
             document.write('<link rel="icon" type="image/svg+xml" href="' + CL_BASE + '/codelab/icon.svg">' +
@@ -44,22 +47,6 @@
     </main>
     <footer id="cl-foot"></footer>
 
-    <script>
-        if (CL_PROFILE) {
-            if (CL_BASE) document.write('<script src="/test/assets/test-gate.js"><\/script>');
-            document.write('<script src="' + CL_BASE + '/assets/dk-scores.js"><\/script><script src="' + CL_BASE + '/assets/dk-names.js"><\/script>' +
-                '<script src="' + CL_BASE + '/codelab/program-store.js"><\/script><script src="' + CL_BASE + '/codelab/codelab.js"><\/script>');
-        } else {
-            // (not a profile: the page isn't here; the studio's header)
-            var h = document.getElementById('cl-top');
-            h.removeAttribute('id');
-            h.removeAttribute('class');
-            h.setAttribute('data-site-header', '');
-            h.setAttribute('data-site-root', '/');
-            document.getElementById('cl').innerHTML = '<h1 style="font-family:var(--font-display);letter-spacing:.03em;font-weight:400;font-size:clamp(34px,6vw,56px);margin:24px 0 8px">Not found</h1>' +
-                '<p style="color:var(--text-2)">There\u2019s no page at this address. <a href="/" style="color:var(--btn-purple-light);font-weight:700">Go to the home page</a></p>';
-            document.write('<script src="/assets/site.js"><\/script>');
-        }
-    </script>
+    <script src="/assets/route-404.js"></script>
 </body>
 </html>
