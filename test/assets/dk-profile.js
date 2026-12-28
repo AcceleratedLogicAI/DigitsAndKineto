@@ -134,7 +134,7 @@
     function status(p) {
         style();
         return el('div', { 'class': 'pf pf-status' }, [
-            el('span', {}, [el('i', { 'class': 'pf-dot' + (p.online ? ' on' : '') }), p.online ? 'Online' : 'Last online ' + ago(p.last)]),
+            el('span', {}, [el('i', { 'class': 'pf-dot' + (p.online ? ' on' : '') }), p.status === 'hidden' ? 'Not showing' : p.online ? 'Online' : 'Last online ' + ago(p.last)]),
             el('span', { text: 'Joined ' + day(p.joined) })
         ]);
     }

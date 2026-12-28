@@ -6,6 +6,8 @@
        and Sign out; on someone else's Add friend (or where that stands) and Report
      then four parts that open and close: Friends and Stats open, Code Lab and
        Privacy & Notifications closed (Privacy only on your own)
+     [2026-12-28] "Show when I'm online" off (Privacy): everyone sees "Not showing".
+     Code Lab's profiles show no friend things and no online status: only Report.
    ./          your own account. Signed out: log in or create an account.
    ./?u=NAME   someone else's profile, when you came from the site.
    What anyone may see is decided by the server (assets/dk-profile.js has the
@@ -202,8 +204,19 @@ var DKAccountStart = function (V) {
         var avBox = el('span', { 'class': 'ac-av', text: String(acct.name).charAt(0).toUpperCase() });
         var nameH = nameEl('h2', '', { name: acct.name, role: acct.role, dev: acct.dev });
         var bio = el('div');
+        // online, last online, or "Not showing" (the owner turned it off). [2026-12-28] none in Code Lab
+        var onBox = V ? null : el('span');
+        function drawStatus() {
+            if (!onBox) return;
+            var hid = acct.status === 'hidden' || !!(acct.mine && acct.mine.showOnline === false);
+            onBox.innerHTML = '';
+            onBox.appendChild(el('i', { 'class': 'ac-dot' + (hid ? ' off' : acct.online ? ' on' : '') }));
+            onBox.appendChild(document.createTextNode(hid ? 'Not showing' : acct.online ? 'Online' : 'Last online ' + P.ago(acct.last)));
+            onBox.title = hid ? (mine ? 'You turned off Show when I’m online (Privacy & Notifications)' : acct.name + ' doesn’t show when they’re online') : '';
+        }
+        drawStatus();
         var who = el('div', 'ac-who', [nameH, el('p', { 'class': 'ac-user', text: '@' + acct.name }),
-            el('div', { 'class': 'ac-status' }, [el('span', {}, [el('i', { 'class': 'ac-dot' + (acct.online ? ' on' : '') }), acct.online ? 'Online' : 'Last online ' + P.ago(acct.last)]), el('span', { text: 'Joined ' + P.day(acct.joined) })]),
+            el('div', { 'class': 'ac-status' }, [onBox, el('span', { text: 'Joined ' + P.day(acct.joined) })]),
             bio]);
         var acts = el('div', 'ac-acts');
         head.appendChild(avBox);
@@ -231,7 +244,8 @@ var DKAccountStart = function (V) {
             pen.setAttribute('aria-label', 'Edit profile');
             acts.appendChild(el('div', 'row', [pen, btn('Account settings', '', function () { settingsBox().open(); }, 'gear')]));
             acts.appendChild(btn('Sign out', 'small out', function () { S.signOut(); draw(); }, 'out'));
-        } else if (signed) friendActs(acts, acct.name, head);
+        } else if (signed && V) reportOnly(acts, acct.name, head); // (no friend things in Code Lab)
+        else if (signed) friendActs(acts, acct.name, head);
         if (window.DKNames) window.DKNames.find(head);
 
         // ---------------- the four parts ----------------
@@ -248,10 +262,10 @@ var DKAccountStart = function (V) {
             host.appendChild(st.sec);
             host.appendChild(cl.sec);
             if (mine) { pv = part('privacy', 'PRIVACY & NOTIFICATIONS', false); host.appendChild(pv.sec); }
-            if (mine) myFriends(fr.body, count, function (j) { social = j; if (pv) privacy(pv.body, acct, social); });
+            if (mine) myFriends(fr.body, count, function (j) { social = j; if (pv) privacy(pv.body, acct, social, drawStatus); });
             else theirFriends(fr.body, acct.name, signed);
             stats(st.body, acct, mine);
-            if (pv) privacy(pv.body, acct, null);
+            if (pv) privacy(pv.body, acct, null, drawStatus);
         }
 
         function loadLab() {
@@ -309,7 +323,14 @@ var DKAccountStart = function (V) {
         }
         load();
     }
-    // report just this person's profile (staff look at it): the same as before, from dk-friends.js
+    // [2026-12-28] Code Lab's profiles: Report only (friends and blocking are on the Account page)
+    function reportOnly(box, name, head) {
+        var rep = el('div', 'ac-report-box');
+        head.appendChild(rep);
+        box.appendChild(el('div', 'row', [btn('Report profile', 'small quiet', function () { report(rep, name, null); }, 'flag')]));
+    }
+    // report just this person's profile (staff look at it): the same as before, from dk-friends.js.
+    // act null (Code Lab): no Block button in it
     function report(box, name, act) {
         if (box.firstChild) { box.innerHTML = ''; return; }
         S.call('/social/me').then(function (d) {
@@ -320,8 +341,8 @@ var DKAccountStart = function (V) {
                 go.disabled = true;
                 S.call('/social/report', { name: name, profile: true, reason: why.value }).then(function () {
                     box.innerHTML = '';
-                    box.appendChild(el('div', 'ac-report', [el('p', { text: 'Thanks. Digits and Kineto will look at this profile. Reporting never bans anyone by itself. You can also block this account. If you’re in danger, tell an adult you trust now.' }),
-                        el('div', 'row', [sure('Block ' + name, 'small bad', function () { act('block'); box.innerHTML = ''; }), btn('Close', 'small', function () { box.innerHTML = ''; })])]));
+                    box.appendChild(el('div', 'ac-report', [el('p', { text: 'Thanks. Digits and Kineto will look at this profile. Reporting never bans anyone by itself.' + (act ? ' You can also block this account.' : '') + ' If you’re in danger, tell an adult you trust now.' }),
+                        el('div', 'row', [act ? sure('Block ' + name, 'small bad', function () { act('block'); box.innerHTML = ''; }) : null, btn('Close', 'small', function () { box.innerHTML = ''; })])]));
                 }, function (e) { go.disabled = false; err.textContent = errText(e); });
             });
             box.appendChild(el('div', 'ac-report', [el('p', { text: 'Report ' + name + '’s profile: what they show about themselves (their name, picture, words or programs).' }),
@@ -377,7 +398,7 @@ var DKAccountStart = function (V) {
                 var nm = el('a', { href: profileUrl(f.name), 'class': 'fn' });
                 nm.innerHTML = nameHtml({ name: f.name, role: f.role });
                 list.appendChild(el('div', 'ac-fr', [friendPic(f),
-                    el('span', 'nm-box', [nm, f.online ? el('small', { 'class': 'on', text: 'Online' }) : f.last ? el('small', { text: 'Last online ' + P.ago(f.last) }) : null]),
+                    el('span', 'nm-box', [nm, f.online ? el('small', { 'class': 'on', text: 'Online' }) : f.hideOn ? el('small', { text: 'Not showing' }) : f.last ? el('small', { text: 'Last online ' + P.ago(f.last) }) : null]),
                     el('span', 'btns', [el('a', { 'class': 'ac-btn small', href: profileUrl(f.name), text: 'View profile' }), sure('Remove', 'small bad', function () { act('remove', f.name); })])]));
             });
             box.appendChild(list);
@@ -619,7 +640,7 @@ var DKAccountStart = function (V) {
     }
 
     // ---------------- Privacy & Notifications (your own) ----------------
-    function privacy(box, acct, social) {
+    function privacy(box, acct, social, shown) {
         box.innerHTML = '';
         var note = el('p', { 'class': 'ac-err ok', role: 'status' });
         function tick(text, small, on, send, disabled) {
@@ -637,6 +658,9 @@ var DKAccountStart = function (V) {
         function soc(k) { return function (v) { var b = {}; b[k] = v; return S.call('/social/settings', b).then(function (j) { if (social && j.settings) social.settings = j.settings; }); }; }
         var ss = social ? social.settings : null;
         box.appendChild(tick('Hide my profile from the public', 'Friends can still see it.', acct.mine['private'], prof('private')));
+        // [2026-12-28] off: "Not showing" instead of online or last online, for everyone (friends too)
+        box.appendChild(tick('Show when I’m online', 'Off: everyone, friends too, sees “Not showing” instead of Online or Last online.', acct.mine.showOnline !== false,
+            function (v) { return prof('showOnline')(v).then(function () { if (shown) shown(); }); }));
         box.appendChild(tick('Notifications for friend requests', 'And game invites from friends, as pop-ups on the site.', acct.mine.notify, prof('notify')));
         box.appendChild(tick('Allow friend requests', 'Off: nobody can send you one.', ss ? ss.requests : true, soc('requests'), !ss));
         box.appendChild(tick('Show my friends list on my profile', '', ss ? ss.showFriends : false, soc('showFriends'), !ss));
