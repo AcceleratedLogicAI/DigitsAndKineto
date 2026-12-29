@@ -299,6 +299,9 @@
     }
     function show(j) {
         var live = {};
+        // [2026-12-28] none on Code Lab's pages (window.DKNoFriendNotes): friends are the Account page's.
+        // Notices from the team still show.
+        if (window.DKNoFriendNotes) j = { requests: [], invites: [], notices: j.notices };
         j.requests.forEach(function (n) {
             var k = 'r:' + n;
             live[k] = 1;
