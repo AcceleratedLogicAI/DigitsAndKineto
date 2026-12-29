@@ -538,6 +538,7 @@ a.cl-doc:hover { border-color: var(--accent); }
 .cl-noteitem { position: relative; }
 .cl-noteitem .nb { flex: 1; min-width: 0; }
 .cl-noteitem .x { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cl-noteitem.full .x { display: block; overflow-wrap: anywhere; }
 .cl-noteitem.unread { background: var(--note-unread); }
 .cl-notelist .cl-noteitem.unread { background: var(--note-unread); }
 .cl-notelist .cl-noteitem.unread:hover { background: var(--note-unread-hover); }

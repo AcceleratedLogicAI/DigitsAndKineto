@@ -3439,7 +3439,7 @@
         return [from + ' replied in a thread you’re in'].concat(on);
     }
     function noteHref(n) {
-        return n.kind === 'contest' ? CL + '?contest=' + n.con : n.kind === 'docs' && !n.pid ? CL + '?docs=1' : n.kind === 'av' || (n.kind === 'mod' && !n.pid) ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
+        return n.kind === 'contest' ? CL + '?contest=' + n.con : n.kind === 'docs' && !n.pid ? CL + '?docs=1' : n.kind === 'mod' && !n.pid ? null : n.kind === 'av' ? profileUrl(config.me ? config.me.name : '') : n.kind === 'sub' ? (n.pid ? CL + '?p=' + n.pid + '#updates' : profileUrl(n.owner) + '#sub') : CL + '?p=' + n.pid + (n.cid ? '#c-' + n.cid : '');
     }
     // [2026-12-17] the notifications into box, 20 at a time, the next ones as the end comes into
     // view (scroller: what scrolls, null for the page). Not clicked yet: darker, with a dot.
@@ -3466,7 +3466,8 @@
         function item(n) {
             var href = noteHref(n);
             // ([2026-12-18] a new tab, so the page you were on stays as it was)
-            var a = el('a', { 'class': 'cl-noteitem' + (n.unread ? ' unread' : ''), href: href, target: '_blank', rel: 'noopener', onclick: function (e) {
+            // [2026-12-28] a message from the team or about your docs shows in full; one with nowhere to go isn't a link
+            var a = el(href ? 'a' : 'div', { 'class': 'cl-noteitem' + (n.unread ? ' unread' : '') + (n.kind === 'mod' || n.kind === 'docs' ? ' full' : ''), href: href, target: href ? '_blank' : null, rel: href ? 'noopener' : null, onclick: function (e) {
                 // [2026-12-20] one that points at the program or contest you are on stays on this page (a comment is scrolled to), no new tab
                 try {
                     var u = new URL(href, location.href), cur = qs(), key = u.searchParams.get('p') ? 'p' : u.searchParams.get('contest') ? 'contest' : '';
@@ -3476,7 +3477,7 @@
                     }
                 } catch (x) {}
                 if (n.unread) { n.unread = false; a.classList.remove('unread'); S.call('/lab/notes/read', { id: n.id }).catch(function () {}); }
-                if (picked) picked();
+                if (picked && href) picked();
             } }, [
                 avatar(n.from, 36),
                 el('div', { 'class': 'nb' }, [el('div', { 'class': 'h' }, noteText(n)), n.text ? el('div', { 'class': 'x', text: n.text }) : null, el('div', { 'class': 'when', text: ago(n.at) })]),
