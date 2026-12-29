@@ -76,6 +76,8 @@
 <body>
 <canvas id="game" tabindex="0"></canvas>
 <script src="../assets/touch-controls.js"></script>
+<script src="vr.js"></script>
+<script src="gfx.js"></script>
 <script>
 (function () {
 'use strict';
@@ -610,6 +612,10 @@ function texToCanvas(t) {
   new Uint32Array(id.data.buffer).set(t.px); g.putImageData(id, 0, 0); return c;
 }
 var portalCanvas = texToCanvas(TEX[3]);
+// [2026-12-25] graphics settings (gfx.js): the sharper textures; Pathetic keeps the originals
+var TEX_OLD = TEX.slice(), HD = MM2HD(TEX);
+TEX[1] = HD[1]; TEX[2] = HD[2]; TEX[3] = HD[3]; portalCanvas = texToCanvas(TEX[3]);
+var GFX_NAMES = ['Pathetic', 'Sad', 'Low', 'Normal'];
 
 /* =====================================================================
    LARRY — original v1.1 design (drawn with code, no outside artwork)
@@ -919,6 +925,87 @@ function txt(s, x, y, size, color, align, weight, base) {
 }
 
 /* =====================================================================
+   [2026-12-24] THE CARPET AND THE NIGHT SKY (also used by vr.js)
+   ===================================================================== */
+// the carpet: an old hotel sort of pattern that almost looks like it's looking at you
+function carpet() {
+  var c = document.createElement('canvas'); c.width = c.height = 256;
+  var g = c.getContext('2d');
+  g.fillStyle = '#3a0d18'; g.fillRect(0, 0, 256, 256);
+  function diamond(x, y, r, col) { g.fillStyle = col; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill(); }
+  function eye(x, y) {
+    g.fillStyle = '#b5651d'; g.beginPath(); g.ellipse(x, y, 30, 15, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1d3b36'; g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#d9b03c'; g.fillRect(x - 2, y - 9, 4, 18);
+  }
+  [[64, 64], [192, 192]].forEach(function (p) { diamond(p[0], p[1], 62, '#1d3b36'); diamond(p[0], p[1], 46, '#5a1424'); eye(p[0], p[1]); });
+  [[192, 64], [64, 192]].forEach(function (p) { diamond(p[0], p[1], 62, '#8a3a16'); diamond(p[0], p[1], 46, '#3a0d18'); diamond(p[0], p[1], 28, '#d9b03c'); diamond(p[0], p[1], 14, '#1d3b36'); });
+  g.strokeStyle = '#d9b03c'; g.lineWidth = 5;
+  for (var k = 0; k <= 256; k += 128) {       // zigzags between the shapes
+    g.beginPath(); for (var x = 0; x <= 256; x += 16) g.lineTo(x, k + (x / 16 % 2 ? 7 : -7)); g.stroke();
+    g.beginPath(); for (var y = 0; y <= 256; y += 16) g.lineTo(k + (y / 16 % 2 ? 7 : -7), y); g.stroke();
+  }
+  var d = g.getImageData(0, 0, 256, 256), px = d.data;     // the fibres
+  for (var i = 0; i < px.length; i += 4) { var f = 0.88 + Math.random() * 0.22; px[i] *= f; px[i + 1] *= f; px[i + 2] *= f; }
+  g.putImageData(d, 0, 0);
+  g.fillStyle = 'rgba(40,14,24,0.86)'; g.fillRect(0, 0, 256, 256);     // the pattern sinks back into the dark red
+  return c;
+}
+// for the sky: soft tileable clouds in red, the odd star in green
+function noise() {
+  var N = 256, c = document.createElement('canvas'); c.width = c.height = N;
+  var g = c.getContext('2d'), d = g.createImageData(N, N), sum = new Float32Array(N * N);
+  for (var o = 0, cells = 4, amp = 0.53; o < 5; o++, cells *= 2, amp *= 0.5) {
+    var r = []; for (var k = 0; k < cells * cells; k++) r.push(Math.random());
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var fx = x / N * cells, fy = y / N * cells, x0 = fx | 0, y0 = fy | 0, x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+      var u = fx - x0, v = fy - y0; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+      var a = r[y0 * cells + x0] + (r[y0 * cells + x1] - r[y0 * cells + x0]) * u;
+      var b = r[y1 * cells + x0] + (r[y1 * cells + x1] - r[y1 * cells + x0]) * u;
+      sum[y * N + x] += (a + (b - a) * v) * amp;
+    }
+  }
+  for (var i = 0; i < N * N; i++) { d.data[i * 4] = sum[i] * 255; d.data[i * 4 + 1] = Math.random() < 0.004 ? 120 + Math.random() * 135 : 0; d.data[i * 4 + 3] = 255; }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+var CARPET = carpet(), NOISE = noise();
+// the carpet at 256, 128, 64, 32 and 16 pixels, so far-off floor doesn't sparkle
+var CARPET_MIPS = [256, 128, 64, 32, 16].map(function (n) {
+  var c = makeCanvas(n, n), g = c.getContext('2d');
+  g.drawImage(CARPET, 0, 0, n, n);
+  return { n: n, px: new Uint32Array(g.getImageData(0, 0, n, n).data.buffer) };
+});
+// the sky all the way round, painted once: SKY_W across 360 degrees, SKY_H up to a slope of SKY_TOP
+var SKY_W = 1024, SKY_H = 384, SKY_TOP = 3.5;
+var SKY = (function () {
+  var src = NOISE.getContext('2d').getImageData(0, 0, 256, 256).data, out = new Uint32Array(SKY_W * SKY_H);
+  function tex(u, v, ch) {        // smooth, repeating
+    var x = (u - Math.floor(u)) * 256, y = (v - Math.floor(v)) * 256, x0 = x | 0, y0 = y | 0, x1 = (x0 + 1) & 255, y1 = (y0 + 1) & 255;
+    x -= x0; y -= y0;
+    var p = src[(y0 * 256 + x0) * 4 + ch], q = src[(y0 * 256 + x1) * 4 + ch], r = src[(y1 * 256 + x0) * 4 + ch], w = src[(y1 * 256 + x1) * 4 + ch];
+    return ((p + (q - p) * x) * (1 - y) + (r + (w - r) * x) * y) / 255;
+  }
+  var ml = Math.sqrt(0.45 * 0.45 + 0.62 * 0.62 + 0.64 * 0.64), mx = 0.45 / ml, my = 0.62 / ml, mz = -0.64 / ml;
+  for (var j = 0; j < SKY_H; j++) for (var i = 0; i < SKY_W; i++) {
+    var az = i / SKY_W * TAU, t = (j + 0.5) / SKY_H * SKY_TOP, len = Math.sqrt(1 + t * t);
+    var dx = Math.cos(az) / len, up = t / len, dz = Math.sin(az) / len;
+    var qx = dx / (up + 0.22), qz = dz / (up + 0.22);
+    var cloud = sstep(0.40, 0.68, tex(qx * 0.26, qz * 0.26, 0) * 0.65 + tex(qx * 0.63, qz * 0.63, 0) * 0.35);
+    var h = sstep(0, 0.6, up), r = lerp(0.13, 0.008, h), g = lerp(0.035, 0.012, h), b = lerp(0.07, 0.035, h);
+    var star = src[((Math.floor(qz * 0.75 * 256) & 255) * 256 + (Math.floor(qx * 0.75 * 256) & 255)) * 4 + 1] / 255 * (1 - cloud) * sstep(0.12, 0.4, up);
+    r += 0.75 * star; g += 0.78 * star; b += 0.9 * star;
+    var m = dx * mx + up * my + dz * mz, mm = Math.max(m, 0);
+    var halo = Math.pow(mm, 60), disc = sstep(0.9975, 0.998, m), face = 0.75 + 0.35 * tex(dx * 3, up * 3, 0);
+    r = lerp(r + 0.22 * halo, 0.8 * face, disc); g = lerp(g + 0.17 * halo, 0.77 * face, disc); b = lerp(b + 0.14 * halo, 0.62 * face, disc);
+    var lit = Math.pow(mm, 5), c = cloud * 0.85;
+    r = lerp(r, lerp(0.085, 0.34, lit), c); g = lerp(g, lerp(0.045, 0.22, lit), c); b = lerp(b, lerp(0.085, 0.24, lit), c);
+    out[j * SKY_W + i] = (0xff000000 | (Math.min(255, b * 255) << 16) | (Math.min(255, g * 255) << 8) | Math.min(255, r * 255)) >>> 0;
+  }
+  return out;
+})();
+
+/* =====================================================================
    WORLD / MAZE GENERATION
    Cell values: 0 = open, 1 = wall1, 2 = wall2, 3 = exit portal
    ===================================================================== */
@@ -1114,7 +1201,7 @@ Larry.prototype.update = function (dt, w, P) {
   var mx = 0, my = 0;
   if (tx !== null) {
     var ddx = tx - this.x, ddy = ty - this.y, dd = Math.sqrt(ddx * ddx + ddy * ddy);
-    if (dd > 0.001) { var st = Math.min(this.speed * dt, dd); mx = ddx / dd * st; my = ddy / dd * st; }
+    if (dd > 0.001) { var st = Math.min(this.speed * (VR.on ? VR.slow : 1) * dt, dd); mx = ddx / dd * st; my = ddy / dd * st; }
   }
   var nx = this.x + mx, ny = this.y + my;
   var canX = !w.solid(nx, this.y), canY = !w.solid(this.x, ny);
@@ -1140,13 +1227,40 @@ function renderWorld(w, view, larrys) {
   var dirX = Math.cos(a), dirY = Math.sin(a), plen = (RW / 2) / F, plX = -dirY * plen, plY = dirX * plen;
   var fogD = CFG.fogDist, x, y, i;
 
-  // ---- floor & ceiling (one color per row) ----
-  for (y = 0; y < RH; y++) {
-    var dy = y + 0.5 - hz, d = (F * 0.5) / Math.abs(dy);
-    var n = clamp(d / fogD, 0, 1), shade = clamp(0.8 - Math.pow(n, CFG.floorFogPow), 0, 1), col;
-    if (dy > 0) col = 0xff000000 | ((shade * 10) << 16) | ((shade * 40) << 8) | (shade * 80);
-    else col = 0xff000000 | ((shade * 80) << 16) | ((shade * 20) << 8) | (shade * 20);
-    u32.fill(col >>> 0, y * RW, y * RW + RW);
+  // ---- night sky (above the horizon) ----
+  var hzRow = clamp(Math.ceil(hz - 0.5), 0, RH), plain = gfx === 0;
+  if (plain) {       // one colour per row
+    for (y = 0; y < RH; y++) {
+      var dy = y + 0.5 - hz, shade = clamp(0.8 - Math.pow(clamp((F * 0.5) / Math.abs(dy) / fogD, 0, 1), CFG.floorFogPow), 0, 1);
+      u32.fill((dy > 0 ? 0xff000000 | ((shade * 10) << 16) | ((shade * 40) << 8) | (shade * 80) : 0xff000000 | ((shade * 80) << 16) | ((shade * 20) << 8) | (shade * 20)) >>> 0, y * RW, y * RW + RW);
+    }
+  }
+  var drift = T * 0.0016;
+  for (x = 0; x < RW && !plain; x++) {
+    var tn = (2 * (x + 0.5) / RW - 1) * plen;
+    var turn = (a + Math.atan(tn)) / TAU + drift;
+    var su = ((turn - Math.floor(turn)) * SKY_W) | 0;
+    var kv = SKY_H / SKY_TOP / Math.sqrt(1 + tn * tn) / F;     // screen rows -> sky rows
+    for (y = 0, i = x; y < hzRow; y++, i += RW) {
+      var sv = ((hz - y - 0.5) * kv) | 0;
+      u32[i] = SKY[(sv < SKY_H ? sv : SKY_H - 1) * SKY_W + su];
+    }
+  }
+  // ---- carpet (below it): one repeat of the pattern to a tile ----
+  for (y = hzRow; y < RH && !plain; y++) {
+    var d = (F * 0.5) / Math.max(y + 0.5 - hz, 0.01);
+    var fi = (clamp(1.05 - Math.pow(clamp(d / 9, 0, 1), 0.6), 0, 1) * 256) | 0;
+    var lv = 0, span = 256 * d / F;
+    while (lv < 4 && span > 1.5) { span /= 2; lv++; }
+    var mip = CARPET_MIPS[lv], cp = mip.px, n = mip.n, mask = n - 1;
+    var fx = (px + d * (dirX - plX)) * n, fy = (py + d * (dirY - plY)) * n;
+    var sx = 2 * d * plX / RW * n, sy = 2 * d * plY / RW * n;
+    fx += sx / 2; fy += sy / 2;
+    var o2 = y * RW;
+    for (x = 0; x < RW; x++, fx += sx, fy += sy) {
+      var cc = cp[(Math.floor(fy) & mask) * n + (Math.floor(fx) & mask)];
+      u32[o2 + x] = 0xff000000 | ((((cc >> 16) & 255) * fi >> 8) << 16) | ((((cc >> 8) & 255) * fi >> 8) << 8) | ((cc & 255) * fi >> 8);
+    }
   }
 
   // ---- walls ----
@@ -1177,7 +1291,9 @@ function renderWorld(w, view, larrys) {
     var bi = (bright * 256) | 0, o = y0 * RW + x;
     if (bi <= 0) { for (y = y0; y < y1; y++, o += RW) u32[o] = 0xff000000; continue; }
     var wx = side === 0 ? py + perp * rdy : px + perp * rdx; wx -= Math.floor(wx);
-    var tex = TEX[cell] || TEX[1], tp = tex.px, tw = tex.w, th = tex.h;
+    var tex = (plain ? TEX_OLD : TEX)[cell] || TEX[1];
+    while (tex.mip && tex.h > lh * 1.5) tex = tex.mip;
+    var tp = tex.px, tw = tex.w, th = tex.h;
     var step = th / lh, tpos = (y0 - top) * step;
     if (cell === 3) {     // swirling portal
       var u0 = (wx - 0.5) / breathe;
@@ -1248,11 +1364,14 @@ var renderMs = 0, qTimer = 0;
 function freshFx() { return { roll: 0, zoom: 1, shake: 0, gray: 0, tint: 0, tr: 0, tg: 0, tb: 0, ghost: 0, gx: 0, gy: 0, smooth: false, white: 0, lids: 0 }; }
 // Render a world and put it on screen with camera effects
 function present(w, view, larrys, fx) {
-  var t0 = performance.now();
-  renderWorld(w, view, larrys);
-  postFx(fx.gray, fx.tint, fx.tr, fx.tg, fx.tb);
-  bctx.putImageData(img, 0, 0);
-  renderMs = renderMs * 0.95 + (performance.now() - t0) * 0.05;
+  var pic = gfx >= 2 ? GL3D.render(w, view, larrys, fx, cv.width, cv.height, gfx === 3, T) : null;
+  if (!pic) {
+    var t0 = performance.now();
+    renderWorld(w, view, larrys);
+    postFx(fx.gray, fx.tint, fx.tr, fx.tg, fx.tb);
+    bctx.putImageData(img, 0, 0);
+    renderMs = renderMs * 0.95 + (performance.now() - t0) * 0.05;
+  }
   scr();
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   ctx.save();
@@ -1260,9 +1379,9 @@ function present(w, view, larrys, fx) {
   var cover = Math.abs(Math.cos(fx.roll)) + Math.abs(Math.sin(fx.roll)) * Math.max(W / H, H / W);
   var sc = fx.zoom * cover * (1 + 2.2 * (fx.shake + Math.abs(fx.gx)) / Math.min(W, H));
   ctx.translate(W / 2 + sx, H / 2 + sy); ctx.rotate(fx.roll); ctx.scale(sc, sc);
-  ctx.imageSmoothingEnabled = !!fx.smooth;
-  ctx.drawImage(buf, -W / 2, -H / 2, W, H);
-  if (fx.ghost > 0.01) { ctx.globalAlpha = fx.ghost * 0.45; ctx.drawImage(buf, -W / 2 + fx.gx, -H / 2 + fx.gy, W, H); ctx.globalAlpha = 1; }
+  ctx.imageSmoothingEnabled = !!(pic || fx.smooth);
+  ctx.drawImage(pic || buf, -W / 2, -H / 2, W, H);
+  if (fx.ghost > 0.01) { ctx.globalAlpha = fx.ghost * 0.45; ctx.drawImage(pic || buf, -W / 2 + fx.gx, -H / 2 + fx.gy, W, H); ctx.globalAlpha = 1; }
   ctx.restore();
   ctx.imageSmoothingEnabled = true;
 }
@@ -1272,6 +1391,18 @@ function adaptQuality(dt) {        // keeps the frame rate up on slow devices
   qTimer = 0;
   if (renderMs > 9 && quality > QMIN) { quality = Math.max(QMIN, quality * 0.85); setupBuffer(); }
   else if (renderMs < 3.5 && quality < QMAX) { quality = Math.min(QMAX, quality * 1.08); setupBuffer(); }
+}
+var gfx = parseInt(store.get('mm2_gfx', '3'), 10); if (!(gfx >= 0 && gfx <= 3)) gfx = 3;
+var GL3D = MM2GL({ CFG: CFG, TEX: TEX, LARRY_FRAMES: LARRY_FRAMES, CARPET: CARPET, NOISE: NOISE });
+function nextGfx() { gfx = (gfx + 1) % 4; store.set('mm2_gfx', String(gfx)); DKAudio.sfx('click'); }
+function gfxHit(px, py) { return px > 8 && px < 186 && py > 38 && py < 72; }
+function drawGfxButton(a) {
+  if (a <= 0.01) return;
+  scr(); ctx.save(); ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(10,16,28,0.8)'; rrect(ctx, 8, 38, 178, 34, 8); ctx.fill();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(140,200,255,0.75)'; ctx.stroke();
+  txt('Graphics: ' + GFX_NAMES[gfx], 97, 56, 14, '#fff', 'center', 'bold');
+  ctx.restore();
 }
 function drawLids(L) {             // eyelids for the wake-up effect (L = 0 open .. 1 closed)
   if (L <= 0.002) return;
@@ -1288,12 +1419,13 @@ function drawWhite(a, col) { if (a <= 0.002) return; scr(); ctx.fillStyle = col 
    INPUT
    ===================================================================== */
 var keys = {};
+var VR = { on: false, fwd: 0, str: 0, slow: 0.65 };   // set by vr.js while you're in the headset
 var pointer = { x: -1, y: -1, inside: false, down: false };
 var locked = false, lockFailed = false, wantLock = false;
 var drag = { id: null, sx: 0, sy: 0, lx: 0, ly: 0, moved: false };
 
 function requestLock() {
-  if (isTouch || lockFailed || !cv.requestPointerLock) return;
+  if (VR.on || isTouch || lockFailed || !cv.requestPointerLock) return;
   wantLock = true;
   try { var r = cv.requestPointerLock(); if (r && r.catch) r.catch(function () {}); } catch (e) {}
 }
@@ -1405,7 +1537,7 @@ var world = null;
 var fadeBlack = 1;                     // screen fade from black (start of game / back to menu)
 function setScene(s) { scene = s; st = 0; }
 // [2026-12-08] playtime (in a maze, not paused), deaths and mazes entered, for the leaderboard's stats
-var mzPlay = window.DKScores && DKScores.playtime ? DKScores.playtime('maze', function () { return scene === 'game' && !game.paused; }) : null;
+var mzPlay = window.DKScores && DKScores.playtime ? DKScores.playtime('maze', function () { return !VR.on && scene === 'game' && !game.paused; }) : null;
 
 // Title screen world (same layout as KA)
 var titleWorld = worldFromText([
@@ -1472,6 +1604,7 @@ function drawTitle() {
   scr(); txt('v1.1', W - 10, H - 12, 11, 'rgba(255,255,255,0.35)', 'right');
   if (isTouch && H > W) txt('Tip: turn your phone sideways for a wider view', W / 2, UY + 600 * U + 22, 12, 'rgba(255,255,255,0.5)');
   drawFsButton(a);
+  drawGfxButton(a);
 }
 
 /* ------------------- INTRO (Play -> camera pan -> wake) ------------------- */
@@ -1533,7 +1666,7 @@ function pauseBtnHit(px, py) { var r = pauseBtnRect(); return isTouch && px > r.
 
 // data: the level as the leaderboard server made it (else it's made here, and doesn't count)
 function loadLevel(lv, data) {
-  if (mzPlay) mzPlay.count('mazes');
+  if (mzPlay && !VR.on) mzPlay.count('mazes');
   if (data) { world = worldFromServer(data); level = data.level; simRand = seededRand(data.seed); }
   else { level = lv; world = generateLevel(lv); simRand = Math.random; MZ.on = false; }
   P.x = world.spawn.x; P.y = world.spawn.y; P.a = world.spawn.a; P.pitch = 0; P.vx = P.vy = 0;
@@ -1554,11 +1687,11 @@ function startGame(fromIntro) {
   loadLevel(1, mzTake());
   setScene('game');
   game.wake = 0; game.wakeWhite = true; setFreeze(3.0); game.paused = false; game.toast = 0; game.freezeInput = 0;
-  if (!isTouch && !locked && !lockFailed) pauseGame();
+  if (!VR.on && !isTouch && !locked && !lockFailed) pauseGame();
 }
 function pauseGame() { game.paused = true; if (window.DKTouch) DKTouch.reset(); keys = {}; }
 function resumeGame() {
-  if (isTouch || lockFailed || locked) { game.paused = false; return; }
+  if (VR.on || isTouch || lockFailed || locked) { game.paused = false; return; }
   requestLock();   // unpauses in the pointerlockchange handler once the mouse is locked
 }
 function wakeFx(fx, wt) {
@@ -1619,12 +1752,13 @@ function gameTick(dt) {
     if (keys.ArrowLeft) turn -= 1;
     if (keys.ArrowRight) turn += 1;
     if (isTouch) { fwd -= DKTouch.move.y; str += DKTouch.move.x; }
+    if (VR.on) { fwd += VR.fwd; str += VR.str; }
   }
   P.a += turn * CFG.turnSpeed * dt;
   var ca = Math.cos(P.a), sa = Math.sin(P.a);
   var mx = ca * fwd - sa * str, my = sa * fwd + ca * str, ml = Math.sqrt(mx * mx + my * my);
   if (ml > 1) { mx /= ml; my /= ml; }
-  var spd = CFG.playerSpeed * (game.wake < 2.4 ? lerp(0.3, 1, sstep(1.0, 2.4, game.wake)) : 1);
+  var spd = CFG.playerSpeed * (VR.on ? VR.slow : 1) * (game.wake < 2.4 ? lerp(0.3, 1, sstep(1.0, 2.4, game.wake)) : 1);
   var k = 1 - Math.exp(-dt * 16);
   P.vx += (mx * spd - P.vx) * k; P.vy += (my * spd - P.vy) * k;
   var r = CFG.playerRadius, ox = P.x, oy = P.y;
@@ -1716,6 +1850,7 @@ function drawPause() {
   btnResume.draw(); btnMenuP.draw(); btnMusicP.draw(); btnSfxP.draw();
   txt('Level ' + level, 300, 300, 14, 'rgba(255,255,255,0.6)');
   mzNameLine('pause', 580, 1);
+  drawGfxButton(1);
 }
 function drawMiniMap(w) {
   scr(); var s = Math.min(240, Math.min(W, H) * 0.4) / Math.max(w.w, w.h);
@@ -1751,7 +1886,7 @@ function mzAsk(path, body, timeout) {
 }
 // a new game, asked for when Play is pressed (the intro takes long enough) or at a death (for Try Again)
 function mzPrefetch() {
-  if (!mzReady()) return;
+  if (VR.on || !mzReady()) return;
   var f = MZ.prefetch;
   if (f && (f.state === 'pending' || (f.state === 'ok' && T - f.at < 3600))) return;
   MZ.prefetch = mzAsk('/maze/start', {}, 6000);
@@ -1761,6 +1896,8 @@ function mzSettled() { var f = MZ.prefetch; return !f || f.state !== 'pending' |
 function mzTake() {
   var f = MZ.prefetch;
   MZ.prefetch = null; MZ.on = false; MZ.run = ''; MZ.token = ''; MZ.note = ''; MZ.counted = false;
+  MZ.vr = false;
+  if (VR.on) { mzVR(); return null; }
   if (!mzReady()) return null;
   if (!f || f.state !== 'ok') { MZ.note = "Offline: this game won't go on the leaderboard"; return null; }
   MZ.on = true; MZ.run = f.j.run; MZ.token = f.j.token;
@@ -1777,6 +1914,8 @@ function drawWait() {
   if (mzSettled() || T - mzAfterT > 6) { var f = mzAfter; mzAfter = null; if (f) f(); }
 }
 function mzStop(note) { MZ.on = false; MZ.note = note; }
+// [2026-12-24] a game played in VR (even partly) is just for fun: it never goes to the server
+function mzVR() { MZ.vr = true; MZ.wait = null; mzStop("VR games don't go on the leaderboard"); }
 // the exit: send this level's steps (gzipped where the browser can)
 function mzPack(bytes) {
   function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -1973,23 +2112,72 @@ function drawComplete(dt) {
     }
     if (t >= 0.85) {
       setScene('game'); game.wake = 99; setFreeze(0.25); game.toast = 0; game.paused = false;
-      if (!isTouch && !locked && !lockFailed) pauseGame();
+      if (!VR.on && !isTouch && !locked && !lockFailed) pauseGame();
     }
   }
 }
 
 /* ------------------------------- DEATH ------------------------------ */
+// [2026-12-24] the jumpscare: eyes in the dark, then he is on you, then into his mouth
+var SCARE = 1.9, HIT = 0.4, BITE = 1.4;
+function drawScare(t) {
+  var S = Math.min(W, H), R, sh, i;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  if (t < HIT) {                      // two eyes, a long way off. One blink.
+    if (t > 0.24 && t < 0.29) return;
+    var near = 0.5 + 0.5 * t / HIT, gap = S * 0.035 * near;
+    [-1, 1].forEach(function (side) {
+      var x = W / 2 + side * gap, y = H * 0.46, r = S * 0.022 * near * (side < 0 ? 1 : 0.7);
+      var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, '#fffbe0'); g.addColorStop(0.35, '#ffb000'); g.addColorStop(1, 'rgba(255,60,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    });
+    return;
+  }
+  var u = t - HIT, bite = clamp((t - BITE) / (SCARE - BITE), 0, 1);
+  var zoom = 0.25 + 0.95 * easeOutBack(clamp(u / 0.14, 0, 1)) + (u > 0.5 ? 0.45 : 0) + u * 0.12 + bite * bite * bite * 7;
+  R = S * 0.46 * zoom;
+  sh = S * 0.035 * (1 - 0.5 * clamp(u, 0, 1)) * (1 - bite);
+  var m = clamp(u / 0.1, 0, 1) * (bite ? 1 : 0.75 + 0.25 * Math.sin(t * 34));
+  // the dive goes to his mouth: it ends up in the middle of the screen
+  var cx = W / 2 + rnd(-sh, sh), cy = H / 2 + R * 0.05 - bite * R * 0.47 + rnd(-sh, sh);
+  var tilt = (u > 0.5 ? 0.13 : -0.07) * (1 - bite) + rnd(-0.02, 0.02);
+  // Larry is drawn once into a scratch canvas, then copied in (copying the screen
+  // canvas onto itself made the browser snapshot the whole screen every time)
+  var jc = jumpCanvas(), jx = jc.getContext('2d');
+  jx.setTransform(1, 0, 0, 1, 0, 0); jx.clearRect(0, 0, jc.width, jc.height);
+  jx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  jx.translate(cx, cy); jx.rotate(tilt);
+  drawLarry(jx, 0, 0, R, { mouth: m, lookX: rnd(-0.15, 0.15), lookY: rnd(-0.1, 0.1) });
+  ctx.drawImage(jc, 0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';       // he shudders: faint doubles to each side
+  ctx.globalAlpha = 0.22 * (1 - bite);
+  var off = S * 0.03 * (0.5 + Math.random());
+  ctx.drawImage(jc, -off, 0, W, H); ctx.drawImage(jc, off, 0, W, H);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  if (Math.random() < 0.35) {                     // torn slices
+    for (i = 0; i < 3; i++) {
+      var sy = Math.random() * H, hh = rnd(6, 30);
+      ctx.drawImage(jc, 0, sy * DPR, jc.width, hh * DPR, rnd(-50, 50), sy, W, hh);
+    }
+  }
+  var v = ctx.createRadialGradient(W / 2, H / 2, S * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
+  v.addColorStop(0, 'rgba(120,0,0,0)'); v.addColorStop(1, 'rgba(120,0,0,0.75)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  if (u < 0.16) drawWhite(0.8 * (1 - u / 0.16), '#fff');     // one flash, as he arrives
+  drawWhite(sstep(0.65, 1, bite), '#000');
+}
 var death = { reached: 1, newBest: false, dust: [], glitch: 0 };
 var btnRetry = new Button('Try Again', 190, 458, 220, 48);
 var btnMenuD = new Button('Main Menu', 190, 516, 220, 44, { secondary: true, size: 18 });
 function startDeath() {
   setScene('dead');
-  if (mzPlay) mzPlay.count('deaths');
+  if (mzPlay && !VR.on) mzPlay.count('deaths');
   MZ.counted = MZ.on;
   MZ.on = false;
   mzPrefetch();
-  death.reached = level; death.newBest = level > best;
-  if (level > best) { best = level; store.set('mazeman2_best', String(best)); if (mzSync) mzSync.changed(); }
+  death.reached = level; death.newBest = !MZ.vr && level > best;
+  if (death.newBest) { best = level; store.set('mazeman2_best', String(best)); if (mzSync) mzSync.changed(); }
   death.dust = []; death.unlocked = false;
 }
 var jumpCv = null;
@@ -2007,36 +2195,12 @@ function drawDeath(dt) {
   var t = st;
   btnRetry.update(dt); btnMenuD.update(dt);
   scr();
-  if (t < 1.6) {
-    // ---- jumpscare ----
-    var flick = Math.random() * 50;
-    ctx.fillStyle = 'rgb(' + Math.round(flick * 1.3) + ',' + Math.round(flick * 0.5) + ',' + Math.round(flick * 0.5) + ')'; ctx.fillRect(0, 0, W, H);
-    var sh = 30 * (1 - t / 1.6 * 0.6);
-    var lunge = 0.7 + 0.4 * easeOutBack(t / 0.22) + (t > 1.25 ? Math.pow((t - 1.25) / 0.35, 2) * 2.5 : 0);
-    var R = Math.min(W, H) * 0.42 * lunge;
-    // Larry is drawn once into a scratch canvas, then copied in. The glitch slices
-    // come from that copy too: copying the screen canvas onto itself (as before)
-    // made the browser snapshot the whole screen 4 times a frame, which tanked the
-    // frame rate during the attack.
-    var jc = jumpCanvas(), jx = jc.getContext('2d');
-    jx.setTransform(1, 0, 0, 1, 0, 0); jx.clearRect(0, 0, jc.width, jc.height);
-    jx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    drawLarry(jx, W / 2 + rnd(-sh, sh), H / 2 + rnd(-sh, sh) + R * 0.05, R, { mouth: clamp(t / 0.2, 0, 1) * (0.85 + 0.15 * Math.sin(t * 40)), lookX: rnd(-0.3, 0.3), lookY: rnd(-0.2, 0.2) });
-    ctx.drawImage(jc, 0, 0, W, H);
-    // glitch slices
-    if (Math.random() < 0.6) {
-      for (var i = 0; i < 4; i++) {
-        var sy = Math.random() * H, sh2 = rnd(8, 40), off = rnd(-40, 40);
-        ctx.fillRect(0, sy, W, sh2); // (the flicker colour, under the shifted slice)
-        ctx.drawImage(jc, 0, sy * DPR, jc.width, sh2 * DPR, off, sy, W, sh2);
-      }
-    }
-    ctx.fillStyle = 'rgba(255,0,0,' + (Math.random() < 0.25 ? 0.25 : 0) + ')'; ctx.fillRect(0, 0, W, H);
-    drawWhite(sstep(1.3, 1.6, t), '#000');
+  if (t < SCARE) {
+    drawScare(t);
     return;
   }
   // ---- skull + results ----
-  var ts = t - 1.6;
+  var ts = t - SCARE;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   var drop = easeOutCubic(ts / 0.45), impact = ts > 0.45 ? Math.max(0, 1 - (ts - 0.45) / 0.8) : 0;
   if (ts > 0.45 && !death.dust.length) {
@@ -2232,6 +2396,7 @@ function onPress(px, py, u) {
   if (scene === 'title') {
     if (fsHit(px, py)) { toggleFullscreen(); return; }
     if (st < 0.3) return;
+    if (gfxHit(px, py)) { nextGfx(); return; }
     if (btnPlay.hit(u)) { btnPlay.press(); startIntro(); return; }
     if (mzHit('title', u)) { mzOpenBox(); return; }
     if (btnHow.hit(u)) { btnHow.press(); setScene('howto'); howto.page = 0; howto.pos = 0; return; }
@@ -2242,6 +2407,7 @@ function onPress(px, py, u) {
     if (howto.btnPlay.hit(u)) { howto.btnPlay.press(); startIntro(); return; }
   } else if (scene === 'game') {
     if (game.paused) {
+      if (gfxHit(px, py)) { nextGfx(); return; }
       if (btnResume.hit(u)) { btnResume.press(); resumeGame(); return; }
       if (btnMenuP.hit(u)) { btnMenuP.press(); toMenu(); return; }
       if (btnMusicP.hit(u)) { btnMusicP.press(); DKAudio.toggleMusic(); return; }
@@ -2262,6 +2428,7 @@ function onPress(px, py, u) {
   }
 }
 function onKey(code) {
+  if (code === 'KeyG' && (scene === 'title' || (scene === 'game' && game.paused))) { nextGfx(); return; }
   if (scene === 'title' && st > 0.3 && (code === 'Enter' || code === 'Space')) startIntro();
   else if (scene === 'howto') {
     if (code === 'ArrowRight' || code === 'KeyD') howto.go(1);
@@ -2269,7 +2436,7 @@ function onKey(code) {
     else if (code === 'Space' || code === 'Enter') { if (howto.page === howto.n - 1) startIntro(); else howto.go(1); }
     else if (code === 'Escape') { setScene('title'); st = 0.3; }
   } else if (scene === 'complete' && (code === 'Space' || code === 'Enter')) completeContinue();
-  else if (scene === 'dead' && st > 3.7) {
+  else if (scene === 'dead' && st > SCARE + 2.1) {
     if (code === 'Space' || code === 'Enter') retry(); else if (code === 'Escape') toMenu();
   } else if (scene === 'game') {
     if (code === 'KeyP' || (code === 'Escape' && (isTouch || lockFailed || !locked))) { if (game.paused) resumeGame(); else pauseGame(); }
@@ -2315,12 +2482,13 @@ function soundWatch() {
   if (scene === 'title' || scene === 'howto') DKAudio.music('maze-title');
   else if (scene === 'game' || scene === 'intro') DKAudio.music('maze-game');
   else if (scene === 'dead') {
-    // Larry's face fills the screen roaring, he lunges (the death sting), then the skull slams down and cracks
+    // eyes and a whisper in the dark, he is on you roaring, bites, then the skull slams down and cracks
     if (enter) DKAudio.music(null);
-    if (at(0)) DKAudio.sfx('bigroar');
-    if (at(1.25)) DKAudio.sfx('jumpscare', 0.8);
-    if (at(1.6 + 0.45)) DKAudio.sfx('skullslam');
-    if (at(1.6 + 0.55)) DKAudio.sfx('larry-chitter', 0.6);
+    if (at(0)) DKAudio.sfx('larry-whisper', 0.5);
+    if (at(HIT)) DKAudio.sfx('larry-scream', 1);
+    if (at(BITE)) DKAudio.sfx('larry-chitter', 1);
+    if (at(SCARE + 0.45)) DKAudio.sfx('skullslam');
+    if (at(SCARE + 0.55)) DKAudio.sfx('larry-chitter', 0.6);
   } else if (scene === 'complete' && enter) DKAudio.sfx('portal');
   DKAudio.intensity(scene === 'game' ? game.danger : 0);
   DKAudio.paused(scene === 'game' && game.paused);
@@ -2338,7 +2506,7 @@ function soundWatch() {
    MAIN LOOP (delta time)
    ===================================================================== */
 var last = performance.now();
-function frame(now) {
+function step(now) {
   var dt = (now - last) / 1000; last = now;
   if (!(dt > 0)) dt = 0; if (dt > 0.1) dt = 0.1;
   T += dt; st += dt;
@@ -2346,17 +2514,31 @@ function frame(now) {
     if (scene === 'title') { updateTitle(dt); drawTitle(); }
     else if (scene === 'intro') drawIntro(dt);
     else if (scene === 'howto') { updateHowto(dt); drawHowto(); }
-    else if (scene === 'game') { updateGame(dt); if (scene === 'game') drawGame(); }
+    else if (scene === 'game') { updateGame(dt); if (scene === 'game' && !(VR.on && !game.paused)) drawGame(); }   // in VR, vr.js draws the maze
     else if (scene === 'complete') drawComplete(dt);
     else if (scene === 'dead') drawDeath(dt);
     else if (scene === 'wait') drawWait();
-    if (scene !== 'dead' || st > 1.6) adaptQuality(dt);
+    if (!VR.on && (scene !== 'dead' || st > SCARE)) adaptQuality(dt);
     if (fadeBlack > 0) { fadeBlack = Math.max(0, fadeBlack - dt / 1.2); drawWhite(fadeBlack, '#000'); }
     soundWatch();
   } catch (err) { if (window.console) console.error(err); }
+}
+function frame(now) {
+  if (!VR.on) step(now);     // in VR the headset's own frames run step()
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+if (window.MM2VR) MM2VR({
+  VR: VR, CFG: CFG, CARPET: CARPET, NOISE: NOISE, TEX: TEX, LARRY_FRAMES: LARRY_FRAMES, cv: cv, game: game, P: P, step: step,
+  scene: function () { return scene; }, st: function () { return st; }, T: function () { return T; },
+  world: function () { return world; }, level: function () { return level; },
+  view: function () { return gameView(0); }, larrys: larrysDrawn,
+  startIntro: startIntro, completeContinue: completeContinue, retry: retry, toMenu: toMenu,
+  pause: pauseGame, resume: resumeGame, key: onKey, releaseLock: releaseLock,
+  enter: function () { mzVR(); },
+  leave: function () { if (scene === 'dead') mzPrefetch(); }      // so Try Again on the flat screen counts
+});
 
 // test hooks (harmless in normal play)
 window.__mm2 = {
