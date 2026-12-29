@@ -2959,9 +2959,21 @@ window.DashLegacy = function(P, host) {
                 save.won = !!s.won;
             }
         } catch (e) {}
+        // (/test: everything open, and nothing saved over your own)
+        if (host.unlockAll && host.unlockAll()) {
+            save.unlock = 17;
+            save.vouchers = 999;
+            save.skins = [];
+            for (var i = 0; i <= 20; i++) {
+                save.skins.push(i);
+            }
+        }
         currentSkin = save.skin;
     };
     var store = function() {
+        if (host.unlockAll && host.unlockAll()) {
+            return;
+        }
         try {
             window.localStorage.setItem(saveName, JSON.stringify(save));
         } catch (e) {}
@@ -3771,7 +3783,24 @@ window.DashLegacy = function(P, host) {
         last.x = G.p.x;
         last.y = G.p.y;
         last.boss = G.fight ? { x: G.fight.x, y: G.fight.y } : null;
-        Core.step(G, { l: host.key("left"), r: host.key("right"), u: host.key("up") });
+        var A = adminOn();
+        G.adm = A;
+        if (A) {
+            for (var t in A) {
+                if (A[t] === true) {
+                    G.admUsed = true;
+                }
+            }
+        }
+        // (freecam and spectating move the view, not him)
+        var still = A && (A.freecam || watching);
+        Core.step(G, { l: !still && host.key("left"), r: !still && host.key("right"), u: !still && host.key("up"), d: !still && host.key("down") });
+        if (A && A.rainbow && !G.p.ko) {
+            trail.push({ x: G.p.x, y: G.p.y, h: G.frames * 7 % 360 });
+        }
+        if (trail.length > (A && A.rainbow ? 30 : 0)) {
+            trail.splice(0, A && A.rainbow ? trail.length - 30 : trail.length);
+        }
         if (Math.abs(G.p.x - last.x) > 200 || Math.abs(G.p.y - last.y) > 200) {
             last.x = G.p.x;
             last.y = G.p.y;
@@ -4068,7 +4097,20 @@ window.DashLegacy = function(P, host) {
         var x = last.x + (p.x - last.x) * a;
         var y = last.y + (p.y - last.y) * a;
         var i;
-        moveCam(x, y, host.dt());
+        var A = adminOn();
+        var seen = A && watching ? watched() : null;
+        var zoom = A && A.freecam ? 0.6 : 1;
+        if (zoom < 1) {
+            var far = 12 * host.dt();
+            cam.x += ((host.key("right") ? 1 : 0) - (host.key("left") ? 1 : 0)) * far;
+            cam.y += ((host.key("down") ? 1 : 0) - (host.key("up") ? 1 : 0)) * far;
+        }
+        else if (seen) {
+            moveCam(seen.x, seen.y, host.dt());
+        }
+        else {
+            moveCam(x, y, host.dt());
+        }
         gridBack(world, backX);
         var say = null;
         var dark = world === 4;
@@ -4077,13 +4119,21 @@ window.DashLegacy = function(P, host) {
         if (G.toFight) {
             translate(0, random(-3, 3));
         }
+        if (zoom < 1) {
+            translate(300, 300);
+            P.scale(zoom);
+            translate(-300, -300);
+        }
         translate(300 - cam.x, -cam.y);
-        var x1 = cam.x - 300 - wide - 60, x2 = cam.x + 300 + wide + 60;
+        var x1 = cam.x - (300 + wide) / zoom - 60, x2 = cam.x + (300 + wide) / zoom + 60;
         for (i = 0; i < G.L.all.length; i++) {
             var e = G.L.all[i];
             var m = e.m === undefined ? null : G.moving[e.m];
+            if (m && m.off) {
+                continue;
+            }
             var ex = e.x + (e.t === "thorn" || e.t === "zapp" ? m.x * (e.scale || 1) : e.t === "boing" ? m.x : 0);
-            if (ex > x2 || ex + (e.w || 160) < x1 || e.y > cam.y + 700 || e.t === "glitch" || e.t === "wall" || e.t === "arena") {
+            if (ex > x2 || ex + (e.w || 160) < x1 || e.y > cam.y + (zoom < 1 ? 1000 : 700) || e.t === "glitch" || e.t === "wall" || e.t === "arena") {
                 continue;
             }
             say = drawEntity(e, m, true) || say;
@@ -4103,6 +4153,7 @@ window.DashLegacy = function(P, host) {
         ghostsDraw();
         var view = debug.view;
 
+        admWorld();
         // YOU (gone the moment you die)
         if (!p.ko) {
             if (p.para || p.frozen) {
@@ -4239,8 +4290,131 @@ window.DashLegacy = function(P, host) {
             }
         }
         debugInfo();
+        admClick(zoom);
+        admLine();
         menuDraw();
     };
+
+    // Admin tools (the game's makers, as in the new game) [
+    var trail = [];
+    var beams = [];
+    var watching = false;
+    var adminOn = function() {
+        var h = host.admin && host.admin();
+        return h ? h.on : null;
+    };
+    // someone from your party in the same level
+    var watched = function() {
+        for (var i = 0; i < ghosts.length; i++) {
+            if (ghosts[i].level === level && ghosts[i].battle === isBattle()) {
+                return ghosts[i];
+            }
+        }
+        return null;
+    };
+    var admToggle = function(key) {
+        var h = host.admin && host.admin();
+        if (!h || screen !== "level") {
+            return;
+        }
+        if (key === "spectate") {
+            watching = !watching;
+            return;
+        }
+        h.toggle(key);
+        if (key === "freecam" && G) {
+            cam.set = false;
+        }
+    };
+    var admWorld = function() {
+        if (!adminOn()) {
+            return;
+        }
+        var i;
+        noStroke();
+        for (i = 0; i < trail.length; i++) {
+            var t = trail[i];
+            P.colorMode(P.HSB, 360, 100, 100, 100);
+            P.fill(t.h, 90, 100, i * 2);
+            P.colorMode(P.RGB, 255, 255, 255, 255);
+            rect(t.x, t.y, Core.SIZE, Core.SIZE);
+        }
+        for (i = beams.length - 1; i >= 0; i--) {
+            var b = beams[i];
+            b.t += host.dt();
+            var w = Math.max(0, 60 - b.t * 3);
+            fill(255, 0, 0, 180);
+            rect(b.x - w / 2, b.y - 900, w, 900);
+            fill(255, 200, 0, 200);
+            rect(b.x - w, b.y - 8, w * 2, 16);
+            if (w <= 0) {
+                beams.splice(i, 1);
+            }
+        }
+    };
+    // click to teleport, or to call a strike
+    var admClick = function(zoom) {
+        var A = adminOn();
+        if (!A || !clicked || menuIs || dMenuIs || G.over || !(A.teleport || A.strike) || mouseY < 100 && mouseX < 170) {
+            return;
+        }
+        var x = (mouseX - 300) / zoom + cam.x;
+        var y = (mouseY - 300) / zoom + 300 + cam.y;
+        G.admUsed = true;
+        if (A.strike) {
+            Core.strike(G, x, y);
+            beams.push({ x: x, y: y, t: 0 });
+        }
+        else if (!G.p.ko && !G.won) {
+            G.p.x = last.x = x - Core.SIZE / 2;
+            G.p.y = last.y = y - Core.SIZE / 2;
+            G.p.vy = 0;
+        }
+    };
+    var admLine = function() {
+        var h = host.admin && host.admin();
+        if (!h) {
+            return;
+        }
+        var on = [];
+        for (var i = 0; i < h.list.length; i++) {
+            if (h.list[i][0] === "spectate" ? watching : h.on[h.list[i][0]]) {
+                on.push(h.list[i][1]);
+            }
+        }
+        if (!on.length) {
+            return;
+        }
+        fill(200, 0, 0);
+        textSize(14);
+        textAlign(CENTER);
+        P.text("ADMIN: " + on.join(", ") + (watching && !watched() ? " (nobody else is in this level)" : ""), 300, 590);
+    };
+    // the switches, down both sides of the pause menu
+    var admMenu = function(x) {
+        var h = host.admin && host.admin();
+        if (!h) {
+            return;
+        }
+        for (var i = 0; i < h.list.length; i++) {
+            var key = h.list[i][0];
+            var bx = x + (i < 6 ? 36 : 409), by = 135 + i % 6 * 42;
+            var on = key === "spectate" ? watching : h.on[key];
+            stroke(200, 0, 0);
+            strokeWeight(3);
+            fill(on ? 255 : 245, on ? 60 : 245, on ? 60 : 245);
+            rect(bx, by, 155, 34, 12);
+            fill(on ? 255 : 0);
+            textSize(14);
+            textAlign(CENTER);
+            P.text(h.list[i][2] + "   " + h.list[i][1], bx + 77, by + 22);
+            if (clicked && menuIs && over(bx, by, 155, 34)) {
+                clicked = false;
+                admToggle(key);
+            }
+        }
+    };
+    //]
 
     // Developer keybinds: H hitboxes, X only hitboxes, Y what's going on [
     var debug = { info: false, boxes: false, view: false };
@@ -4447,6 +4621,7 @@ window.DashLegacy = function(P, host) {
         var c = areaColors[world];
         fill(c[0], c[1], c[2]);
         P.text(world === 4 ? "X" : world, x + 180, 450);
+        admMenu(x);
     };
     //]
 
@@ -4850,7 +5025,8 @@ window.DashLegacy = function(P, host) {
         mouseX = mx;
         mouseY = my;
         wide = side;
-        acc += Math.min(dt, 5);
+        var slow = screen === "level" && adminOn() && adminOn().slowmo ? 0.4 : 1;
+        acc += Math.min(dt, 5) * slow;
         var due = 0;
         while (acc >= 1) {
             acc -= 1;
@@ -4933,6 +5109,9 @@ window.DashLegacy = function(P, host) {
         },
         click: function() {
             clicked = true;
+        },
+        admin: function(key) {
+            admToggle(key);
         },
         scroll: function(d) {
             shopTo = constrain(shopTo + d * 50, 0, shopEnd());

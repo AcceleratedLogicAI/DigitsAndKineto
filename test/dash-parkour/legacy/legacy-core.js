@@ -1382,6 +1382,9 @@
     var moveEnemy = function(G, e, m) {
         var p = G.p;
         var mid = p.x + SIZE / 2;
+        if (m.off) {
+            return; // (struck)
+        }
         if (e.t === "zapp") {
             m.x += m.way;
             m.time--;
@@ -1608,6 +1611,14 @@
         var left = !!keys.l && !stuck;
         var right = !!keys.r && !stuck;
 
+        // Admin tools (G.adm: which are on)
+        var A = G.adm || {};
+        var up = !!keys.u && !stuck;
+        var pressed = up && !G.upWas;
+        G.upWas = up;
+        var g = A.invert ? -1 : 1;
+        var flying = A.fly && !stuck;
+
         // Moving: 3 right away, and up to 1.5 more
         p.speed = 0;
         if (left && right || stuck) {
@@ -1626,18 +1637,44 @@
         }
         p.vx = p.speed + p.accel + p.belt;
         p.roll += p.speed * 0.5 + p.accel * 2;
-        moveX(L, p, p.vx);
+        if (flying) {
+            p.vx = ((right ? 1 : 0) - (left ? 1 : 0)) * 8;
+            p.vy = ((keys.d ? 1 : 0) - (up ? 1 : 0)) * 8;
+        }
+        if (A.noclip) {
+            p.x += p.vx;
+        }
+        else {
+            moveX(L, p, p.vx);
+        }
 
         // Jumping
         p.air = p.on ? 0 : p.air + 1;
-        if (keys.u && !stuck && p.time <= -30 && !p.lava && p.air <= 5 && p.vy >= 0) {
-            p.vy = -10;
+        if (!flying && up && p.time <= -30 && !p.lava && (p.air <= 5 && p.vy * g >= 0 || A.airJump && pressed)) {
+            p.vy = -10 * g;
             p.air = 9;
             p.on = false;
             G.events.push({ t: "jump" });
         }
-        p.vy += GRAVITY;
-        moveY(L, p, p.vy);
+        if (!flying) {
+            p.vy += GRAVITY * g;
+        }
+        var fell = p.vy;
+        if (A.noclip) {
+            p.y += p.vy;
+            p.on = false;
+        }
+        else {
+            moveY(L, p, p.vy);
+            // (upside down, the ceiling is the floor)
+            if (g < 0 && fell < 0 && p.vy === 0) {
+                p.on = true;
+            }
+        }
+        if (p.on) {
+            G.safeX = p.x;
+            G.safeY = p.y;
+        }
 
         // Touching
         p.lava = false;
@@ -1670,8 +1707,23 @@
         if (p.time > 0) {
             p.health = 100;
         }
-        if (p.y > G.L.kill) {
+        // (flying, or upside down with no ceiling, can leave off the top too)
+        var gone = p.y > G.L.kill || A.invert && !A.fly && p.y < G.safeY - 900;
+        if (A.invincible || A.fly || A.noclip) {
+            if (gone && !A.fly && G.safeY !== undefined) {
+                p.x = G.safeX;
+                p.y = G.safeY;
+                p.vy = 0;
+            }
+            gone = false;
+        }
+        if (gone) {
             p.health = 0;
+        }
+        if (A.invincible) {
+            p.health = 100;
+            p.para = 0;
+            p.frozen = 0;
         }
         if (p.health <= 0 && !G.won && !(G.fight && G.fight.cycle === "end")) {
             p.health = 0;
@@ -2010,7 +2062,34 @@
     };
     //]
 
+    // an orbital strike (admin): what's under it is gone, and a boss loses a life
+    var strike = function(G, x, y) {
+        var near = function(a, b, r) {
+            return Math.abs(a - x) < r && Math.abs(b - y) < r;
+        };
+        for (var i = 0; i < G.L.moving.length; i++) {
+            var e = G.L.moving[i], m = G.moving[i];
+            var ex = e.x + (e.t === "boing" ? m.x : e.t === "wall" ? m.w : m.x * (e.scale || 1));
+            var ey = e.y + (e.t === "boing" ? m.y : 0);
+            if (near(ex + 20, ey, 110)) {
+                m.off = true;
+                m.gone = true;
+                m.on = false;
+                m.w = 0;
+            }
+        }
+        var F = G.fight;
+        if (F && F.cycle !== "end" && !F.hit && near(F.x, F.y, 130)) {
+            F.cycle = "vulnerable";
+            F.hit = 1;
+            F.life--;
+            F.vy = -6;
+            G.events.push({ t: "bossHit" });
+        }
+    };
+
     var Core = {
+        strike: strike,
         SIZE: SIZE, load: load, start: start, step: step, respawn: respawn, toBattle: toBattle, vouchers: checkVouchers, shots: shots, shotAt: shotAt, shotShows: shotShows,
         levels: 16
     };
