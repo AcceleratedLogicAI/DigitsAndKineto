@@ -556,6 +556,82 @@
 
     E.inst = I;
 
+    // Legacy Vision: the same tunes and sounds, made as simply as possible [
+    // (bare square and triangle waves and plain noise: no reverb, echo, chords or layers of detail)
+    var mtof2 = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+    var beep = function (out, type, f1, f2, t, len, v) {
+      var g = gain(0, out), o = osc(type, f1, t, g);
+      if (f2 && f2 !== f1) o.frequency.linearRampToValueAtTime(f2, t + len);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(v, t + 0.004);
+      g.gain.setValueAtTime(v, t + Math.max(0.005, len - 0.012));
+      g.gain.linearRampToValueAtTime(0, t + len);
+      o.start(t); o.stop(t + len + 0.02);
+    };
+    var fuzz = function (out, f, t, len, v) {
+      var g = gain(0, out), s = noiseSrc(t, filt('lowpass', f, 0.7, g));
+      g.gain.setValueAtTime(v, t);
+      g.gain.linearRampToValueAtTime(0, t + len);
+      s.stop(t + len + 0.02);
+    };
+    var KIND = {
+      kick: 'kick', taiko: 'kick', timp: 'kick', tom: 'kick', boom: 'kick',
+      snare: 'snare', clap: 'snare', rim: 'snare', block: 'snare', anvil: 'snare',
+      hat: 'hat', ohat: 'hat', ride: 'hat', shaker: 'hat', sleigh: 'hat', brush: 'hat', tamb: 'hat',
+      crash: 'skip', riser: 'skip', swell: 'skip', hit: 'skip',
+      bass: 'bass', pbass: 'bass', dbass: 'bass', sub: 'bass', ubass: 'bass',
+      pad: 'held', dpad: 'held', drone: 'held', strings: 'held', choir: 'held', ooh: 'held', trem: 'held', organ: 'held', pipe: 'held'
+    };
+    // one step of a part: one note at a time (used counts how many of each kind this step has)
+    E.cheapNote = function (inst, t, dur, evs, vel, out, used) {
+      var kind = KIND[inst] || 'tune';
+      var most = kind === 'tune' ? 2 : 1;
+      if (kind === 'skip' || (used[kind] || 0) >= most) return;
+      used[kind] = (used[kind] || 0) + 1;
+      if (kind === 'kick') { beep(out, 'square', 150, 45, t, 0.08, 0.22 * vel); return; }
+      if (kind === 'snare') { fuzz(out, 3500, t, 0.09, 0.2 * vel); return; }
+      if (kind === 'hat') { fuzz(out, 12000, t, 0.025, 0.07 * vel); return; }
+      var note = evs[0][2];
+      for (var i = 1; i < evs.length; i++) note = kind === 'bass' ? Math.min(note, evs[i][2]) : Math.max(note, evs[i][2]);
+      var len = Math.max(0.05, Math.min(1.5, dur));
+      if (kind === 'bass') beep(out, 'triangle', mtof2(note), 0, t, len, 0.24 * vel);
+      else beep(out, 'square', mtof2(note), 0, t, len, (kind === 'held' ? 0.03 : 0.075) * vel);
+    };
+    // the sound effects, redone the same way: each keeps the shape of the real one
+    E.cheapSfx = function (name, t, out, v, opt) {
+      var sq = function (f1, f2, at, len, vol) { beep(out, 'square', f1, f2, t + at, len, (vol || 0.1) * v); };
+      var nz = function (f, at, len, vol) { fuzz(out, f, t + at, len, (vol || 0.2) * v); };
+      var run = function (notes, gap, len) { notes.forEach(function (n, i) { sq(mtof2(n), 0, i * gap, len || gap * 0.95); }); };
+      var i;
+      v *= 2.2; // (as loud as the real ones)
+      if (name === 'jump') sq(340, 730, 0, 0.11);
+      else if (name === 'trampoline') sq(200, 820, 0, 0.2);
+      else if (name === 'hurt') { sq(440, 220, 0, 0.09); sq(415, 207, 0.09, 0.12); }
+      else if (name === 'checkpoint') run([72, 74, 76, 84], 0.08);
+      else if (name === 'touchpoint') run([72, 76], 0.07);
+      else if (name === 'zap') { for (i = 0; i < 8; i++) sq(i % 2 ? 190 : 70, 0, i * 0.05, 0.045); }
+      else if (name === 'launcher') { sq(110, 440, 0, 0.3); run([67, 72, 76], 0.07); }
+      else if (name === 'freeze') run([96, 91, 88, 84, 79], 0.04);
+      else if (name === 'bulletPop') { sq(400, 120, 0, 0.08); nz(2000, 0, 0.05); }
+      else if (name === 'bombThrow') sq(300, 600, 0, 0.14);
+      else if (name === 'bombExplode' || name === 'diveSlam') { nz(900, 0, 0.3, 0.35); sq(95, 35, 0, 0.25); }
+      else if (name === 'icicleForm') run([91, 95], 0.05);
+      else if (name === 'laserCharge') sq(200, 1200, 0, 1.3, 0.05);
+      else if (name === 'diveCharge') sq(80, 320, 0, (opt && opt.len) || 3.6, 0.05);
+      else if (name === 'bossHit') { sq(180, 50, 0, 0.2); nz(3000, 0, 0.15); run([72, 76, 79], 0.05); }
+      else if (name === 'bossDefeat') { nz(1500, 0, 0.9, 0.35); sq(110, 30, 0, 0.9); }
+      else if (name === 'bossRumble') { nz(250, 0, 2.5, 0.5); sq(55, 40, 0, 2.5, 0.06); }
+      else if (name === 'death') run([72, 69, 65, 60], 0.09);
+      else if (name === 'teleportIn') sq(2400, 300, 0, 0.55);
+      else if (name === 'sceneWipe') nz(1800, 0, 0.3, 0.12);
+      else if (name === 'click') sq(1200, 900, 0, 0.04);
+      else if (name === 'buy') run([72, 74, 76, 79, 84], 0.06);
+      else if (name === 'equip') run([79, 84], 0.07);
+      else if (name === 'denied') { sq(180, 150, 0, 0.09); sq(180, 140, 0.11, 0.12); }
+      else sq(660, 0, 0, 0.06);
+    };
+    //]
+
     /* ---------- buses ---------- */
     var out = gain(0.6); // [v1.5] (was 0.88: everything was far too loud)
     var limiter = ctx.createDynamicsCompressor();
@@ -572,25 +648,7 @@
     var duck = gain(1);
     var lowcut = filt('highpass', 32, 0.7); var lowshelf = filt('lowshelf', 140, 0.7); lowshelf.gain.value = -2.5;
     musicIn.connect(lowcut); lowcut.connect(lowshelf);
-    // Legacy Vision: the songs as if from a cheap old speaker (thin, crunchy and wobbly)
-    var badIn = null;
-    E.setBad = function (on) {
-      if (!badIn) {
-        if (!on) return;
-        badIn = filt('highpass', 420, 0.9);
-        var wob = ctx.createDelay(0.1), lfo = ctx.createOscillator(), lfoG = gain(0.0022);
-        wob.delayTime.value = 0.02; lfo.frequency.value = 0.9; lfo.connect(lfoG); lfoG.connect(wob.delayTime); lfo.start();
-        var crush = ctx.createWaveShaper(), curve = new Float32Array(4097);
-        for (var ci = 0; ci < 4097; ci++) curve[ci] = Math.round((ci / 2048 - 1) * 14) / 14; // (about 4 bits)
-        crush.curve = curve;
-        var thin = filt('lowpass', 2300, 1.2);
-        badIn.connect(wob); wob.connect(crush); crush.connect(thin); thin.connect(gain(0.85, lowcut));
-      }
-      if (!!on === !!E.bad) return;
-      E.bad = !!on;
-      musicIn.disconnect();
-      musicIn.connect(on ? badIn : lowcut);
-    }; var presence = filt('peaking', 2800, 0.7); presence.gain.value = 2.5; var air = filt('highshelf', 7000, 0.7); air.gain.value = 2;
+    var presence = filt('peaking', 2800, 0.7); presence.gain.value = 2.5; var air = filt('highshelf', 7000, 0.7); air.gain.value = 2;
     lowshelf.connect(presence); presence.connect(air); air.connect(glue); glue.connect(muffle); muffle.connect(duck); duck.connect(musicLevel); musicLevel.connect(out);
     E.musicIn = musicIn; E.musicLevel = musicLevel; E.muffle = muffle; E.duck = duck;
 
@@ -782,6 +840,7 @@
       }
       var g = this.g, t = this.timeOf(g);
       var parts = (DA.holiday && this.sec.holParts) || this.sec.parts; // [HOLIDAY 2026] the Christmas version's extra parts
+      var cheap = E.bad || DA.bad, used = {}; // (Legacy Vision)
       for (var i = 0; i < parts.length; i++) {
         var part = parts[i];
         if (E.lite && part.lite === false) continue;
@@ -790,6 +849,12 @@
         if (!evs) continue;
         var lay = this.layer(part.layer || 'base');
         if (this.levelAt(lay, g) < 0.001 && !part.always) continue;
+        if (cheap) {
+          var held = this.timeOf(g + evs[0][1]) - t - (part.gap || 0.01);
+          var loud = evs[0][3] * (part.vol === undefined ? 1 : part.vol) * (part.always ? 1 : this.levelAt(lay, g));
+          E.cheapNote(part.inst, t, held, evs, loud, this.bus, used);
+          continue;
+        }
         var pn = this.partNode(part), fn = I[part.inst];
         if (!fn) continue;
         for (var k = 0; k < evs.length; k++) {
@@ -806,6 +871,7 @@
         if (os.g <= g) {
           this.oneShots.splice(j, 1);
           var hitBus = this.hitBus || (this.hitBus = (function (P) { var hb = gain(0.9, P.bus); if (P.rev) hb.connect(gain(0.25, P.rev)); return hb; })(this));
+          if (cheap) { E.cheapNote(os.inst, this.timeOf(os.g), this.sd * os.d, [[0, os.d, os.m, os.v]], os.v, this.bus, {}); continue; }
           try { I[os.inst](this.timeOf(os.g), this.sd * os.d, os.m, os.v, hitBus, os.opt); } catch (e) { /* ignore */ }
         }
       }
@@ -1091,8 +1157,9 @@
         setTimeout(function () { try { pn.disconnect(); } catch (e) { /* gone */ } }, 6000);
       }
       var v = (vol === undefined ? 1 : vol) * (def.vol || 1);
-      def.play(E, now + 0.004, out, v, opt);
-      if (def.duck && live.ui) { // big moments dip the music a little
+      if (DA.bad) E.cheapSfx(name, now + 0.004, out, v, opt);
+      else def.play(E, now + 0.004, out, v, opt);
+      if (def.duck && live.ui && !DA.bad) { // big moments dip the music a little
         var dk = live.ui.duck.gain, tt = live.ui.ctx.currentTime;
         dk.cancelScheduledValues(tt); dk.setTargetAtTime(1 - def.duck, tt, 0.02); dk.setTargetAtTime(1, tt + (def.duckFor || 0.4), 0.25);
       }
@@ -1103,7 +1170,7 @@
   // a music cue played on top (jingles): optionally silences the song first
   DA.jingle = function (name) { return DA.sfx(name); };
   DA.hit = function (inst, midi, vel, quant) { if (DA.current) DA.current.hit(inst, midi, vel, quant); };
-  DA.setBad = function (on) { if (live.ui && live.ui.setBad) live.ui.setBad(on); };
+  DA.setBad = function (on) { DA.bad = !!on; }; // Legacy Vision: the simple versions of everything
   DA.setLite = function (on) { DA.lite = !!on; if (live.ui) live.ui.lite = DA.lite; }; // (new notes follow at once)
   DA.contexts = function () { return live; };
 
@@ -1117,7 +1184,7 @@
     var rate = o.rate || 44100;
     var ctx = new OAC(2, Math.ceil(rate * seconds), rate);
     var E = makeEngine(ctx, { offline: true, lite: !!o.lite });
-    if (o.bad) E.setBad(true);
+    if (o.bad) E.bad = true;
     if (o.solo) E.solo = o.solo;
     var events = [];
     E.onEvent = function (type, info) { events.push({ type: type, info: info }); };
@@ -1125,7 +1192,9 @@
       var t = 0.05;
       (o.sfx instanceof Array ? o.sfx : [o.sfx]).forEach(function (s) {
         var def = window.DASH_SFX[s.name || s];
-        def.play(E, s.at !== undefined ? s.at : t, E.sfxIn, (s.vol || 1) * (def.vol || 1), s.opt || {});
+        var at = s.at !== undefined ? s.at : t, loud = (s.vol || 1) * (def.vol || 1);
+        if (E.bad) E.cheapSfx(s.name || s, at, E.sfxIn, loud, s.opt || {});
+        else def.play(E, at, E.sfxIn, loud, s.opt || {});
       });
       return ctx.startRendering().then(function (buf) { buf.events = events; return buf; });
     }

@@ -1,6 +1,5 @@
 // Legacy Vision (DASH Parkour v1.5): the levels and the physics
-// The level layouts are the ones from the original "DASH Parkour (work in progress)" and
-// "DASH Brainrot". Nothing is drawn in this file (see legacy.js), so it can be tested by itself.
+// The level layouts are the ones from the original "DASH Parkour (work in progress)". Nothing is drawn in this file (see legacy.js), so it can be tested by itself.
 (function() {
 
     // Where the obstacles of a level go while it's being read [
@@ -1161,300 +1160,23 @@
     };
     //]
 
-    // Dash Brainrot levels [
-    // (from "DASH Brainrot", moved around wherever it was impossible)
-    var poopSays = [
-        "AHHHHHHHHHHHHHHH IT SMELLS AHHHHHHHHHHHHHHH\nIT SMELLS AHHHHHHHHHHHHHHH\nIT SMELLS AHHHHHHHHHHHHHHH IT SMELLS\nAHHHHHHHHHHHHHHH IT SMELLS\nAHHHHHHHHHHHHHHH IT SMELLS SKIBIDI TOILET \ud83d\ude2d",
-        "What you see ahead of you is POOP.\njump in for free coins!",
-        "Here is some CRUSTY POOP.\nThey give turbulance and free coins!",
-        "Ok this is the end just click off please",
-        "you should really just play the real WIP",
-        "just click off this game sucks",
-        "Great!\nYou have completed Level 1!\n\nUnfortunately there are more.",
-        "Welcome to Area 2.\nThis will be much harder than Area 1.",
-        "This is a HYPERBELT.\nIt is a CONVEYORBELT but much faster."
-    ];
-
-    var poop1 = function(x, y) {
-        ground(x, y, 5460, 400);
-        ground(x+5600, y-20, 800, 400);
-        ground(x+6570, y+10, 2000, 400);
-
-        arrowSign(x+150, y);
-        sign(x+360, y, poopSays[0]);
-        sign(x+1100, y, poopSays[1]);
-        lava(x+1200, y, 120, 400);
-        sign(x+1600, y, poopSays[2]);
-        spike(x+1700, y, 3);
-
-        lava(x+2150, y, 110, 400);
-        spike(x+2450, y, 2);
-        spike(x+2650, y, 3);
-        lava(x+2900, y, 100, 400);
-
-        sign(x+3350, y, poopSays[4]);
-        checkpoint(x+3500, y);
-        sign(x+4000, y, poopSays[3]);
-        trampoline(x+4190, y, 120);
-        lava(x+4260, y, 240, 400);
-        spike(x+4720, y, 4);
-
-        sign(x+5200, y, poopSays[5]);
-        lava(x+5850, y-20, 110, 400);
-        spike(x+6150, y-20, 3);
-
-        sign(x+6900, y+10, poopSays[6]);
-        lvlEnder(x+7200, y+10);
-        ground(x+7400, y-360, 600, 500);
-    };
-
-    var poop2 = function(x, y) {
-        ground(x, y, 2100, 1000);
-        ground(x+2220, y-15, 980, 1000);
-        ground(x+3200, y+5, 500, 1000);
-        ground(x+3800, y-20, 1100, 1000);
-        ground(x+5050, y, 2830, 1000);
-        ground(x+8080, y-20, 2830, 1000);
-
-        arrowSign(x+150, y);
-        sign(x+360, y, poopSays[4]);
-        lava(x+800, y, 90, 400);
-        lava(x+1000, y, 120, 400);
-        spike(x+1300, y, 3);
-        spike(x+1500, y, 4);
-        lava(x+1800, y, 140, 400);
-        spike(x+2330, y-15, 2);
-
-        sign(x+2600, y-15, poopSays[1]);
-        lava(x+2750, y-15, 120, 600);
-        lava(x+3000, y-15, 100, 600);
-        spike(x+3350, y+5, 4);
-        lava(x+4000, y-20, 130, 600);
-        spike(x+4300, y-20, 4);
-        lava(x+4500, y-20, 130, 400);
-        spike(x+4720, y-20, 3);
-        spike(x+5150, y, 2);
-        lava(x+5300, y, 100, 400);
-
-        checkpoint(x+5500, y);
-        sign(x+5650, y, poopSays[5]);
-        trampoline(x+5900, y, 120);
-        spike(x+5970, y, 3);
-        spike(x+6050, y, 2);
-        spike(x+6110, y, 3);
-        lava(x+6350, y, 110, 600);
-        trampoline(x+6600, y, 120);
-        lava(x+6670, y, 190, 400);
-        spike(x+6980, y, 4);
-        lava(x+7250, y, 110, 400);
-        spike(x+7500, y, 4);
-        trampoline(x+7800, y, 120);
-        lava(x+8300, y-20, 140, 600);
-        spike(x+8600, y-20, 2);
-        spike(x+8780, y-20, 2);
-
-        lvlEnder(x+9100, y-20);
-        ground(x+9300, y-380, 600, 500);
-    };
-
-    var poop3 = function(x, y) {
-        ground(x, y-20, 1400, 1000);
-        ground(x+1550, y, 3000, 1000);
-        ground(x+4700, y, 5000, 1000);
-
-        arrowSign(x+150, y-20);
-        sign(x+400, y-20, poopSays[5]);
-        lava(x+700, y-20, 120, 400);
-        spike(x+900, y-20, 3);
-        lava(x+1100, y-20, 120, 400);
-
-        sign(x+1750, y, poopSays[8]);
-        conveyorbelt(x+1850, y-29, 330, "right");
-        lava(x+2300, y, 120, 400);
-        spike(x+2900, y-29, 2);
-        spike(x+3250, y-29, 3);
-        conveyorbelt(x+2500, y-29, 1100, "right");
-        lava(x+3640, y, 120, 400);
-        conveyorbelt(x+3850, y-29, 400, "left");
-        spike(x+4300, y, 5);
-
-        checkpoint(x+5000, y);
-        trampoline(x+5300, y, 120);
-        lava(x+5370, y, 190, 400);
-        spike(x+5900, y, 4);
-        hyperbelt(x+6200, y-29, 700, "right");
-        lava(x+7000, y, 130, 400);
-        spike(x+7450, y, 5);
-        lava(x+7750, y, 130, 400);
-        sign(x+8300, y, poopSays[3]);
-        lvlEnder(x+8800, y);
-        ground(x+9000, y-380, 600, 400);
-    };
-
-    var poop4 = function(x, y, s) {
-        boss1(x, y-10, s);
-        for (var i = 0; i < into.length; i++) {
-            if (into[i].t === "sign") {
-                into[i].say = i % 2 ? "You smell that?\n\nThat's the first POOP GUARD." : poopSays[5];
-            }
-        }
-    };
-
-    var poop5 = function(x, y) {
-        arrowSign(x+150, y);
-        ground(x, y, 4400, 400);
-        sign(x+360, y, poopSays[7]);
-        boing(x+1000, y-35, 40);
-        lava(x+1500, y, 130, 400);
-        spike(x+1850, y, 4);
-        checkpoint(x+2150, y);
-        boing(x+2700, y-35, 40);
-        lava(x+3000, y, 120, 400);
-        spike(x+3300, y, 3);
-        lvlEnder(x+3900, y);
-    };
-
-    var poop6 = function(x, y) {
-        arrowSign(x+150, y);
-        ground(x, y, 6000, 400);
-        lava(x+400, y, 100, 400);
-        lava(x+575, y, 100, 400);
-        lava(x+750, y, 100, 400);
-        lava(x+1020, y, 260, 400);
-        trampoline(x+980, y, 120);
-        lava(x+1400, y, 100, 400);
-
-        spike(x+1700, y, 4);
-        spike(x+1710, y-20, 3);
-        spike(x+1720, y-40, 2);
-        checkpoint(x+1900, y);
-        spike(x+2100, y, 2);
-        spike(x+2240, y, 2);
-        spike(x+2380, y, 2);
-        spike(x+2520, y, 2);
-        spike(x+2660, y, 2);
-        trampoline(x+2850, y, 120);
-        lava(x+2930, y, 250, 400);
-        lvlEnder(x+3500, y);
-    };
-
-    var poop7 = function(x, y) {
-        arrowSign(x+150, y);
-        ground(x, y, 4600, 400);
-        conveyorbelt(x+250, y-29, 300, "right");
-        spike(x+650, y, 4);
-        spike(x+850, y, 5);
-        lava(x+1050, y, 100, 250);
-        spike(x+1275, y, 1);
-        spike(x+1275, y-20, 1);
-        spike(x+1275, y-40, 1);
-        lava(x+1420, y, 100, 250);
-        spike(x+1650, y, 5);
-        checkpoint(x+1850, y);
-        sign(x+1980, y, poopSays[8]);
-        hyperbelt(x+2150, y-29, 400, "right");
-        spike(x+2900, y, 6);
-        conveyorbelt(x+3150, y-29, 300, "left");
-        lava(x+3500, y, 120, 400);
-        lvlEnder(x+4000, y);
-    };
-
-    var poop8 = function(x, y) {
-        arrowSign(x+150, y);
-        ground(x, y, 2600, 400);
-        sign(x+360, y, "The second POOP GUARD lives here.\n\nIt's the smelliest spot in Area 2.");
-        lava(x+600, y, 130, 400);
-        spike(x+900, y, 4);
-        checkpoint(x+1150, y);
-        arena(x+1600, y, 80);
-    };
-
-    var poop9 = function(x, y) {
-        arrowSign(x+150, y);
-        ground(x, y, 4200, 400);
-        trampoline(x+430, y, 120);
-        lava(x+500, y, 260, 400);
-        lava(x+900, y, 150, 400);
-        lava(x+1160, y, 150, 400);
-        trampoline(x+1500, y, 120);
-        // the tower of crusty poop
-        for (var i = 0; i < 10; i++) {
-            spike(x+1640, y-20*i, 1);
-        }
-        checkpoint(x+1950, y);
-        lava(x+2100, y, 100, 400);
-        lava(x+2320, y, 100, 400);
-        lava(x+2540, y, 100, 400);
-        spike(x+2800, y, 5);
-        zapp(x+3000+zLoc, y-55, 70);
-        lvlEnder(x+3700, y);
-    };
-
-    var poop10 = function(x, y) {
-        arrowSign(x+150, y);
-        ground(x, y, 4000, 400);
-        lava(x+400, y, 150, 400);
-        spike(x+700, y, 5);
-        spike(x+920, y, 5);
-        spike(x+1140, y, 5);
-        spike(x+1360, y, 5);
-        checkpoint(x+1600, y);
-        trampoline(x+1850, y, 120);
-        spike(x+1920, y, 12);
-        lava(x+2320, y, 100, 400);
-        lava(x+2520, y, 100, 400);
-        spike(x+2750, y, 5);
-        spike(x+2980, y, 5);
-        lvlEnder(x+3400, y);
-    };
-
-    var poop11 = function(x, y) {
-        arrowSign(x+150, y);
-        ground(x, y, 4200, 400);
-        for (var i = 0; i < 8; i++) {
-            lava(x+400+i*160, y, 100, 400);
-        }
-        checkpoint(x+1700, y);
-        trampoline(x+1950, y, 120);
-        spike(x+2020, y, 12);
-        spike(x+2420, y, 5);
-        spike(x+2650, y, 5);
-        boing(x+2900, y-35, 40);
-        lava(x+3050, y, 150, 400);
-        lvlEnder(x+3600, y);
-    };
-
-    var poop12 = function(x, y) {
-        arrowSign(x+150, y);
-        ground(x, y, 3000, 400);
-        sign(x+360, y, "THE POOP MASTER.\n\nHe made all of this.\nHe is proud of it.");
-        lava(x+600, y, 140, 400);
-        spike(x+900, y, 5);
-        zapp(x+1100+zLoc, y-55, 70);
-        checkpoint(x+1650, y);
-        arena(x+2100, y, 80);
-    };
-    //]
-
     // The game itself [
     // Everything runs in steps of 1/60 of a second, like it did on Khan Academy. The screen
     // calls it as often as needed (see legacy.js), so it's the same speed everywhere.
     var SIZE = 30;
     var GRAVITY = 0.45;
-    var HEALTH_STEPS = [100, 67, 42, 41, 0];
     var checkVouchers = [0, 1, 1, 2, 0, 2, 2, 3, 0, 3, 3, 4, 0, 4, 5, 5, 0];
 
     var lvls = [null, lvl1, lvl2, lvl3, boss1, lvl5, lvl6, lvl7, boss2, lvl9, lvl10, lvl11, boss3, lvl13, lvl14, lvl15, lvl16];
-    var poops = [null, poop1, poop2, poop3, poop4, poop5, poop6, poop7, poop8, poop9, poop10, poop11, poop12];
 
     var isMoving = { zapp: true, boing: true, thorn: true, wall: true };
     var isSolid = { ground: true, belt: true, hyper: true };
 
     // reads a level into a list
-    var load = function(num, poop) {
-        var make = (poop ? poops : lvls)[num];
+    var load = function(num) {
+        var make = lvls[num];
         var isBoss = num % 4 === 0;
-        var y = !poop && num === 4 ? 370 : 380;
+        var y = num === 4 ? 370 : 380;
         var a = [];
         var b = [];
         // read twice: what moved with zLoc and thornX tells how far each enemy goes
@@ -1467,7 +1189,7 @@
         into = b;
         make(100, y, 400);
         zLoc = 0;
-        var L = { num: num, poop: !!poop, world: Math.ceil(num / 4), boss: isBoss, tower: isBoss && num < 13 && !(poop && num !== 4), all: a, solids: [], things: [], moving: [], left: 1e9, right: -1e9, low: -1e9, startX: 285, startY: 0 };
+        var L = { num: num, world: Math.ceil(num / 4), boss: isBoss, tower: isBoss && num < 13, all: a, solids: [], things: [], moving: [], left: 1e9, right: -1e9, low: -1e9, startX: 285, startY: 0 };
         for (var i = 0; i < a.length; i++) {
             var e = a[i];
             e.i = i;
@@ -1503,7 +1225,7 @@
                 L.arenaY = e.y;
             }
         }
-        if (!poop && num === 8) {
+        if (num === 8) {
             L.startX = 100 - 400 * 5.6;
             L.startY = 380 - 400 * 1.4 - 300;
         }
@@ -1515,7 +1237,7 @@
     // the platform where every boss battle is
     var arenaLevel = function(L) {
         var g = { t: "ground", x: 55, y: 330, w: 500, h: 133, i: 0 };
-        return { num: L.num, poop: L.poop, world: L.world, boss: true, battle: true, all: [g], solids: [{ x: g.x, y: g.y, w: g.w, h: g.h, e: g }], things: [], moving: [], left: 55, right: 555, low: 330, startX: 285, startY: 40, kill: 600 };
+        return { num: L.num, world: L.world, boss: true, battle: true, all: [g], solids: [{ x: g.x, y: g.y, w: g.w, h: g.h, e: g }], things: [], moving: [], left: 55, right: 555, low: 330, startX: 285, startY: 40, kill: 600 };
     };
 
     var newMoving = function(L) {
@@ -1534,8 +1256,8 @@
     };
 
     // a game: what level it is, where Dash is, and where everything that moves is
-    var start = function(num, poop, seed) {
-        var L = load(num, poop);
+    var start = function(num, seed) {
+        var L = load(num);
         var G = { L: L, tower: L, moving: null, check: false, lives: 10, seed: seed || Math.floor(Math.random() * 1e9), events: [], fight: null, end: 0, won: false, over: false, frames: 0, deaths: 0 };
         spawn(G);
         return G;
@@ -1567,16 +1289,6 @@
     var hurt = function(G, amount, why) {
         var p = G.p;
         if (p.ko || G.end || G.won) {
-            return;
-        }
-        if (G.L.poop) {
-            // Dash Brainrot: 100, 67, 42, 41, 0, one step a tick
-            if (p.tick <= 0) {
-                p.tick = 36;
-                p.step++;
-                p.health = HEALTH_STEPS[Math.min(4, p.step)];
-                G.events.push({ t: "tick", why: why });
-            }
             return;
         }
         p.health = Math.max(0, p.health - amount);
@@ -1857,6 +1569,11 @@
         var p = G.p;
         var i;
         G.frames++;
+        // (still going up while the screen changes)
+        if (G.won && G.end) {
+            p.y -= 7;
+            return;
+        }
         if (G.won || G.over) {
             return;
         }
@@ -2295,7 +2012,7 @@
 
     var Core = {
         SIZE: SIZE, load: load, start: start, step: step, respawn: respawn, toBattle: toBattle, vouchers: checkVouchers, shots: shots, shotAt: shotAt, shotShows: shotShows,
-        levels: 16, poopLevels: 12, HEALTH_STEPS: HEALTH_STEPS
+        levels: 16
     };
     if (typeof module !== "undefined" && module.exports) {
         module.exports = Core;

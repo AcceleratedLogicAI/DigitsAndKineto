@@ -108,45 +108,19 @@ window.DashLegacy = function(P, host) {
         return P.random(a, b);
     };
     var round = Math.round, abs = Math.abs, floor = Math.floor;
-    // Dash Brainrot paints everything that isn't gray brown
-    var brown = false;
-    var tint = function(a) {
-        if (!brown || a.length < 3 || (a[0] === a[1] && a[1] === a[2])) {
-            return a;
-        }
-        var k = (a[0] + a[1] + a[2]) / 765;
-        var out = [70 + 130 * k, 32 + 95 * k, 12 + 60 * k];
-        if (a.length > 3) {
-            out.push(a[3]);
-        }
-        return out;
-    };
     var fill = function() {
-        P.fill.apply(P, tint(arguments));
+        P.fill.apply(P, arguments);
     };
     var stroke = function() {
-        P.stroke.apply(P, tint(arguments));
-    };
-    // (its words too)
-    var poopWords = {
-        "The Famous\n\n\n\nPARKOUR MASTER\n\ncreated": "The Famous\n\n\n\nPOOP MASTER\n\ncreated",
-        "A Parkour Challenge": "had A BIG POOP\nin his parkour",
-        "The Parkour\nMaster placed\nPARKOUR GUARDS\n\n\n\nin each of the three areas": "The Poop\nMaster placed\nPOOP GUARDS\n\n\n\nin each of the three areas",
-        "And the challenge\nwas finished": "And the poop\nwas so big",
-        "But not even one\ncould finish": "But it stank\nto bad",
-        "Meet DASH\n\n\n\n\nA player determined\nto win": "Meet DASH\n\n\n\n\nA brainless yapper",
-        "Can he\ncomplete it?": "Can he\ncomplete it?\n(no)",
-        "Can he become\nthe PARKOUR CHAMPION?": "Can he become\nthe POOP CHAMPION?\n(also no)",
-        "DIAMOND": "POOP", "EMERALD": "POOPIER", "RUBY": "POOPIEST"
+        P.stroke.apply(P, arguments);
     };
     var text = function(t, x, y) {
-        P.text(poop && poopWords[t] || t, x, y);
+        P.text(t, x, y);
     };
     //]
 
     // Variables of the original art [
     var wide = 0; // how far the screen goes past 0 and 600
-    var poop = false;
     var frameCount = 0;
     var currentSkin = 0;
     var uDirection = "none";
@@ -2588,9 +2562,6 @@ window.DashLegacy = function(P, host) {
         if (num === 4) {
             fill(5, 5, 5, op * 1.275);
         }
-        else if (poop) {
-            P.fill(150, 100, 40, 26);
-        }
         else {
             fill(num === 3 ? 255 : num === 2 ? 55 : 30, num === 3 ? 155 : 255, num === 3 ? 0 : num === 2 ? 55 : 255, max0(20 + op - 200));
         }
@@ -2599,9 +2570,6 @@ window.DashLegacy = function(P, host) {
         strokeWeight(num === 4 ? 4 : 2);
         if (num === 4) {
             stroke(random(180, 220), 0, 0, op);
-        }
-        else if (poop) {
-            P.stroke(150, 100, 40, op * 0.7);
         }
         else {
             stroke(num === 3 ? 255 : 0, num === 1 ? 200 : num === 2 ? 210 : 100, num === 1 ? 255 : 0, op);
@@ -2632,17 +2600,15 @@ window.DashLegacy = function(P, host) {
         gridBack(4, gx);
     };
     var animatedBackground2 = function() {
+        // (it stays still: the two sliding grids were hard to look at)
         P.background(255);
-        stroke(0, 0, 0, 50);
+        stroke(0, 0, 0, 18);
         strokeWeight(1);
-        var a = xMovement % 35;
-        for (var x = -Math.ceil(wide / 35) * 35 - 35; x < 635 + wide; x += 35) {
-            line(x + a, 0, x + a, 600);
-            line(x + a * 2, 0, x + a * 2, 600);
+        for (var x = -Math.ceil(wide / 70) * 70; x <= 600 + wide; x += 70) {
+            line(x, 0, x, 600);
         }
-        for (var y = -35; y < 600; y += 35) {
-            line(-wide, y + a, 600 + wide, y + a);
-            line(-wide, y + a * 2, 600 + wide, y + a * 2);
+        for (var y = 0; y <= 600; y += 70) {
+            line(-wide, y, 600 + wide, y);
         }
     };
     var areaXlogo = function(x, y, s) {
@@ -2677,29 +2643,8 @@ window.DashLegacy = function(P, host) {
         rect(x, y, w, h, 20);
     };
 
-    // one pile of crusty poop, 20 wide
-    var crusty = function(x, y) {
-        noStroke();
-        P.fill(87, 50, 23);
-        ellipse(x + 10, y - 4, 20, 9);
-        P.fill(110, 66, 32);
-        ellipse(x + 10, y - 9, 14, 8);
-        P.fill(130, 82, 42);
-        ellipse(x + 10, y - 14, 8, 7);
-        triangle(x + 7, y - 15, x + 12, y - 15, x + 12, y - 20);
-        P.fill(196, 160, 96);
-        rect(x + 3, y - 6, 3, 2);
-        rect(x + 12, y - 10, 3, 2);
-        rect(x + 14, y - 4, 2, 2);
-    };
     var spike = function(x, y, num) {
         var i;
-        if (poop) {
-            for (i = 0; i < num; i++) {
-                crusty(x + 20 * i, y);
-            }
-            return;
-        }
         noStroke();
         fill(165, 165, 165);
         for (i = 0; i < num; i++) {
@@ -2726,12 +2671,7 @@ window.DashLegacy = function(P, host) {
         }
     };
     var lava = function(x, y, w, h) {
-        if (poop) {
-            pool(x, y, w, h, [122, 72, 39], [82, 44, 14], [176, 120, 60]);
-        }
-        else {
-            pool(x, y, w, h, [255, 0, 0], [200, 0, 0], [255, 150, 0]);
-        }
+        pool(x, y, w, h, [255, 0, 0], [200, 0, 0], [255, 150, 0]);
     };
     var poison = function(x, y, w, h) {
         pool(x, y, w, h, [200, 255, 200], [10, 100, 10], [0, 200, 0]);
@@ -2842,36 +2782,6 @@ window.DashLegacy = function(P, host) {
         fill(0, 255, 0, 30);
         rect(x, -2500, w, 5000);
     };
-
-    // the Poop Master's and the Poop Guards' hat
-    var poopHat = function(x, y, s) {
-        noStroke();
-        P.fill(87, 50, 23);
-        ellipse(x, y, s, s * 0.4);
-        P.fill(110, 66, 32);
-        ellipse(x, y - s * 0.22, s * 0.7, s * 0.36);
-        P.fill(130, 82, 42);
-        ellipse(x, y - s * 0.42, s * 0.42, s * 0.3);
-        triangle(x - s * 0.16, y - s * 0.46, x + s * 0.12, y - s * 0.46, x + s * 0.1, y - s * 0.72);
-    };
-    var parkMast0 = parkMast;
-    parkMast = function(x, y, s, direct) {
-        brown = poop;
-        parkMast0(x, y, s, direct);
-        brown = false;
-        if (poop) {
-            poopHat(x + s / 2, y - s / 2.4, s * 0.5);
-        }
-    };
-    var bossGuard0 = bossGuard;
-    bossGuard = function(x, y, s, direct, variant) {
-        brown = poop;
-        bossGuard0(x, y, s, direct, variant);
-        brown = false;
-        if (poop) {
-            poopHat(x + s / 2, y - s / 2.3, s * 0.55);
-        }
-    };
     //]
 
     // Skins [
@@ -2898,7 +2808,25 @@ window.DashLegacy = function(P, host) {
         if (skin === 5 && way.indexOf("down") === 0) {
             uDirection = way.length > 4 ? way.slice(5) : "none";
         }
-        if (skin === 3) {
+        if (skin === 4) {
+            // Sphere Costume: a ball that rolls, with its stripes going round
+            noStroke();
+            fill(255, 0, 0);
+            ellipse(x + s/2, y + s/2, s, s);
+            noFill();
+            stroke(160, 0, 0);
+            strokeWeight(s/9);
+            for (i = 0; i < 3; i++) {
+                var r = (circRot % 360 + 360) % 360 + i * 120;
+                arc(x + s/2, y + s/2, s * 0.62, s * 0.62, r, r + 65);
+            }
+            noStroke();
+            fill(160, 0, 0);
+            ellipse(x + s/2, y + s/2, s/7, s/7);
+            fill(255, 255, 255, 200);
+            ellipse(x + s/3.4, y + s/4, s/5, s/6);
+        }
+        else if (skin === 3) {
             // Dirt Block
             noStroke();
             fill(120, 78, 45);
@@ -2945,8 +2873,11 @@ window.DashLegacy = function(P, host) {
             var h = hats[floor(frameCount / 15) % 3];
             fill(h[0], h[1], h[2]);
             triangle(x + s/6, y + s/20, x + s/1.2, y + s/20, x + s/2, y - s/1.4);
+            stroke(0);
+            strokeWeight(s/25);
             fill(255);
             ellipse(x + s/2, y - s/1.4, s/4, s/4);
+            noStroke();
         }
         else if (skin === 10) {
             // Multi Platform Dash
@@ -3008,7 +2939,7 @@ window.DashLegacy = function(P, host) {
     // Your progress [
     // (its own little save on this device: the modern save code knows nothing of it)
     var fresh = function() {
-        return { v: 1, unlock: 1, poopUnlock: 1, vouchers: 0, skins: [0], skin: 0, seen: {}, won: false };
+        return { v: 1, unlock: 1, vouchers: 0, skins: [0], skin: 0, seen: {}, won: false };
     };
     var save = fresh();
     var saveName = "";
@@ -3019,7 +2950,6 @@ window.DashLegacy = function(P, host) {
             var s = JSON.parse(window.localStorage.getItem(saveName) || "null");
             if (s && s.v === 1) {
                 save.unlock = constrain(s.unlock | 0, 1, 17);
-                save.poopUnlock = constrain(s.poopUnlock | 0, 1, 13);
                 save.vouchers = constrain(s.vouchers | 0, 0, 999);
                 save.skins = Array.isArray(s.skins) ? s.skins.filter(function(n) {
                     return n >= 0 && n <= 20;
@@ -3042,10 +2972,7 @@ window.DashLegacy = function(P, host) {
         return areaSkin[skin] ? save.unlock > areaSkin[skin] : save.skins.indexOf(skin) >= 0 || skin === 0;
     };
     var lvlUnlock = function() {
-        return poop ? save.poopUnlock : save.unlock;
-    };
-    var lastLevel = function() {
-        return poop ? 12 : 16;
+        return save.unlock;
     };
     //]
 
@@ -3197,7 +3124,7 @@ window.DashLegacy = function(P, host) {
 
         // DASH, one letter at a time, and what's under it
         dashLogo(T.x, T.y, T.s, Math.min(T.f, 34));
-        var word = poop ? "BRAINROT" : "PARKOUR";
+        var word = "PARKOUR";
         noStroke();
         var dark = part === 3 ? 255 : 0;
         for (var i = 0; i < word.length; i++) {
@@ -3234,21 +3161,12 @@ window.DashLegacy = function(P, host) {
         tButton(2, 170, T.buttons[2], "CLIPS", -0.5, function() {
             go("clips");
         });
-        tButton(3, 545, T.buttons[3], poop ? "PARKOUR" : "BRAINROT", 1, function() {
-            go("title", function() {
-                poop = !poop;
-                poopSwitch();
-            });
-        });
         tButton(4, 55, T.buttons[4], "LEAVE", -1, function() {
             leave();
         });
     };
     var openTitle = function() {
         title = { x: 65, y: 150, s: 290, f: 0, op: 255, buttons: [750, 800, 800, 815, 815], groundY: 700, groundX: 80, dash: -100, vy: 0, on: false, time: 0, thing: -1, at: 700 };
-    };
-    var poopSwitch = function() {
-        area = 0;
     };
     var leave = function() {
         store();
@@ -3378,9 +3296,7 @@ window.DashLegacy = function(P, host) {
             P.background(255);
             worldSelectButton(40, 420, 3, 155);
             worldSelectButton(170, 100, 1, 155);
-            if (!poop) {
-                worldSelectButton(220, 270, 4, 165);
-            }
+            worldSelectButton(220, 270, 4, 165);
             worldSelectButton(420, 300, 2, 155);
             boss1Logo(175, 220, 12);
             boss2Logo(450, 360, 12);
@@ -3398,7 +3314,7 @@ window.DashLegacy = function(P, host) {
                     lock(spot[i][0] + 90, spot[i][1] - 10, 26);
                 }
             }
-            if (!poop && lvlUnlock() >= 13) {
+            if (lvlUnlock() >= 13) {
                 fill(0);
                 P.text("AREA", 268, 470);
                 areaXlogo(302, 505, 22);
@@ -3444,7 +3360,7 @@ window.DashLegacy = function(P, host) {
             rect(500, 430, 70, 30, 10);
         }
         bossDirect = "straight";
-        if (area === 4 || poop && area === 3) {
+        if (area === 4) {
             parkMast(400, 150 + pmFloat/2, 120, "straight");
         }
         else {
@@ -3481,7 +3397,7 @@ window.DashLegacy = function(P, host) {
             });
         });
         // what a Level Voucher is, once
-        if (area === 1 && !poop && save.unlock === 2 && !save.seen.vouchers && !transitionIs && !dMenuIs) {
+        if (area === 1 && save.unlock === 2 && !save.seen.vouchers && !transitionIs && !dMenuIs) {
             dMenuIs = true;
             dMenuY = -400;
         }
@@ -3738,11 +3654,11 @@ window.DashLegacy = function(P, host) {
         }
         // (the leader of a party takes everyone who's here along)
         if (!quiet) {
-            host.startAll(lvl, poop);
+            host.startAll(lvl);
         }
         var before = bossScenes[lvl];
-        if (before && lvlUnlock() === lvl && !save.seen[before + poop]) {
-            save.seen[before + poop] = 1;
+        if (before && lvlUnlock() === lvl && !save.seen[before]) {
+            save.seen[before] = 1;
             store();
             showScene(before, function() {
                 startLevel(lvl);
@@ -3758,7 +3674,7 @@ window.DashLegacy = function(P, host) {
         level = lvl;
         world = Math.ceil(lvl / 4);
         area = world;
-        G = Core.start(lvl, poop);
+        G = Core.start(lvl);
         menuIs = false;
         menuX = -600;
         cam.set = false;
@@ -3780,13 +3696,13 @@ window.DashLegacy = function(P, host) {
     var paid = false;
 
     // what the sounds of the engine's events are
-    var eventSounds = { jump: "jump", trampoline: "trampoline", spike: "hurt", check: "checkpoint", zapp: "zap", end: "touchpoint", launch: "launcher", freeze: "freeze", ray: "bulletPop", dive: "diveSlam", bomb: "bombExplode", bossHit: "bossHit", bossDown: "bossDefeat", tick: "hurt", arena: "bossRumble" };
+    var eventSounds = { jump: "jump", trampoline: "trampoline", spike: "hurt", check: "checkpoint", zapp: "zap", end: "touchpoint", launch: "launcher", freeze: "freeze", ray: "bulletPop", dive: "diveSlam", bomb: "bombExplode", bossHit: "bossHit", bossDown: "bossDefeat", arena: "bossRumble" };
     var attackSounds = [null, "laserCharge", "diveCharge", "bombThrow", "icicleForm"];
     var levelEvents = function() {
         for (var i = 0; i < G.events.length; i++) {
             var e = G.events[i];
             if (eventSounds[e.t]) {
-                host.sfx(eventSounds[e.t], e.t === "spike" || e.t === "tick" ? 0.7 : 1);
+                host.sfx(eventSounds[e.t], e.t === "spike" ? 0.7 : 1);
             }
             if (e.t === "attack") {
                 host.sfx(attackSounds[e.kind]);
@@ -3797,9 +3713,9 @@ window.DashLegacy = function(P, host) {
             if (e.t === "fight") {
                 // the guard shows himself the first time
                 cam.set = false;
-                var show = poop && level === 12 ? "master" : guardScenes[level];
-                if (!save.seen[show + poop]) {
-                    save.seen[show + poop] = 1;
+                var show = guardScenes[level];
+                if (!save.seen[show]) {
+                    save.seen[show] = 1;
                     store();
                     showScene(show, function() {
                         if (level === 4) {
@@ -3821,29 +3737,24 @@ window.DashLegacy = function(P, host) {
             return;
         }
         paid = true;
-        host.finished(level, poop, world);
+        host.finished(level, world);
         if (level === lvlUnlock()) {
-            if (poop) {
-                save.poopUnlock++;
-            }
-            else {
-                save.vouchers += Core.vouchers[level];
-                save.unlock++;
-                if (level === 16) {
-                    save.won = true;
-                }
+            save.vouchers += Core.vouchers[level];
+            save.unlock++;
+            if (level === 16) {
+                save.won = true;
             }
             store();
         }
-        if (level === 16 && !poop) {
+        if (level === 16) {
             host.reward();
         }
     };
     var levelWon = function() {
-        var next = poop && level === 12 ? "end" : endScenes[level];
+        var next = endScenes[level];
         pay();
-        if (next && !save.seen[next + poop]) {
-            save.seen[next + poop] = 1;
+        if (next && !save.seen[next]) {
+            save.seen[next] = 1;
             store();
             showScene(next, function() {
                 area = 0;
@@ -3854,7 +3765,7 @@ window.DashLegacy = function(P, host) {
     };
 
     var levelTick = function() {
-        if (menuIs || dMenuIs || transitionIs && tScreen !== "level") {
+        if (menuIs || dMenuIs || transitionIs && tScreen !== "level" && !G.end) {
             return;
         }
         last.x = G.p.x;
@@ -3900,6 +3811,9 @@ window.DashLegacy = function(P, host) {
             cam.set = true;
         }
         var k = 1 - Math.pow(0.88, f);
+        if (G.end >= 190) {
+            return;
+        }
         cam.x += (tx - cam.x) * k;
         cam.y += (ty - cam.y) * (1 - Math.pow(0.9, f));
         cam.x = constrain(cam.x, tx - 170, tx + 170);
@@ -4101,7 +4015,7 @@ window.DashLegacy = function(P, host) {
         attack = [0, 0, 0, 0];
     };
     var bossIsMaster = function() {
-        return world === 4 || poop && level === 12;
+        return world === 4;
     };
     // his lives, bottom left
     var bossHud = function() {
@@ -4126,10 +4040,6 @@ window.DashLegacy = function(P, host) {
         textSize(24);
         fill(world === 4 ? 255 : 0);
         var name = bossIsMaster() ? "PARKOUR" : bossNames[world];
-        if (poop && bossIsMaster()) {
-            name = "POOP";
-        }
-        name = poop && poopWords[name] || name;
         P.text("The", x - 18, 515);
         P.text(bossIsMaster() ? "MASTER" : "GUARD", x + 32, 540);
         fill(c[0], c[1], c[2]);
@@ -4140,7 +4050,7 @@ window.DashLegacy = function(P, host) {
     var ghostsDraw = function() {
         for (var i = 0; i < ghosts.length; i++) {
             var g = ghosts[i];
-            if (g.level !== level || !!g.poop !== poop || !!g.battle !== isBattle() || g.ko) {
+            if (g.level !== level || !!g.battle !== isBattle() || g.ko) {
                 continue;
             }
             uDirection = g.dir || "none";
@@ -4191,6 +4101,7 @@ window.DashLegacy = function(P, host) {
             fightDraw(a);
         }
         ghostsDraw();
+        var view = debug.view;
 
         // YOU (gone the moment you die)
         if (!p.ko) {
@@ -4215,6 +4126,15 @@ window.DashLegacy = function(P, host) {
                     point(random(x - 30, x + 60), random(y - 30, y + 60));
                 }
             }
+        }
+        if (view) {
+            // only the hitboxes, on white
+            pushMatrix();
+            resetBoxes();
+            popMatrix();
+        }
+        if (debug.boxes || view) {
+            drawBoxes(x, y);
         }
         popMatrix();
 
@@ -4246,18 +4166,22 @@ window.DashLegacy = function(P, host) {
         }
 
         // Finishing
-        if (G.end) {
-            textAlign(CENTER);
+        if (G.end > 1) {
+            // (to the left of him, level with the teleporter he left from)
+            var tx = Math.max(250 - wide, 300 - cam.x + x - 40);
+            var ty = constrain(G.L.endY - 45 - cam.y, 130, 450);
+            textAlign(RIGHT);
             fill(dark ? 255 : 0);
             if (endT[0]) {
                 textSize(endT[0]);
-                P.text("LEVEL " + (dark ? "X" : world) + " - " + (level - (world - 1) * 4), 300, 100);
+                P.text("LEVEL " + (dark ? "X" : world) + " - " + (level - (world - 1) * 4), tx, ty - 30);
             }
             if (endT[1]) {
                 fill(255, 100, 0);
                 textSize(endT[1]);
-                P.text("COMPLETE!", 300, 150);
+                P.text("COMPLETE!", tx, ty + 20);
             }
+            textAlign(CENTER);
         }
         if (G.fight && G.fight.cycle === "end" && G.fight.time > 180) {
             var c = areaColors[world];
@@ -4276,11 +4200,11 @@ window.DashLegacy = function(P, host) {
         if (p.ko && !G.over) {
             textAlign(CENTER);
             fill(dark ? 0 : 255, dark ? 255 : 0, 0);
-            textSize(poop ? 50 : 70);
-            P.text(poop ? "L BOZO \ud83e\udd23" : "You Died !", 300, 150);
+            textSize(70);
+            P.text("You Died !", 300, 150);
             textSize(20);
             fill(dark ? 255 : 0);
-            P.text(poop ? "can't stand the smell?" : host.touch() ? "- tap to respawn -" : "- click to respawn -", 300, 180);
+            P.text(host.touch() ? "- tap to respawn -" : "- click to respawn -", 300, 180);
             border(0, 0, 0);
             if (clicked && !menuIs) {
                 clicked = false;
@@ -4291,10 +4215,10 @@ window.DashLegacy = function(P, host) {
             textAlign(CENTER);
             fill(dark ? 0 : 200, dark ? 200 : 0, dark ? 200 : 0);
             textSize(100);
-            P.text(poop ? "THE" : "GAME", 300, 120);
-            P.text(poop ? "SMELL" : "OVER", 300, 210);
+            P.text("GAME", 300, 120);
+            P.text("OVER", 300, 210);
             textSize(35);
-            P.text(poop ? "oh well" : host.touch() ? "tap to go back" : "click to go back", 300, 260);
+            P.text(host.touch() ? "tap to go back" : "click to go back", 300, 260);
             border(0, 0, 0);
             if (clicked) {
                 clicked = false;
@@ -4314,8 +4238,125 @@ window.DashLegacy = function(P, host) {
                 dMenuIs = false;
             }
         }
+        debugInfo();
         menuDraw();
     };
+
+    // Developer keybinds: H hitboxes, X only hitboxes, Y what's going on [
+    var debug = { info: false, boxes: false, view: false };
+    var resetBoxes = function() {
+        noStroke();
+        fill(255);
+        rect(cam.x - 310 - wide, cam.y - 10, 620 + wide * 2, 620);
+    };
+    var box = function(c, x, y, w, h) {
+        stroke(c[0], c[1], c[2]);
+        strokeWeight(2);
+        fill(c[0], c[1], c[2], 70);
+        rect(x, y, w, h);
+    };
+    var drawBoxes = function(x, y) {
+        var i;
+        var top = cam.y - 50, tall = 700;
+        for (i = 0; i < G.L.solids.length; i++) {
+            var s = G.L.solids[i];
+            box([70, 74, 86], s.x, s.y, s.w, s.h);
+        }
+        for (i = 0; i < G.L.all.length; i++) {
+            var e = G.L.all[i];
+            var m = e.m === undefined ? null : G.moving[e.m];
+            if (e.t === "lava" || e.t === "poison") {
+                box(e.t === "lava" ? [255, 110, 0] : [150, 60, 210], e.x, e.y, e.w, Math.min(e.h, 700));
+            }
+            else if (e.t === "spike") {
+                box([225, 0, 0], e.x + 3, e.y - 19, e.w - 6, 20);
+            }
+            else if (e.t === "trampoline") {
+                box([30, 190, 80], e.x - 30, e.y - 20, e.w - 20, 20);
+            }
+            else if (e.t === "check") {
+                box([140, 220, 0], e.x, e.y - 70, 50, 70);
+            }
+            else if (e.t === "end") {
+                box([255, 175, 0], e.x - 11, e.y - 1, 142, 13);
+            }
+            else if (e.t === "launcher") {
+                box([255, 70, 200], e.x, e.y, e.s, e.s / 6 + 4);
+            }
+            else if (e.t === "arena") {
+                box([0, 110, 255], e.x, e.y - 5, e.w, 10);
+            }
+            else if (e.t === "glitch") {
+                box([255, 0, 110], e.x + 15, top, e.w - 30, tall);
+            }
+            else if (e.t === "zapp") {
+                box([255, 195, 0], e.x + m.x * (e.scale || 1) + 4, e.y, e.s - 8, e.s * 0.85);
+            }
+            else if (e.t === "thorn") {
+                box([120, 0, 0], e.x + m.x * e.scale - 7, e.y - 18, 34, 18);
+            }
+            else if (e.t === "wall" && m.on) {
+                box([255, 0, 110], e.x, top, m.w, tall);
+            }
+            else if (e.t === "boing" && !m.gone) {
+                box([0, 34, 128], e.x + m.x - e.s * 0.2, e.y + m.y - e.s * 0.3, e.s * 0.4, e.s * 0.3 + e.s / 1.05);
+            }
+        }
+        var F = G.fight;
+        if (F) {
+            box([200, 0, 255], F.x, F.y, 60, 50);
+            var kind = F.order[F.at];
+            if (F.cycle === "attacking" && (kind === 1 || kind === 4)) {
+                for (i = 0; i < Core.shots.length; i++) {
+                    var sx = Core.shotAt(F, i);
+                    if (!F.gone[i] && Core.shotShows(F, sx)) {
+                        box([255, 0, 110], sx, 290 + Core.shots[i][1], 30, 15);
+                    }
+                }
+            }
+            for (i = 0; i < F.bombs.length; i++) {
+                var B = F.bombs[i];
+                if (B.y >= 330 && B.size <= 100) {
+                    box([255, 0, 110], B.x - B.size / 2, B.y - B.size / 2, B.size, B.size);
+                }
+            }
+        }
+        box([0, 200, 60], x, y, 30, 30);
+    };
+    var debugInfo = function() {
+        if (!debug.info) {
+            return;
+        }
+        var p = G.p;
+        var lines = [
+            "Health: " + round(p.health * 100) / 100,
+            "Lives: " + G.lives,
+            "Pos: " + round(p.x) + ", " + round(p.y),
+            "Vel: " + round((p.vx || 0) * 100) / 100 + ", " + round(p.vy * 100) / 100,
+            "Grounded: " + !!p.on,
+            "Paralyzed: " + !!p.para,
+            "Cam: " + round(cam.x) + ", " + round(cam.y),
+            "FPS: " + round(P.__frameRate || 0),
+            "Level: " + level + "  World: " + world,
+            "Checkpoint: " + !!G.check,
+            "Skin: " + currentSkin,
+            "DT: " + round(host.dt() * 100) / 100
+        ];
+        if (G.fight) {
+            lines.push("Boss: " + G.fight.cycle + ", lives " + G.fight.life);
+        }
+        noStroke();
+        fill(255, 255, 255, 210);
+        rect(8 - wide, 8, 190, 12 + lines.length * 16, 8);
+        fill(0);
+        textSize(13);
+        textAlign(LEFT);
+        for (var i = 0; i < lines.length; i++) {
+            P.text(lines[i], 16 - wide, 28 + i * 16);
+        }
+        textAlign(CENTER);
+    };
+    //]
     var respawn = function() {
         Core.respawn(G);
         last.x = G.p.x;
@@ -4362,7 +4403,8 @@ window.DashLegacy = function(P, host) {
         if (menuX <= -599) {
             return;
         }
-        var x = menuX;
+        // (on the left side of the screen, however wide it is)
+        var x = menuX - wide;
         fill(255, 255, 255, 100);
         noStroke();
         rect(-wide - 5, -5, 610 + wide * 2, 610);
@@ -4430,7 +4472,7 @@ window.DashLegacy = function(P, host) {
         uFace = "norm";
         you(150, 300 + shake, 30, currentSkin);
         var y = Math.max(255, 700 - max0(t - 120) * 3);
-        if (num === 4 || poop) {
+        if (num === 4) {
             parkMast(420, y + guardFloat / 2, 90, "left");
         }
         else {
@@ -4455,7 +4497,7 @@ window.DashLegacy = function(P, host) {
         sceneRise(3, "The RUBY GUARD", [255, 0, 0]);
     };
     var sceneMaster = function() {
-        sceneRise(poop ? 3 : 4, poop ? "The POOP MASTER" : "The PARKOUR MASTER", poop ? [87, 50, 23] : [255, 255, 255]);
+        sceneRise(4, "The PARKOUR MASTER", [255, 255, 255]);
     };
     var sceneArea3 = function() {
         var t = cFrames;
@@ -4490,8 +4532,8 @@ window.DashLegacy = function(P, host) {
     };
     var sceneEnd = function() {
         var t = cFrames;
-        gridBack(t < 420 ? poop ? 3 : 4 : 1, backX);
-        var light = t < 420 && !poop;
+        gridBack(t < 420 ? 4 : 1, backX);
+        var light = t < 420;
         ground(-10, 440, 620, 500);
         uDirection = t < 420 ? "right" : "none";
         uFace = "open";
@@ -4499,14 +4541,14 @@ window.DashLegacy = function(P, host) {
         you(200, 400 - hop, 40, currentSkin);
         parkMast(370, 340 + pmFloat / 2, 80, "left");
         if (t < 420) {
-            sceneText(poop ? "Dash had flushed\nthe Poop Master" : "Dash had beaten\nthe Parkour Master", 300, 150, 37, sceneFade(t, 0, 420), light);
+            sceneText("Dash had beaten\nthe Parkour Master", 300, 150, 37, sceneFade(t, 0, 420), light);
         }
         else {
             sceneText("and so he became", 300, 130, 30, sceneFade(t, 420, 900));
             textAlign(CENTER);
             textSize(40);
             fill(255, 0, 0, sceneFade(t, 480, 900));
-            text(poop ? "the POOP CHAMPION" : "the PARKOUR CHAMPION", 300, 190);
+            text("the PARKOUR CHAMPION", 300, 190);
         }
         if (t > 900) {
             sceneDone = true;
@@ -4542,16 +4584,67 @@ window.DashLegacy = function(P, host) {
             sceneDone = true;
         }
     };
+    // The way up to a boss, in one smooth shot: from where you start, up the tower, and out
+    // until the whole of it (and its face) is on the screen
+    var shots = {};
+    var towerShot = function(num) {
+        var S = shots[num];
+        if (!S) {
+            var L = Core.load(num * 4);
+            var top = L.low;
+            for (var k = 0; k < L.solids.length; k++) {
+                top = Math.min(top, L.solids[k].y);
+            }
+            var cx = (L.left + L.right) / 2;
+            S = shots[num] = {
+                L: L,
+                from: [L.startX + 200, L.startY + 150],
+                via: [cx, top + 100],
+                to: [cx, (top + L.low) / 2 + 150],
+                zoom: Math.min(560 / (L.right - L.left), 420 / (L.low - top + 300)),
+                eyes: num === 1 ? [[2200, -2910], [2900, -2910]] : [[900, 980], [2100, 980]]
+            };
+        }
+        var u = constrain((cFrames - 15) / 300, 0, 1);
+        u = u * u * (3 - 2 * u);
+        var v = 1 - u;
+        var x = v * v * S.from[0] + 2 * v * u * S.via[0] + u * u * S.to[0];
+        var y = v * v * S.from[1] + 2 * v * u * S.via[1] + u * u * S.to[1];
+        var z = 0.8 * Math.pow(S.zoom / 0.8, u);
+        gridBack(num, backX);
+        var w = (320 + wide) / z, h = 320 / z;
+        pushMatrix();
+        translate(300, 300);
+        scale(z);
+        translate(-x, -y);
+        for (var i = 0; i < S.L.all.length; i++) {
+            var e = S.L.all[i];
+            if (e.x > x + w || e.x + (e.w || 200) < x - w || e.y > y + h || e.y + (e.h || 100) < y - h || e.t === "check" || e.t === "glitch" || e.t === "wall" || e.t === "arena") {
+                continue;
+            }
+            drawEntity(e, { x: 0, y: 0, way: 1 });
+        }
+        for (i = 0; i < 2; i++) {
+            bossEye(S.eyes[i][0], S.eyes[i][1], 400, i ? "right" : "left");
+        }
+        popMatrix();
+        noStroke();
+        fill(255, 255, 255, 255 - cFrames * 12);
+        rect(0, 0, 600, 600);
+        if (cFrames > 370) {
+            sceneDone = true;
+        }
+    };
+    sceneBoss1 = function() {
+        towerShot(1);
+    };
+    sceneBoss2 = function() {
+        towerShot(2);
+    };
     var scenes = { intro: sceneIntro, boss1: sceneBoss1, guard1: sceneGuard1, area1: sceneArea1, boss2: sceneBoss2, guard2: sceneGuard2, area2: sceneArea2, guard3: sceneGuard3, area3: sceneArea3, master: sceneMaster, end: sceneEnd, before: sceneBefore };
     var sceneThen = null, sceneTo = "title";
     var bars = 0;
     var showScene = function(name, done, to) {
-        if (poop && name === "area3") {
-            name = "end";
-        }
-        if (poop && name === "guard3") {
-            name = "master";
-        }
         go("cutscene", function() {
             openScene(name, done, to);
         });
@@ -4586,7 +4679,7 @@ window.DashLegacy = function(P, host) {
     // The original's scenes move things as they draw, so they are run once for each 1/60 of
     // a second. With none due (a fast screen) the frame is drawn again and put back.
     var sceneRun = function() {
-        world = { boss2: 2, guard2: 2, area2: 2, guard3: 3, area3: 3, master: poop ? 3 : 4 }[scene] || 1;
+        world = { boss2: 2, guard2: 2, area2: 2, guard3: 3, area3: 3, master: 4 }[scene] || 1;
         P.background(255);
         textAlign(CENTER);
         uFace = "norm";
@@ -4814,8 +4907,8 @@ window.DashLegacy = function(P, host) {
             area = 0;
             acc = 0;
             if (arrive) {
-                var intro = !save.seen["intro" + poop];
-                save.seen["intro" + poop] = 1;
+                var intro = !save.seen.intro;
+                save.seen.intro = 1;
                 store();
                 screen = "cutscene";
                 openScene("before", function() {
@@ -4831,6 +4924,13 @@ window.DashLegacy = function(P, host) {
             }
         },
         draw: draw,
+        debug: function(k) {
+            if (screen !== "level") {
+                return null;
+            }
+            debug[k] = !debug[k];
+            return debug[k];
+        },
         click: function() {
             clicked = true;
         },
@@ -4861,7 +4961,7 @@ window.DashLegacy = function(P, host) {
                 if (G.over) {
                     return "";
                 }
-                return G.fight ? world === 4 || poop && level === 12 ? "final1" : "guard" + world : world === 4 ? "areaX" : "area" + world;
+                return G.fight ? world === 4 ? "final1" : "guard" + world : world === 4 ? "areaX" : "area" + world;
             }
             if (screen === "select" && area) {
                 return area === 4 ? "areaX" : "area" + area;
@@ -4874,21 +4974,18 @@ window.DashLegacy = function(P, host) {
                 return null;
             }
             var p = G.p;
-            return { l: level, p: poop ? 1 : 0, b: isBattle() ? 1 : 0, x: round(p.x), y: round(p.y), d: p.dir, f: p.face, s: currentSkin, k: p.ko ? 1 : 0 };
+            return { l: level, b: isBattle() ? 1 : 0, x: round(p.x), y: round(p.y), d: p.dir, f: p.face, s: currentSkin, k: p.ko ? 1 : 0 };
         },
         setGhosts: function(list) {
             ghosts = list;
         },
-        join: function(lvl, isPoop) {
-            if (transitionIs || screen === "cutscene" || lvl < 1 || lvl > (isPoop ? 12 : 16)) {
+        join: function(lvl) {
+            if (transitionIs || screen === "cutscene" || lvl < 1 || lvl > 16) {
                 return false;
             }
             // (only as far as you've got yourself)
-            if (lvl > (isPoop ? save.poopUnlock : save.unlock)) {
+            if (lvl > save.unlock) {
                 return false;
-            }
-            if (poop !== !!isPoop) {
-                poop = !!isPoop;
             }
             play(lvl, true);
             return true;
@@ -4899,7 +4996,7 @@ window.DashLegacy = function(P, host) {
             uFace = face;
             you(x, y, s, 0);
         },
-        test: { save: function() { return save; }, game: function() { return G; }, screen: function() { return screen; }, set: function(f) { f(save); store(); }, play: play, scene: showScene, poop: function(v) { poop = v; }, area: function(n) { area = n; }, go: go }
+        test: { save: function() { return save; }, game: function() { return G; }, screen: function() { return screen; }, set: function(f) { f(save); store(); }, play: play, scene: showScene, area: function(n) { area = n; }, go: go }
     };
     //]
 };

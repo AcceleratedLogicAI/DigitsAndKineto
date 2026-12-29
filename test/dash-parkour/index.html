@@ -70,12 +70,12 @@ var dashServerMode = window.dashServerMode || { on: "auto", url: "https://party.
 <script src="../assets/dk-scores.js"></script>
 <script src="../assets/dk-multiplayer.js"></script>
 <!-- DASH Parkour soundtrack + sound effects (synthesized live, see audio/dash-audio.js) -->
-<script src="audio/dash-audio.js"></script>
+<script src="audio/dash-audio.js?v=2"></script>
 <script src="audio/dash-music.js"></script>
 <script src="audio/dash-sfx.js"></script>
 <!-- Legacy Vision: the original DASH Parkour (v1.5), from the World Map -->
-<script src="legacy/legacy-core.js"></script>
-<script src="legacy/legacy.js"></script>
+<script src="legacy/legacy-core.js?v=2"></script>
+<script src="legacy/legacy.js?v=2"></script>
 <link rel="icon" type="image/png" href="data:image/png;base64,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">
 <style>
 html, body {
@@ -52802,9 +52802,9 @@ function program() {
         touch: function() {
           return mobileOn();
         },
-        startAll: function(level, poop) {
+        startAll: function(level) {
           if (MP.active && MP.isHost) {
-            mpBroadcast({ t: "leggo", id: MP.myId, l: level, p: poop ? 1 : 0 });
+            mpBroadcast({ t: "leggo", id: MP.myId, l: level });
           }
         },
         finished: function() {},
@@ -52857,7 +52857,7 @@ function program() {
       }
       L.sx = __p.lerp(L.sx, L.x, f);
       L.sy = __p.lerp(L.sy, L.y, f);
-      list.push({ level: L.level, poop: L.poop, battle: L.battle, x: L.sx, y: L.sy, dir: L.dir, face: L.face, skin: L.skin, ko: L.ko, name: mpShownName(pl), color: MP_COLORS[mpColorIdx(pl.id) % MP_COLORS.length] });
+      list.push({ level: L.level, battle: L.battle, x: L.sx, y: L.sy, dir: L.dir, face: L.face, skin: L.skin, ko: L.ko, name: mpShownName(pl), color: MP_COLORS[mpColorIdx(pl.id) % MP_COLORS.length] });
     }
     legacy.setGhosts(list);
   };
@@ -52874,7 +52874,7 @@ function program() {
       if (level < 1 || level > 16) {
         return;
       }
-      if (scene === "legacy" && legacy && legacy.join(level, !!m.p)) {
+      if (scene === "legacy" && legacy && legacy.join(level)) {
         return;
       }
       mpToast(mpShownName(pl) + " is playing Legacy Vision" + (scene === "legacy" ? ": you haven't got to that level yet" : ""));
@@ -52891,7 +52891,6 @@ function program() {
     }
     L.at = Date.now();
     L.level = s.l | 0;
-    L.poop = !!s.p;
     L.battle = !!s.b;
     L.x = __p.constrain(+s.x, -1e5, 1e5);
     L.y = __p.constrain(+s.y, -1e5, 1e5);
@@ -69276,6 +69275,16 @@ function program() {
     if (scene === "legacy") {
       if (__p.keyCode === 81 || __p.key === 'q' || __p.key === 'Q') {
         legacy.menu();
+      }
+      // the developer keys work on the old levels too
+      if (settings.generalSetting) {
+        var which = __p.keyCode === 89 ? "info" : __p.keyCode === 72 ? "boxes" : __p.keyCode === 88 ? "view" : "";
+        if (which) {
+          legacy.debug(which);
+        }
+        if (__p.keyCode === __p.ALT) {
+          __p.println(this.__frameRate);
+        }
       }
       return;
     }
