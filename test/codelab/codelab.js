@@ -523,7 +523,7 @@
     }
     // [2026-12-17] links to Code Lab programs (the server keeps only those: any other link is ###)
     // show as the program's card: its picture, title and maker
-    var PROG_LINK = /https:\/\/digitsandkineto\.com\/codelab\/\?p=([a-z0-9]{12})/g;
+    var PROG_LINK = /https:\/\/digitsandkineto\.com\/(?:test\/)?codelab\/(?:\?p=|program\/)([a-z0-9]{12})(?![a-z0-9])/g;
     function withLinks(s, into) {
         var last = 0, m, code = [], c, ticks = /`[^`\n]+`/g;
         // [2026-12-24] a link written as code (`link` or ```link```) stays as its text, with no card
@@ -4130,7 +4130,7 @@
             row.appendChild(btn('Cancel', '', close));
             row.appendChild(btn(k ? 'Save' : 'Post contest', 'go', function () {
                 var body = { title: t.value, description: d.value, ends: ends.value ? new Date(ends.value).getTime() : 0, mode: mode.value, scoring: scoring.value, reward: reward.value };
-                var pm = /[?&]p=([a-z0-9]+)/.exec(prog.value) || /^\s*([a-z0-9]+)\s*$/.exec(prog.value);
+                var pm = /(?:[?&]p=|\/program\/)([a-z0-9]{12})(?![a-z0-9])/.exec(prog.value) || /^\s*([a-z0-9]{12})\s*$/.exec(prog.value);
                 body.program = pm ? pm[1] : (prog.value.trim() ? prog.value.trim() : '');
                 if (k) { body.id = k.id; body.closed = closed.checked; }
                 S.call(k ? '/lab/contest/edit' : '/lab/contest/new', body).then(function (j) { close(); done(j.contest); }, function (e) { err.textContent = errText(e); });
